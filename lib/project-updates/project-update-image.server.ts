@@ -2,7 +2,7 @@ import { openai } from "@/lib/openai";
 import { z } from "zod";
 
 const PROJECT_UPDATE_IMAGE_MODEL = "gpt-5.4";
-const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/png",
