@@ -1,95 +1,124 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { loadProjectUpdateContext } from "@/lib/project-updates/project-update-context.server";
+import { createClient } from "@/lib/supabase/server";
 import {
   analyzeProjectUpdateV2,
   type AnalyzeProjectUpdateV2Response,
 } from "@/lib/project-updates/v2/project-update-v2-analyzer.server";
 import {
   extractProjectUpdateImageInstructions,
+  MAX_IMAGE_SIZE_BYTES,
   ProjectUpdateImageError,
+  validateProjectUpdateImageFile,
 } from "@/lib/project-updates/project-update-image.server";
 
-function getStringFormValue(value: FormDataEntryValue | null) {
-  return typeof value === "string" ? value.trim() : "";
+const MAX_MULTIPART_REQUEST_BYTES = MAX_IMAGE_SIZE_BYTES + 64 * 1024;
+const IMAGE_TOO_LARGE = "Image upload is too large.";
+const ANALYSIS_FAILED = "Could not analyze the project update image.";
+
+function errorResponse(status: number, error: string) {
+  return NextResponse.json<AnalyzeProjectUpdateV2Response>(
+    { ok: false, error },
+    { status }
+  );
+}
+
+function analysisErrorResponse(status: number) {
+  if (status === 401) {
+    return errorResponse(401, "Unauthorized.");
+  }
+  if (status === 404) {
+    return errorResponse(404, "Project not found.");
+  }
+  return errorResponse(status, ANALYSIS_FAILED);
 }
 
 export async function POST(request: NextRequest) {
-  let formData: FormData;
-
   try {
-    formData = await request.formData();
-  } catch {
-    return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-      {
-        ok: false,
-        error: "Invalid image analysis request.",
-      },
-      { status: 400 }
-    );
-  }
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
 
-  const projectId = getStringFormValue(formData.get("projectId"));
-  const image = formData.get("image");
+    if (userError || !user?.id) {
+      return errorResponse(401, "Unauthorized.");
+    }
 
-  if (!projectId) {
-    return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-      {
-        ok: false,
-        error: "Project id is required.",
-      },
-      { status: 400 }
-    );
-  }
+    if (Number(request.headers.get("content-length")) > MAX_MULTIPART_REQUEST_BYTES) {
+      return errorResponse(413, IMAGE_TOO_LARGE);
+    }
 
-  if (!(image instanceof File)) {
-    return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-      {
-        ok: false,
-        error: "Image file is required.",
-      },
-      { status: 400 }
-    );
-  }
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return errorResponse(400, "Invalid image analysis request.");
+    }
 
-  let imageResult: Awaited<ReturnType<typeof extractProjectUpdateImageInstructions>>;
+    const projectField = formData.get("projectId");
+    const projectId = typeof projectField === "string" ? projectField.trim() : "";
+    const image = formData.get("image");
 
-  try {
-    imageResult = await extractProjectUpdateImageInstructions(image);
-  } catch (error) {
-    if (error instanceof ProjectUpdateImageError) {
-      return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-        {
-          ok: false,
-          error: error.message,
-        },
-        { status: error.status }
+    if (!projectId) {
+      return errorResponse(400, "Project id is required.");
+    }
+    if (!(image instanceof File)) {
+      return errorResponse(400, "Image file is required.");
+    }
+
+    try {
+      validateProjectUpdateImageFile(image);
+    } catch (error) {
+      if (error instanceof ProjectUpdateImageError) {
+        return errorResponse(
+          error.status,
+          error.status === 413 ? IMAGE_TOO_LARGE : "Invalid image file."
+        );
+      }
+      throw error;
+    }
+
+    const ownership = await loadProjectUpdateContext(projectId);
+    if (!ownership.ok) {
+      return analysisErrorResponse(ownership.status);
+    }
+    if (ownership.userId !== user.id) {
+      return errorResponse(404, "Project not found.");
+    }
+
+    let imageResult: Awaited<ReturnType<typeof extractProjectUpdateImageInstructions>>;
+    try {
+      imageResult = await extractProjectUpdateImageInstructions(image);
+    } catch (error) {
+      console.error("project_update_image_extraction_failed");
+      return analysisErrorResponse(
+        error instanceof ProjectUpdateImageError ? error.status : 502
       );
     }
 
-    const message =
-      error instanceof Error ? error.message : "Unknown image analysis error.";
+    const unifiedRawInput =
+      imageResult.rawInput?.trim() ||
+      imageResult.extraction.rawTranscription?.trim() ||
+      "Uploaded screenshot update";
 
-    return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-      {
-        ok: false,
-        error: `Could not read project update image: ${message}`,
-      },
-      { status: 502 }
-    );
+    const result = await analyzeProjectUpdateV2({
+      projectId,
+      rawInput: unifiedRawInput,
+      sourceType: "image",
+    });
+
+    if (!result.response.ok) {
+      console.error("project_update_image_analysis_failed");
+      return analysisErrorResponse(result.status);
+    }
+
+    return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
+      status: result.status,
+    });
+  } catch {
+    console.error("project_update_image_request_failed");
+    return errorResponse(500, ANALYSIS_FAILED);
   }
-
-  const unifiedRawInput =
-    imageResult.rawInput?.trim() ||
-    imageResult.extraction.rawTranscription?.trim() ||
-    "Uploaded screenshot update";
-
-  const result = await analyzeProjectUpdateV2({
-    projectId,
-    rawInput: unifiedRawInput,
-    sourceType: "image",
-  });
-
-  return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
-    status: result.status,
-  });
 }
