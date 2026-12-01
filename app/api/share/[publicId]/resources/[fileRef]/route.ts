@@ -29,6 +29,7 @@ import { checkShareRateLimit } from "@/lib/share/share-rate-limit.server";
 import { isValidSharePublicId } from "@/lib/share/share-public-id.server";
 import { isRejectableCrossSiteRequest } from "@/lib/share/share-request-security.server";
 import { verifyShareProjectionAuthorization } from "@/lib/share/share-session-grant.server";
+import { isStoragePathOwnedBy } from "@/lib/share/share-storage-path.server";
 
 /*
   Phase 4B -- GET /api/share/[publicId]/resources/[fileRef]. The public,
@@ -99,7 +100,7 @@ function jsonResponse(
  *   session_digest_failed, authorization_failed, mapping_lookup_failed,
  *   file_ref_no_match, mapping_row_missing (structurally unreachable),
  *   resource_lookup_failed, resource_not_found, project_scope_failed,
- *   resource_not_file, storage_stream_open_failed.
+ *   resource_not_file, storage_path_scope_failed, storage_stream_open_failed.
  */
 function genericUnavailable(stage: string): NextResponse {
   console.error("share_file_stage", { stage, result: "unavailable" });
@@ -292,6 +293,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return genericUnavailable("resource_not_file");
     }
 
+    if (!isStoragePathOwnedBy(row.storage_path, userId)) {
+      return genericUnavailable("storage_path_scope_failed");
+    }
+
     // Step 16: obtain the private object ONLY server-side, as a true
     // pass-through stream -- never the buffered `.download()` default,
     // never `.createSignedUrl()`, never a redirect to Supabase Storage.
@@ -301,23 +306,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .asStream();
 
     if (downloadError || !stream) {
-      // Beyond the fixed stage tag, also logs Supabase Storage's own
-      // generic error `message` (e.g. "Object not found", "Bucket not
-      // found") -- this is Supabase's own coarse, low-cardinality error
-      // taxonomy, never the storage_path/resourceId/fileRef that would
-      // identify WHICH object was being requested, so it stays within
-      // the same safe-diagnostics bound as every other stage tag while
-      // directly distinguishing "wrong path/object missing" from "bucket
-      // missing" from "permission denied" -- the exact ambiguity a bare
-      // stage tag alone could not resolve for this specific failure mode.
+      // Storage error messages may contain object paths.
       logShareFileRouteError("storage_download", downloadError);
-      console.error("share_file_stage", {
-        stage: "storage_stream_open_failed",
-        storageErrorMessage:
-          downloadError && typeof downloadError === "object" && "message" in downloadError
-            ? String((downloadError as { message: unknown }).message)
-            : null,
-      });
       return genericUnavailable("storage_stream_open_failed");
     }
 

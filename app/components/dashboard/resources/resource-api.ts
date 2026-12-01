@@ -34,7 +34,7 @@ export type CreateTaskResourceInput = {
   title?: string | null;
   url?: string | null;
   notes?: string | null;
-  storage_path?: string | null;
+  storage_path?: null;
   file_name?: string | null;
   mime_type?: string | null;
   size_bytes?: number | null;
