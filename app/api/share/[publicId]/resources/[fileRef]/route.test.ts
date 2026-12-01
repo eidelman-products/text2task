@@ -124,6 +124,7 @@ const PROJECT_ID = "project-1";
 const USER_ID = "user-1";
 const RESOURCE_ID = "resource-1";
 const OTHER_RESOURCE_ID = "resource-2";
+const OWN_STORAGE_PATH = `${USER_ID}/p/task/abc.png`;
 
 const VALID_FILE_REF = deriveShareFileRef(SHARE_LINK_ID, RESOURCE_ID);
 
@@ -180,7 +181,7 @@ function validResourceRow(overrides: Record<string, unknown> = {}) {
     id: RESOURCE_ID,
     resource_type: "file",
     url: null,
-    storage_path: "u/p/task/abc.png",
+    storage_path: OWN_STORAGE_PATH,
     file_name: "abc.png",
     mime_type: "image/png",
     project_id: PROJECT_ID,
@@ -500,6 +501,26 @@ describe("GET .../resources/[fileRef] - DENIED (generic, indistinguishable)", ()
     await expectGenericUnavailable();
   });
 
+  it("denies a file path outside the link owner's folder before calling Storage", async () => {
+    authorizeSuccessfully();
+    const foreignPath = "other-user/p/task/abc.png";
+    adminConfig.resourceRow = validResourceRow({ storage_path: foreignPath });
+
+    const response = await GET(
+      buildRequest({ cookieValue: VALID_RAW_SESSION_SECRET }),
+      buildContext(VALID_PUBLIC_ID, VALID_FILE_REF)
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, code: "UNAVAILABLE", error: "This file is not available." });
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(consoleErrorSpy).toHaveBeenCalledWith("share_file_stage", {
+      stage: "storage_path_scope_failed",
+      result: "unavailable",
+    });
+    expect(JSON.stringify([...consoleErrorSpy.mock.calls, ...consoleInfoSpy.mock.calls])).not.toContain(foreignPath);
+  });
+
   it("storage download itself fails/returns nothing", async () => {
     authorizeSuccessfully();
     adminConfig.downloadStream = null;
@@ -530,7 +551,7 @@ describe("GET .../resources/[fileRef] - streaming mechanism", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(downloadMock).toHaveBeenCalledWith("u/p/task/abc.png");
+    expect(downloadMock).toHaveBeenCalledExactlyOnceWith(OWN_STORAGE_PATH);
     expect(asStreamMock).toHaveBeenCalledTimes(1);
   });
 });
@@ -545,7 +566,7 @@ describe("GET .../resources/[fileRef] - PRIVACY", () => {
     );
     const text = await response.text();
 
-    expect(text).not.toContain("u/p/task/abc.png");
+    expect(text).not.toContain(OWN_STORAGE_PATH);
     expect(text).not.toContain("supabase.co");
     expect(text).not.toContain(RESOURCE_ID);
     expect(text).not.toContain(SHARE_LINK_ID);
@@ -683,18 +704,17 @@ describe("GET .../resources/[fileRef] - PHASE 4B DEFECT #2 stage-tagged diagnost
     expect(stageTagCalls().some((call) => (call[1] as { stage?: string }).stage === "resource_not_file")).toBe(true);
   });
 
-  it("tags storage_stream_open_failed with only Supabase's own generic error message when the download fails", async () => {
+  it("tags storage_stream_open_failed without logging a path from a Storage error message", async () => {
     authorizeSuccessfully();
     adminConfig.downloadStream = null;
-    adminConfig.downloadError = { message: "Object not found" };
+    adminConfig.downloadError = { message: `Object not found: ${OWN_STORAGE_PATH}` };
     await GET(buildRequest({ cookieValue: VALID_RAW_SESSION_SECRET }), buildContext(VALID_PUBLIC_ID, VALID_FILE_REF));
 
-    const call = stageTagCalls().find((c) => (c[1] as { stage?: string }).stage === "storage_stream_open_failed");
-    expect(call).toBeDefined();
-    expect((call as unknown[])[1]).toEqual({
+    expect(stageTagCalls()).toContainEqual(["share_file_stage", {
       stage: "storage_stream_open_failed",
-      storageErrorMessage: "Object not found",
-    });
+      result: "unavailable",
+    }]);
+    expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain(OWN_STORAGE_PATH);
   });
 
   it("tags stream_response_started on success", async () => {
@@ -749,7 +769,7 @@ describe("GET .../resources/[fileRef] - PHASE 4B DEFECT #2 stage-tagged diagnost
       expect(loggedText).not.toContain(SHARE_LINK_ID);
       expect(loggedText).not.toContain(USER_ID);
       expect(loggedText).not.toContain(PROJECT_ID);
-      expect(loggedText).not.toContain("u/p/task/abc.png");
+      expect(loggedText).not.toContain(OWN_STORAGE_PATH);
       expect(loggedText).not.toContain(VALID_RAW_SESSION_SECRET);
     }
   });

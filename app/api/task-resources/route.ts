@@ -22,7 +22,8 @@ const CreateResourceSchema = z.object({
   title: z.string().trim().max(160).nullable().optional(),
   url: z.string().trim().max(2000).nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
-  storage_path: z.string().trim().max(1000).nullable().optional(),
+  // File paths are assigned by upload-and-create.
+  storage_path: z.null().optional(),
   file_name: z.string().trim().max(255).nullable().optional(),
   mime_type: z.string().trim().max(255).nullable().optional(),
   size_bytes: z.number().int().nonnegative().nullable().optional(),
@@ -51,8 +52,7 @@ function hasResourceContent(input: z.infer<typeof CreateResourceSchema>) {
   return Boolean(
     normalizeOptionalText(input.title) ||
       normalizeOptionalText(input.url) ||
-      normalizeOptionalText(input.notes) ||
-      normalizeOptionalText(input.storage_path)
+      normalizeOptionalText(input.notes)
   );
 }
 
@@ -218,8 +218,7 @@ export async function POST(req: NextRequest) {
     if (!hasResourceContent(input)) {
       return NextResponse.json(
         {
-          error:
-            "Resource must include a title, URL, note, or uploaded file path",
+          error: "Resource must include a title, URL, or note",
         },
         { status: 400 }
       );
@@ -271,7 +270,7 @@ export async function POST(req: NextRequest) {
         title: normalizeOptionalText(input.title),
         url: normalizeOptionalText(input.url),
         notes: normalizeOptionalText(input.notes),
-        storage_path: normalizeOptionalText(input.storage_path),
+        storage_path: null,
         file_name: normalizeOptionalText(input.file_name),
         mime_type: normalizeOptionalText(input.mime_type),
         size_bytes: input.size_bytes ?? null,
