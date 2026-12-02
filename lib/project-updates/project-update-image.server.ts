@@ -1,3 +1,4 @@
+import { openAiCallSignal, recordOpenAiResponseUsage, type AiProviderContext } from "@/lib/ai/provider-usage.server";
 import { openai } from "@/lib/openai";
 import { z } from "zod";
 
@@ -178,7 +179,7 @@ export function buildRawInputFromImageExtraction(
   return lines.join("\n").slice(0, 4000);
 }
 
-export async function extractProjectUpdateImageInstructions(file: File) {
+export async function extractProjectUpdateImageInstructions(file: File, provider?: AiProviderContext) {
   validateProjectUpdateImageFile(file);
 
   const bytes = await file.arrayBuffer();
@@ -246,6 +247,8 @@ export async function extractProjectUpdateImageInstructions(file: File) {
     "- Only extract visible instructions into the simple JSON fields above.",
   ].join("\n");
 
+  const signal = openAiCallSignal(provider);
+  signal.throwIfAborted();
   const response = await openai.responses.create({
     model: PROJECT_UPDATE_IMAGE_MODEL,
     input: [
@@ -261,7 +264,9 @@ export async function extractProjectUpdateImageInstructions(file: File) {
         ],
       },
     ],
-  });
+  }, { signal });
+  recordOpenAiResponseUsage(provider, PROJECT_UPDATE_IMAGE_MODEL, response);
+  signal.throwIfAborted();
 
   const text = response.output_text?.trim() ?? "";
   const parsedJson = parseJsonFromImageOutput(text);

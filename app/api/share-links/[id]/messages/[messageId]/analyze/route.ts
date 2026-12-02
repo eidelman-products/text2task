@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { aiQuotaErrorResponse, readAiRequestId } from "@/lib/ai/quota.server";
 import { createClient } from "@/lib/supabase/server";
 import {
   shareLinkIdParamSchema,
@@ -67,7 +68,7 @@ function errorResponse(code: ShareLinkApiErrorCode, error: string, status: numbe
 
 type RouteContext = { params: Promise<{ id: string; messageId: string }> };
 
-export async function POST(_req: NextRequest, context: RouteContext) {
+export async function POST(request: NextRequest, context: RouteContext) {
   try {
     assertClientShareEnabled();
 
@@ -94,6 +95,7 @@ export async function POST(_req: NextRequest, context: RouteContext) {
       shareLinkId: parsedId.data.id,
       messageId: parsedMessageId.data.messageId,
       userId: user.id,
+      requestId: readAiRequestId(request),
     });
 
     if (!result.ok) {
@@ -144,6 +146,9 @@ export async function POST(_req: NextRequest, context: RouteContext) {
       { headers: SHARE_LINKS_NO_STORE_HEADERS }
     );
   } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error, SHARE_LINKS_NO_STORE_HEADERS);
+    if (quotaResponse) return quotaResponse;
+
     if (isShareAvailabilityError(error)) {
       return errorResponse("NOT_FOUND", "Not found.", 404);
     }

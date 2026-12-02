@@ -1,12 +1,11 @@
 import "server-only";
 
+import { openAiCallSignal, recordOpenAiResponseUsage, type AiProviderContext } from "@/lib/ai/provider-usage.server";
 import { openai } from "@/lib/openai";
 import {
   TextExtractedTasksResponseSchema,
   type TextExtractionResult,
 } from "@/lib/extraction/schemas";
-
-export const TEXT_EXTRACTION_TIMEOUT_MS = 45_000;
 
 const TEXT_EXTRACTION_MODEL = "gpt-5.2";
 
@@ -794,7 +793,7 @@ ${input}
 
 export async function extractProjectFromText({
   input,
-}: ExtractProjectFromTextInput): Promise<TextExtractionResult> {
+}: ExtractProjectFromTextInput, provider?: AiProviderContext): Promise<TextExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new TextExtractionError(
       "extraction_configuration_error",
@@ -803,23 +802,22 @@ export async function extractProjectFromText({
   }
 
   const prompt = buildTextExtractionPrompt(input);
-  const controller = new AbortController();
-  let didTimeout = false;
-  const timeout = globalThis.setTimeout(() => {
-    didTimeout = true;
-    controller.abort();
-  }, TEXT_EXTRACTION_TIMEOUT_MS);
+  const signal = openAiCallSignal(provider);
 
   try {
+    signal.throwIfAborted();
     const response = await openai.responses.create(
       {
         model: TEXT_EXTRACTION_MODEL,
         input: prompt,
       },
       {
-        signal: controller.signal,
+        signal,
       }
     );
+
+    recordOpenAiResponseUsage(provider, TEXT_EXTRACTION_MODEL, response);
+    signal.throwIfAborted();
 
     const outputText = response.output_text?.trim() ?? "";
     const parsedJson = tryParseJson(outputText);
@@ -846,7 +844,7 @@ export async function extractProjectFromText({
       throw error;
     }
 
-    if (didTimeout || isOpenAiTimeoutOrAbort(error)) {
+    if (signal.aborted || isOpenAiTimeoutOrAbort(error)) {
       throw new TextExtractionError(
         "extraction_timeout",
         "Text extraction timed out"
@@ -857,7 +855,5 @@ export async function extractProjectFromText({
       "provider_failure",
       "Text extraction provider request failed"
     );
-  } finally {
-    globalThis.clearTimeout(timeout);
   }
 }

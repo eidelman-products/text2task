@@ -1,3 +1,4 @@
+import { openAiCallSignal, recordOpenAiChatUsage, type AiProviderContext } from "@/lib/ai/provider-usage.server";
 import { z } from "zod";
 
 import { openai } from "@/lib/openai";
@@ -659,7 +660,8 @@ function repairFactsShape(value: ProjectUpdateExtractedFacts, rawInput: string) 
 }
 
 export async function extractProjectUpdateFacts(
-  input: ProjectUpdateFactsExtractionInput
+  input: ProjectUpdateFactsExtractionInput,
+  provider?: AiProviderContext,
 ): Promise<ProjectUpdateFactsExtractionResult> {
   const normalizedRawInput = normalizeRawInput(input.rawInput);
 
@@ -670,7 +672,9 @@ export async function extractProjectUpdateFacts(
     };
   }
 
+  const signal = openAiCallSignal(provider);
   try {
+    signal.throwIfAborted();
     const response = await openai.chat.completions.create({
       model: PROJECT_UPDATE_FACTS_MODEL,
       temperature: 0.1,
@@ -684,7 +688,9 @@ export async function extractProjectUpdateFacts(
           }),
         },
       ],
-    });
+    }, { signal });
+    recordOpenAiChatUsage(provider, PROJECT_UPDATE_FACTS_MODEL, response);
+    signal.throwIfAborted();
 
     const rawContent = response.choices[0]?.message?.content ?? "";
     const parsedJson = parseJsonFromModelOutput(rawContent);

@@ -55,11 +55,6 @@ export type BatchSuggestionTaskInput = {
   source: string;
 };
 
-export type RawBatchResult = {
-  previewId: string;
-  suggestions: BatchTaskSuggestion[];
-};
-
 export type AppliedTaskChange = {
   field: "amount" | "priority";
   before: string;
@@ -102,13 +97,18 @@ export function parseBatchSuggestionsResponse(
     throw new InvalidSuggestionOutputError();
   }
 
-  const normalized = parsed.results.map(normalizeBatchResult);
-
-  const byPreviewId = new Map<string, BatchTaskSuggestion[]>(
-    normalized
-      .filter((item) => item.previewId)
-      .map((item) => [item.previewId, item.suggestions])
-  );
+  const expectedIds = new Set(sourceTasks.map((task) => task.previewId));
+  const byPreviewId = new Map<string, BatchTaskSuggestion[]>();
+  for (const item of parsed.results) {
+    if (!isRecord(item) || typeof item.previewId !== "string"
+      || !expectedIds.has(item.previewId) || byPreviewId.has(item.previewId)) {
+      throw new InvalidSuggestionOutputError();
+    }
+    byPreviewId.set(item.previewId, normalizeSuggestions(item.suggestions));
+  }
+  if (byPreviewId.size !== expectedIds.size) {
+    throw new InvalidSuggestionOutputError();
+  }
 
   return sourceTasks.map((task) => {
     const rawSuggestions = byPreviewId.get(task.previewId) || [];
@@ -131,21 +131,6 @@ export function parseBatchSuggestionsResponse(
       aiApplied,
     };
   });
-}
-
-function normalizeBatchResult(value: unknown): RawBatchResult {
-  if (!isRecord(value)) {
-    return {
-      previewId: "",
-      suggestions: [],
-    };
-  }
-
-  return {
-    previewId:
-      typeof value.previewId === "string" ? value.previewId : "",
-    suggestions: normalizeSuggestions(value.suggestions),
-  };
 }
 
 function enrichSuggestionsWithActions(
@@ -304,13 +289,14 @@ function normalizeAmountNumber(amount: string) {
 
 function normalizeSuggestions(value: unknown): BatchTaskSuggestion[] {
   if (!Array.isArray(value)) {
-    return [];
+    throw new InvalidSuggestionOutputError();
   }
 
-  return value
-    .map((item) => normalizeSuggestion(item))
-    .filter((item): item is BatchTaskSuggestion => item !== null)
-    .slice(0, 3);
+  return value.map((item) => {
+    const suggestion = normalizeSuggestion(item);
+    if (!suggestion) throw new InvalidSuggestionOutputError();
+    return suggestion;
+  }).slice(0, 3);
 }
 
 function normalizeSuggestion(value: unknown): BatchTaskSuggestion | null {

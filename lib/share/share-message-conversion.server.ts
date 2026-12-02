@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { runAiAction } from "@/lib/ai/quota.server";
+import type { AiProviderContext } from "@/lib/ai/provider-usage.server";
 import "server-only";
 
 import type { createClient } from "@/lib/supabase/server";
@@ -253,9 +256,11 @@ async function markReservationFailed(projectUpdateId: string): Promise<void> {
  * those columns. No project_timeline_events row is created here, matching
  * the locked Phase 6B requirement.
  */
+type ShareAnalysisInput = { projectId: string; userId: string; body: string; provider?: AiProviderContext };
+
 async function analyzeIntoReservedSlot(
   supabase: SupabaseClient,
-  input: { projectUpdateId: string; projectId: string; userId: string; body: string }
+  input: ShareAnalysisInput & { projectUpdateId: string }
 ): Promise<ShareMessageConversionResult> {
   try {
     const contextResult = await loadProjectUpdateContext(input.projectId);
@@ -267,7 +272,7 @@ async function analyzeIntoReservedSlot(
     const factsResult = await extractProjectUpdateFacts({
       rawInput: input.body,
       sourceType: "client_share",
-    });
+    }, input.provider);
     if (!factsResult.ok) {
       await markReservationFailed(input.projectUpdateId);
       return { ok: false, code: "UNEXPECTED", error: factsResult.error };
@@ -357,7 +362,7 @@ async function claimRetryableSlot(
 async function handleExistingSlot(
   supabase: SupabaseClient,
   slot: ExistingSlot,
-  input: { projectId: string; userId: string; body: string }
+  input: ShareAnalysisInput
 ): Promise<ShareMessageConversionResult> {
   const status = String(slot.update.status ?? "");
   const projectUpdateId = String(slot.update.id);
@@ -413,6 +418,7 @@ async function handleExistingSlot(
       projectId: input.projectId,
       userId: input.userId,
       body: input.body,
+      provider: input.provider,
     });
   }
 
@@ -469,7 +475,7 @@ async function handleReservationConflict(
 
 async function reserveAndAnalyzeFreshSlot(
   supabase: SupabaseClient,
-  input: { projectId: string; userId: string; sourceShareMessageId: string; body: string }
+  input: ShareAnalysisInput & { sourceShareMessageId: string }
 ): Promise<ShareMessageConversionResult> {
   const reservation = await createProjectUpdateAuditRecord({
     projectId: input.projectId,
@@ -490,12 +496,13 @@ async function reserveAndAnalyzeFreshSlot(
     projectId: input.projectId,
     userId: input.userId,
     body: input.body,
+    provider: input.provider,
   });
 }
 
 export async function convertShareMessageToClientUpdate(
   supabase: SupabaseClient,
-  input: { shareLinkId: string; messageId: string; userId: string }
+  input: { shareLinkId: string; messageId: string; userId: string; requestId?: string }
 ): Promise<ShareMessageConversionResult> {
   const sourceResult = await loadShareMessageForConversion(supabase, {
     messageId: input.messageId,
@@ -522,17 +529,20 @@ export async function convertShareMessageToClientUpdate(
     userId: input.userId,
   });
 
-  if (existing) {
-    return handleExistingSlot(supabase, existing, { projectId, userId: input.userId, body });
+  const analysisInput = { projectId, userId: input.userId, body };
+  if (existing && !RETRYABLE_STATUSES.has(String(existing.update.status ?? ""))) {
+    return handleExistingSlot(supabase, existing, analysisInput);
   }
 
-  // No existing slot -- reserve one BEFORE any AI call. The Phase 6A
-  // partial unique index (project_updates_source_share_message_id_key)
-  // is the sole arbiter of which concurrent reservation INSERT wins.
-  return reserveAndAnalyzeFreshSlot(supabase, {
-    projectId,
+  // Admit before creating or reclaiming a draft. The existing conversion
+  // claim still decides which request can run AI for this message.
+  const { result } = await runAiAction({
     userId: input.userId,
-    sourceShareMessageId: messageId,
-    body,
-  });
+    requestId: input.requestId ?? randomUUID(),
+    action: "analyze_share_message",
+  }, (provider) => existing
+    ? handleExistingSlot(supabase, existing, { ...analysisInput, provider })
+    : reserveAndAnalyzeFreshSlot(supabase, { ...analysisInput, sourceShareMessageId: messageId, provider }),
+  (result) => result.ok && result.state === "ready" && !result.resumed);
+  return result;
 }

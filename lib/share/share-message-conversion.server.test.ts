@@ -1,5 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: {
+    rpc: async (name: string) => name === "reserve_ai_action"
+      ? { data: { status: "admitted", id: "22222222-2222-4222-8222-222222222222" }, error: null }
+      : { data: { status: "confirmed", plan: "free", extract_count: 1, first_extract: false }, error: null },
+  },
+}));
+
 const loadShareMessageForConversionMock = vi.fn();
 vi.mock("@/lib/share/share-messages-repository.server", () => ({
   loadShareMessageForConversion: (...args: unknown[]) => loadShareMessageForConversionMock(...args),

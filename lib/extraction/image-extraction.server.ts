@@ -1,12 +1,11 @@
 import "server-only";
 
+import { openAiCallSignal, recordOpenAiResponseUsage, type AiProviderContext } from "@/lib/ai/provider-usage.server";
 import { openai } from "@/lib/openai";
 import {
   ImageExtractedTasksResponseSchema,
   type ImageExtractionResult,
 } from "@/lib/extraction/schemas";
-
-export const IMAGE_EXTRACTION_TIMEOUT_MS = 45_000;
 
 const IMAGE_EXTRACTION_MODEL = "gpt-5.4";
 
@@ -614,7 +613,7 @@ Before returning JSON, verify:
 
 export async function extractProjectFromImage({
   dataUrl,
-}: ExtractProjectFromImageInput): Promise<ImageExtractionResult> {
+}: ExtractProjectFromImageInput, provider?: AiProviderContext): Promise<ImageExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new ImageExtractionError(
       "extraction_configuration_error",
@@ -623,14 +622,10 @@ export async function extractProjectFromImage({
   }
 
   const prompt = buildImageExtractionPrompt();
-  const controller = new AbortController();
-  let didTimeout = false;
-  const timeout = globalThis.setTimeout(() => {
-    didTimeout = true;
-    controller.abort();
-  }, IMAGE_EXTRACTION_TIMEOUT_MS);
+  const signal = openAiCallSignal(provider);
 
   try {
+    signal.throwIfAborted();
     const response = await openai.responses.create(
       {
         model: IMAGE_EXTRACTION_MODEL,
@@ -649,9 +644,12 @@ export async function extractProjectFromImage({
         ],
       },
       {
-        signal: controller.signal,
+        signal,
       }
     );
+
+    recordOpenAiResponseUsage(provider, IMAGE_EXTRACTION_MODEL, response);
+    signal.throwIfAborted();
 
     const outputText = response.output_text?.trim() ?? "";
     const parsedJson = tryParseJson(outputText);
@@ -688,7 +686,7 @@ export async function extractProjectFromImage({
       throw error;
     }
 
-    if (didTimeout || isOpenAiTimeoutOrAbort(error)) {
+    if (signal.aborted || isOpenAiTimeoutOrAbort(error)) {
       throw new ImageExtractionError(
         "image_extraction_timeout",
         "Image extraction timed out"
@@ -699,7 +697,5 @@ export async function extractProjectFromImage({
       "provider_failure",
       "Image extraction provider request failed"
     );
-  } finally {
-    globalThis.clearTimeout(timeout);
   }
 }

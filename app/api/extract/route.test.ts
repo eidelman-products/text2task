@@ -5,7 +5,8 @@ const getUserMock = vi.fn();
 const createServerClientMock = vi.fn();
 const extractProjectFromTextMock = vi.fn();
 const scheduleExtractAnalyticsMock = vi.fn();
-const fromMock = vi.fn();
+const quotaRpc = vi.fn();
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: { rpc: quotaRpc } }));
 
 vi.mock("next/headers", () => ({
   cookies: () =>
@@ -33,15 +34,9 @@ vi.mock("@/lib/extraction/text-extraction.server", () => ({
 }));
 
 vi.mock("@/lib/analytics/seo-funnel-events.server", () => ({
-  scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics: (
+  scheduleFirstExtractAnalytics: (
     ...args: unknown[]
   ) => scheduleExtractAnalyticsMock(...args),
-}));
-
-vi.mock("@/lib/supabase/admin", () => ({
-  supabaseAdmin: {
-    from: (...args: unknown[]) => fromMock(...args),
-  },
 }));
 
 const { POST } = await import("./route");
@@ -55,27 +50,10 @@ function buildRequest(body: unknown = { input: "Build the proposal" }) {
   });
 }
 
-function queueUserProfile(successfulExtractCount: number) {
-  const maybeSingleMock = vi.fn().mockResolvedValue({
-    data: {
-      id: USER_ID,
-      email: "user@example.com",
-      plan: "free",
-      extract_count: 3,
-      subscription_status: "free",
-      successful_extract_count: successfulExtractCount,
-    },
-    error: null,
-  });
-  const eqMock = vi.fn().mockReturnValue({ maybeSingle: maybeSingleMock });
-  const selectMock = vi.fn().mockReturnValue({ eq: eqMock });
-  const updateEqMock = vi.fn().mockResolvedValue({ error: null });
-  const updateMock = vi.fn().mockReturnValue({ eq: updateEqMock });
-
-  fromMock.mockReturnValue({
-    select: selectMock,
-    update: updateMock,
-  });
+function queueQuota(firstExtract: boolean) {
+  quotaRpc.mockReset().mockImplementation(async (rpc: string) => rpc === "reserve_ai_action"
+    ? { data: { status: "admitted", id: "22222222-2222-4222-8222-222222222222" }, error: null }
+    : { data: { status: "confirmed", plan: "free", extract_count: 4, first_extract: firstExtract }, error: null });
 }
 
 beforeEach(() => {
@@ -91,8 +69,7 @@ beforeEach(() => {
     project: { title: "Project" },
   });
   scheduleExtractAnalyticsMock.mockReset();
-  fromMock.mockReset();
-  queueUserProfile(0);
+  queueQuota(true);
 });
 
 describe("POST /api/extract - SEO funnel measurement", () => {
@@ -104,13 +81,13 @@ describe("POST /api/extract - SEO funnel measurement", () => {
     expect(scheduleExtractAnalyticsMock).toHaveBeenCalledWith({
       request,
       userId: USER_ID,
-      successfulExtractCountBefore: 0,
+      firstExtract: true,
       source: "text",
     });
   });
 
   it("passes the persisted successful_extract_count so repeat extracts do not become first_extract_created", async () => {
-    queueUserProfile(2);
+    queueQuota(false);
 
     const request = buildRequest();
     const response = await POST(request);
@@ -118,7 +95,7 @@ describe("POST /api/extract - SEO funnel measurement", () => {
     expect(response.status).toBe(200);
     expect(scheduleExtractAnalyticsMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        successfulExtractCountBefore: 2,
+        firstExtract: false,
       })
     );
   });

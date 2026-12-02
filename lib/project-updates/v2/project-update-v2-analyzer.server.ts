@@ -1,3 +1,4 @@
+import type { AiProviderContext } from "@/lib/ai/provider-usage.server";
 import {
   createProjectTimelineEvent,
   createProjectUpdateAuditItems,
@@ -56,11 +57,15 @@ export type AnalyzeProjectUpdateV2ServiceResult = {
  * - Code decides apply / already exists / no change.
  */
 export async function analyzeProjectUpdateV2(
-  input: ProjectUpdateV2AnalyzerInput
+  input: ProjectUpdateV2AnalyzerInput,
+  options?: {
+    context?: Extract<Awaited<ReturnType<typeof loadProjectUpdateContext>>, { ok: true }>;
+    provider?: AiProviderContext;
+  }
 ): Promise<AnalyzeProjectUpdateV2ServiceResult> {
   const { projectId, rawInput, sourceType } = input;
 
-  const contextResult = await loadProjectUpdateContext(projectId);
+  const contextResult = options?.context ?? await loadProjectUpdateContext(projectId);
 
   if (!contextResult.ok) {
     return {
@@ -75,7 +80,7 @@ export async function analyzeProjectUpdateV2(
   const factsResult = await extractProjectUpdateFacts({
     rawInput,
     sourceType,
-  });
+  }, options?.provider);
 
   if (!factsResult.ok) {
     return {

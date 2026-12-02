@@ -34,7 +34,7 @@ const {
   hasActiveProjectBeforeSave,
   schedulePaidConversionAnalytics,
   scheduleProjectSavedAnalytics,
-  scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics,
+  scheduleFirstExtractAnalytics,
 } = await import("./seo-funnel-events.server");
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -72,20 +72,18 @@ beforeEach(() => {
   fromMock.mockReset();
 });
 
-describe("scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics", () => {
-  it("records the activity RPC and emits first_extract_created for the user's first successful extract", async () => {
-    scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics({
+describe("scheduleFirstExtractAnalytics", () => {
+  it("emits first_extract_created after atomic confirmation for the user's first successful extract", async () => {
+    scheduleFirstExtractAnalytics({
       request: buildRequest(),
       userId: USER_ID,
-      successfulExtractCountBefore: 0,
+      firstExtract: true,
       source: "text",
     });
 
     await flushScheduledAnalytics();
 
-    expect(rpcMock).toHaveBeenCalledWith("record_successful_extraction", {
-      p_user_id: USER_ID,
-    });
+    expect(rpcMock).not.toHaveBeenCalled();
     expect(logAnalyticsEventSafeMock).toHaveBeenCalledWith(
       expect.objectContaining({
         eventName: "first_extract_created",
@@ -100,36 +98,19 @@ describe("scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics", () => {
   });
 
   it("does not emit first_extract_created after the user's first persisted extraction", async () => {
-    scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics({
+    scheduleFirstExtractAnalytics({
       request: buildRequest(),
       userId: USER_ID,
-      successfulExtractCountBefore: 1,
+      firstExtract: false,
       source: "image",
     });
 
     await flushScheduledAnalytics();
 
-    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).not.toHaveBeenCalled();
     expect(logAnalyticsEventSafeMock).not.toHaveBeenCalled();
   });
 
-  it("does not emit first_extract_created if the authoritative activity write fails", async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: null,
-      error: { message: "rpc failed" },
-    });
-
-    scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics({
-      request: buildRequest(),
-      userId: USER_ID,
-      successfulExtractCountBefore: 0,
-      source: "text",
-    });
-
-    await flushScheduledAnalytics();
-
-    expect(logAnalyticsEventSafeMock).not.toHaveBeenCalled();
-  });
 });
 
 describe("scheduleProjectSavedAnalytics", () => {
