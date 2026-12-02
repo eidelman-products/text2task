@@ -47,7 +47,7 @@ function grantLinesFor(closure: string, fragment: string) {
 }
 
 describe("canonical Supabase baseline evidence", () => {
-  it("keeps exactly the two canonical SQL migrations active", () => {
+  it("keeps the canonical SQL baseline followed by the reviewed migrations", () => {
     expect(
       readdirSync(activeMigrationRoot)
         .filter((name) => name.endsWith(".sql"))
@@ -55,6 +55,8 @@ describe("canonical Supabase baseline evidence", () => {
     ).toEqual([
       "20260615222035_remote_schema.sql",
       "202609040001_canonical_production_closure.sql",
+      "20261202000100_restrict_users_entitlement_grants.sql",
+      "20261202000200_check_task_resources_storage_path.sql",
     ]);
   });
 
