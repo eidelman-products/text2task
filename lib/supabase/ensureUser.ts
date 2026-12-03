@@ -15,12 +15,11 @@ type UserRow = {
   id: string;
   email: string;
   plan: string | null;
-  extract_count: number | null;
   subscription_status: string | null;
 };
 
 const USER_SELECT =
-  "id, email, plan, extract_count, subscription_status" as const;
+  "id, email, plan, subscription_status" as const;
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
@@ -42,7 +41,6 @@ function buildMissingDefaultsPatch(user: UserRow, normalizedEmail: string) {
   const patch: Partial<{
     email: string;
     plan: "free";
-    extract_count: number;
     subscription_status: "free";
   }> = {};
 
@@ -52,10 +50,6 @@ function buildMissingDefaultsPatch(user: UserRow, normalizedEmail: string) {
 
   if (!user.plan) {
     patch.plan = "free";
-  }
-
-  if (user.extract_count === null || user.extract_count === undefined) {
-    patch.extract_count = 0;
   }
 
   if (!user.subscription_status) {

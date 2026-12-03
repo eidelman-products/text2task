@@ -1,5 +1,6 @@
 import "server-only";
 
+import { openAiCallSignal, recordOpenAiChatUsage, type AiProviderContext } from "@/lib/ai/provider-usage.server";
 import type OpenAI from "openai";
 
 import { openai } from "@/lib/openai";
@@ -12,8 +13,6 @@ import {
   type TaskSuggestion,
   type TaskSuggestionInput,
 } from "@/lib/task-suggestions/schemas";
-
-export const TASK_SUGGESTION_TIMEOUT_MS = 45_000;
 
 const TASK_SUGGESTION_MODEL = "gpt-4.1-mini";
 
@@ -114,7 +113,8 @@ const BATCH_TASK_SUGGESTIONS_SYSTEM_PROMPT =
   "You analyze task previews and return strict JSON only. No markdown. No extra text.";
 
 export async function suggestTaskImprovements(
-  input: TaskSuggestionInput
+  input: TaskSuggestionInput,
+  provider?: AiProviderContext,
 ): Promise<TaskSuggestion[]> {
   const userPrompt = buildTaskSuggestionsUserPrompt(input);
 
@@ -130,7 +130,7 @@ export async function suggestTaskImprovements(
         content: userPrompt,
       },
     ],
-  });
+  }, provider);
 
   const rawContent = getTextFromResponse(response);
 
@@ -146,7 +146,8 @@ export async function suggestTaskImprovements(
 }
 
 export async function suggestBatchTaskImprovements(
-  tasks: BatchSuggestionTaskInput[]
+  tasks: BatchSuggestionTaskInput[],
+  provider?: AiProviderContext,
 ): Promise<ParsedBatchResult[]> {
   const response = await createSuggestionChatCompletion({
     model: TASK_SUGGESTION_MODEL,
@@ -161,7 +162,7 @@ export async function suggestBatchTaskImprovements(
       },
     ],
     temperature: 0.2,
-  });
+  }, provider);
 
   const rawText = getTextFromResponse(response);
 
@@ -277,29 +278,26 @@ ${JSON.stringify(tasks, null, 2)}
 }
 
 async function createSuggestionChatCompletion(
-  body: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming
+  body: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+  provider?: AiProviderContext,
 ): Promise<OpenAI.Chat.Completions.ChatCompletion> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new TaskSuggestionError("suggestion_configuration_error");
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, TASK_SUGGESTION_TIMEOUT_MS);
-
+  const signal = openAiCallSignal(provider);
   try {
-    return await openai.chat.completions.create(body, {
-      signal: controller.signal,
-    });
+    signal.throwIfAborted();
+    const response = await openai.chat.completions.create(body, { signal });
+    recordOpenAiChatUsage(provider, body.model, response);
+    signal.throwIfAborted();
+    return response;
   } catch (error) {
-    if (controller.signal.aborted || isAbortError(error)) {
+    if (signal.aborted || isAbortError(error)) {
       throw new TaskSuggestionError("suggestion_timeout");
     }
 
     throw new TaskSuggestionError("provider_failure");
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

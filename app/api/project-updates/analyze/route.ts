@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { aiQuotaErrorResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
+import { loadProjectUpdateContext } from "@/lib/project-updates/project-update-context.server";
 
 import {
   analyzeProjectUpdateV2,
@@ -42,14 +44,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = await analyzeProjectUpdateV2({
-    projectId: parsedBody.data.projectId,
-    rawInput: parsedBody.data.rawInput,
-    sourceType:
-      parsedBody.data.sourceType === "image" ? "image" : "text",
-  });
+  try {
+    const { projectId, rawInput, sourceType } = parsedBody.data;
+    const context = await loadProjectUpdateContext(projectId);
+    if (!context.ok) {
+      return NextResponse.json<AnalyzeProjectUpdateV2Response>(
+        { ok: false, error: context.error },
+        { status: context.status }
+      );
+    }
 
-  return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
-    status: result.status,
-  });
+    const { result } = await runAiAction({
+      userId: context.userId,
+      requestId: readAiRequestId(request),
+      action: "analyze_text",
+    }, (provider) => analyzeProjectUpdateV2({
+      projectId,
+      rawInput,
+      sourceType: sourceType === "image" ? "image" : "text",
+    }, { context, provider }), (result) => result.response.ok);
+
+    return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
+      status: result.status,
+    });
+  } catch (error) {
+    return aiQuotaErrorResponse(error) ?? NextResponse.json<AnalyzeProjectUpdateV2Response>(
+      { ok: false, error: "Could not analyze the project update." },
+      { status: 500 }
+    );
+  }
 }

@@ -70,37 +70,10 @@ function buildRequest() {
   });
 }
 
-function queueUserProfile(successfulExtractCount: number) {
-  fromMock.mockImplementation((table: string) => {
-    if (table === "analytics_events") {
-      return {
-        insert: (row: Record<string, unknown>) => analyticsInsertMock(row),
-      };
-    }
-
-    return {
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          maybeSingle: vi.fn(() =>
-            Promise.resolve({
-              data: {
-                id: USER_ID,
-                email: "user@example.com",
-                plan: "free",
-                extract_count: 3,
-                subscription_status: "free",
-                successful_extract_count: successfulExtractCount,
-              },
-              error: null,
-            })
-          ),
-        })),
-      })),
-      update: vi.fn(() => ({
-        eq: vi.fn(() => Promise.resolve({ error: null })),
-      })),
-    };
-  });
+function queueQuota(firstExtract: boolean) {
+  rpcMock.mockReset().mockImplementation(async (rpc: string) => rpc === "reserve_ai_action"
+    ? { data: { status: "admitted", id: "22222222-2222-4222-8222-222222222222" }, error: null }
+    : { data: { status: "confirmed", plan: "free", extract_count: 4, first_extract: firstExtract }, error: null });
 }
 
 async function flushScheduledAnalytics() {
@@ -118,10 +91,11 @@ beforeEach(() => {
     tasks: [{ title: "Task" }],
     raw_input: "extracted text",
   });
-  fromMock.mockReset();
-  rpcMock.mockReset().mockResolvedValue({ data: null, error: null });
+  fromMock.mockReset().mockReturnValue({
+    insert: (row: Record<string, unknown>) => analyticsInsertMock(row),
+  });
   analyticsInsertMock.mockReset().mockResolvedValue({ data: null, error: null });
-  queueUserProfile(0);
+  queueQuota(true);
 });
 
 describe("POST /api/extract-image - SEO funnel measurement", () => {
@@ -130,8 +104,11 @@ describe("POST /api/extract-image - SEO funnel measurement", () => {
     await flushScheduledAnalytics();
 
     expect(response.status).toBe(200);
-    expect(rpcMock).toHaveBeenCalledWith("record_successful_extraction", {
+    expect(rpcMock).toHaveBeenNthCalledWith(2, "finish_ai_action", {
       p_user_id: USER_ID,
+      p_id: "22222222-2222-4222-8222-222222222222",
+      p_success: true,
+      p_provider_calls: [],
     });
     expect(analyticsInsertMock).toHaveBeenCalledTimes(1);
     expect(analyticsInsertMock).toHaveBeenCalledWith(
@@ -145,13 +122,13 @@ describe("POST /api/extract-image - SEO funnel measurement", () => {
   });
 
   it("does not emit a duplicate first_extract_created after the first successful image extraction", async () => {
-    queueUserProfile(2);
+    queueQuota(false);
 
     const response = await POST(buildRequest());
     await flushScheduledAnalytics();
 
     expect(response.status).toBe(200);
-    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).toHaveBeenCalledTimes(2);
     expect(analyticsInsertMock).not.toHaveBeenCalled();
   });
 
@@ -162,7 +139,12 @@ describe("POST /api/extract-image - SEO funnel measurement", () => {
     await flushScheduledAnalytics();
 
     expect(response.status).toBe(500);
-    expect(rpcMock).not.toHaveBeenCalled();
+    expect(rpcMock).toHaveBeenNthCalledWith(2, "finish_ai_action", {
+      p_user_id: USER_ID,
+      p_id: "22222222-2222-4222-8222-222222222222",
+      p_success: false,
+      p_provider_calls: [],
+    });
     expect(analyticsInsertMock).not.toHaveBeenCalled();
   });
 

@@ -182,6 +182,7 @@ export async function buildHybridPreviewItems(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "Idempotency-Key": globalThis.crypto.randomUUID(),
     },
     body: JSON.stringify({
       tasks: previewItems.map(mapPreviewToSuggestTask),
@@ -189,6 +190,10 @@ export async function buildHybridPreviewItems(
   });
 
   const data = await res.json();
+
+  if (res.status === 402) {
+    return { previewItems, aiMetaByPreviewId: getEmptyHybridMetaMap(previewItems) };
+  }
 
   if (!res.ok) {
     throw new Error(data?.error || "Failed to build hybrid preview");

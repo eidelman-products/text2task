@@ -47,36 +47,23 @@ function readAnalyticsContextFromRequest(
   });
 }
 
-async function recordSuccessfulExtraction(userId: string) {
-  const { error } = await supabaseAdmin.rpc("record_successful_extraction", {
-    p_user_id: userId,
-  });
-
-  return !error;
-}
-
-export function scheduleSuccessfulExtractionActivityAndFirstExtractAnalytics({
+export function scheduleFirstExtractAnalytics({
   request,
   userId,
-  successfulExtractCountBefore,
+  firstExtract,
   source,
 }: {
   request: NextRequest;
   userId: string;
-  successfulExtractCountBefore: number;
+  firstExtract: boolean;
   source: ExtractionSource;
 }): void {
+  if (!firstExtract) return;
   const context = readAnalyticsContextFromRequest(request);
 
   try {
     after(async () => {
       try {
-        const activityRecorded = await recordSuccessfulExtraction(userId);
-
-        if (!activityRecorded || successfulExtractCountBefore !== 0) {
-          return;
-        }
-
         await logAnalyticsEventSafe({
           eventName: "first_extract_created",
           userId,

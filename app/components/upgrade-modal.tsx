@@ -7,9 +7,10 @@ import { trackBeginCheckout } from "@/lib/analytics/events";
 type Props = {
   isOpen: boolean;
   onClose: () => void;
+  message?: string;
 };
 
-export default function UpgradeModal({ isOpen, onClose }: Props) {
+export default function UpgradeModal({ isOpen, onClose, message }: Props) {
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -121,8 +122,7 @@ export default function UpgradeModal({ isOpen, onClose }: Props) {
                 margin: 0,
               }}
             >
-              You’ve used all 30 free extracts. Upgrade to Pro for unlimited AI
-              extracts, CSV export, and full task management.
+              {message ?? "You’ve used all 30 free AI actions. Upgrade to Pro for up to 100 AI actions per UTC day, CSV export, and full task management."}
             </p>
 
             <div

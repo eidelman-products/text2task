@@ -11,6 +11,9 @@ const { getUser, loadContext, extractImage, analyze } = vi.hoisted(() => ({
   analyze: vi.fn(),
 }));
 
+const quotaRpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: { rpc: quotaRpc } }));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => ({ auth: { getUser } }),
 }));
@@ -67,6 +70,9 @@ function requestFor(form = imageForm(), contentLength?: number) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  quotaRpc.mockImplementation(async (rpc: string) => rpc === "reserve_ai_action"
+    ? { data: { status: "admitted", id: "22222222-2222-4222-8222-222222222222" }, error: null }
+    : { data: { status: "confirmed", plan: "free", extract_count: 1, first_extract: false }, error: null });
   getUser.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
   loadContext.mockResolvedValue({ ok: true, userId: USER_ID });
   extractImage.mockResolvedValue({
@@ -158,13 +164,17 @@ describe("POST /api/project-updates/analyze-image", () => {
     expect(getUser).toHaveBeenCalledBefore(formData);
     expect(formData).toHaveBeenCalledBefore(loadContext);
     expect(loadContext).toHaveBeenCalledBefore(extractImage);
-    expect(extractImage).toHaveBeenCalledExactlyOnceWith(expect.any(File));
+    const provider = expect.objectContaining({
+      signal: expect.any(AbortSignal),
+      recordUsage: expect.any(Function),
+    });
+    expect(extractImage).toHaveBeenCalledExactlyOnceWith(expect.any(File), provider);
     expect(extractImage).toHaveBeenCalledBefore(analyze);
     expect(analyze).toHaveBeenCalledExactlyOnceWith({
       projectId: PROJECT_ID,
       rawInput: "Add a review section.",
       sourceType: "image",
-    });
+    }, { provider });
   });
 
   it.each([

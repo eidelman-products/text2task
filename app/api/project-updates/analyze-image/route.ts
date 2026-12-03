@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { aiQuotaErrorResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
 import { loadProjectUpdateContext } from "@/lib/project-updates/project-update-context.server";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -88,36 +89,46 @@ export async function POST(request: NextRequest) {
       return errorResponse(404, "Project not found.");
     }
 
-    let imageResult: Awaited<ReturnType<typeof extractProjectUpdateImageInstructions>>;
-    try {
-      imageResult = await extractProjectUpdateImageInstructions(image);
-    } catch (error) {
-      console.error("project_update_image_extraction_failed");
-      return analysisErrorResponse(
-        error instanceof ProjectUpdateImageError ? error.status : 502
-      );
-    }
+    const { result } = await runAiAction({
+      userId: user.id,
+      requestId: readAiRequestId(request),
+      action: "analyze_image",
+    }, async (provider) => {
+      let imageResult: Awaited<ReturnType<typeof extractProjectUpdateImageInstructions>>;
+      try {
+        imageResult = await extractProjectUpdateImageInstructions(image, provider);
+      } catch (error) {
+        console.error("project_update_image_extraction_failed");
+        return {
+          status: error instanceof ProjectUpdateImageError ? error.status : 502,
+          response: { ok: false as const, error: ANALYSIS_FAILED },
+        };
+      }
+      const unifiedRawInput =
+        imageResult.rawInput?.trim() ||
+        imageResult.extraction.rawTranscription?.trim() ||
+        "Uploaded screenshot update";
 
-    const unifiedRawInput =
-      imageResult.rawInput?.trim() ||
-      imageResult.extraction.rawTranscription?.trim() ||
-      "Uploaded screenshot update";
-
-    const result = await analyzeProjectUpdateV2({
-      projectId,
-      rawInput: unifiedRawInput,
-      sourceType: "image",
-    });
+      const analysis = await analyzeProjectUpdateV2({
+        projectId,
+        rawInput: unifiedRawInput,
+        sourceType: "image",
+      }, { provider });
+      if (!analysis.response.ok) console.error("project_update_image_analysis_failed");
+      return analysis;
+    }, (result) => result.response.ok);
 
     if (!result.response.ok) {
-      console.error("project_update_image_analysis_failed");
       return analysisErrorResponse(result.status);
     }
 
     return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
       status: result.status,
     });
-  } catch {
+  } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
+
     console.error("project_update_image_request_failed");
     return errorResponse(500, ANALYSIS_FAILED);
   }

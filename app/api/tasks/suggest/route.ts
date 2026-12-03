@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { aiQuotaErrorResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
 
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -11,9 +12,9 @@ export async function POST(req: Request) {
   const startedAt = Date.now();
 
   try {
-    const isAuthenticated = await hasAuthenticatedUser();
-
-    if (!isAuthenticated) {
+    const supabase = await createClient();
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (error || !user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -40,10 +41,18 @@ export async function POST(req: Request) {
       );
     }
 
-    const suggestions = await suggestTaskImprovements(input);
+    const { result: suggestions } = await runAiAction({
+      userId: user.id,
+      email: user.email,
+      requestId: readAiRequestId(req),
+      action: "suggest_task",
+    }, (provider) => suggestTaskImprovements(input, provider));
 
     return NextResponse.json({ suggestions });
   } catch (error) {
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
+
     logSuggestionRouteFailure({
       route: "single",
       error,
@@ -58,17 +67,6 @@ export async function POST(req: Request) {
       { status: getSuggestionErrorStatus(error) }
     );
   }
-}
-
-async function hasAuthenticatedUser(): Promise<boolean> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  return !error && Boolean(user?.id);
 }
 
 function normalizeTaskSuggestionInput(body: unknown): TaskSuggestionInput {

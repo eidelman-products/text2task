@@ -21,6 +21,13 @@ type AnalyzeProjectUpdateApiResponse =
       ok: false;
       error: string;
       details?: unknown;
+    }
+  | {
+      ok?: false;
+      success: false;
+      error: string;
+      message?: string;
+      upgrade_required?: boolean;
     };
 
 type ApplyProjectUpdateApiResponse =
@@ -113,6 +120,20 @@ function getAnalyzeErrorMessage(status: number, fallback?: string) {
   }
 
   return fallback || "Text2Task could not analyze this update. Please try again.";
+}
+
+function getAnalyzeResponseMessage(
+  status: number,
+  payload: AnalyzeProjectUpdateApiResponse | null,
+  onUpgradeRequired?: (message: string) => void,
+) {
+  const fallback = payload && !payload.ok
+    ? ("message" in payload ? payload.message ?? payload.error : payload.error)
+    : undefined;
+  if (status === 402 && payload && "upgrade_required" in payload && payload.upgrade_required && fallback) {
+    onUpgradeRequired?.(fallback);
+  }
+  return getAnalyzeErrorMessage(status, fallback);
 }
 
 function getApplyErrorMessage(status: number, fallback?: string) {
@@ -243,7 +264,7 @@ function getApplyFocusTaskId(payload: ApplyProjectUpdateResult) {
   return null;
 }
 
-export function useProjectUpdate() {
+export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) {
   const [uiState, setUIState] = useState<ProjectUpdateUIState>({
     modal: {
       isOpen: false,
@@ -785,6 +806,7 @@ export function useProjectUpdate() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": globalThis.crypto.randomUUID(),
         },
         body: JSON.stringify({
           projectId,
@@ -798,8 +820,7 @@ export function useProjectUpdate() {
         | null;
 
       if (!response.ok || !payload?.ok) {
-        const fallback = payload && "error" in payload ? payload.error : undefined;
-        throw new Error(getAnalyzeErrorMessage(response.status, fallback));
+        throw new Error(getAnalyzeResponseMessage(response.status, payload, onUpgradeRequired));
       }
 
       setUIState((prev) => ({
@@ -856,7 +877,7 @@ export function useProjectUpdate() {
         },
       }));
     }
-  }, [uiState, setAnalysisError]);
+  }, [uiState, setAnalysisError, onUpgradeRequired]);
 
   const analyzeImageUpdate = useCallback(async () => {
     const { modal, form } = uiState;
@@ -917,6 +938,7 @@ export function useProjectUpdate() {
 
       const response = await fetch("/api/project-updates/analyze-image", {
         method: "POST",
+        headers: { "Idempotency-Key": globalThis.crypto.randomUUID() },
         body,
       });
 
@@ -925,8 +947,7 @@ export function useProjectUpdate() {
         | null;
 
       if (!response.ok || !payload?.ok) {
-        const fallback = payload && "error" in payload ? payload.error : undefined;
-        throw new Error(getAnalyzeErrorMessage(response.status, fallback));
+        throw new Error(getAnalyzeResponseMessage(response.status, payload, onUpgradeRequired));
       }
 
       const result = {
@@ -977,7 +998,7 @@ export function useProjectUpdate() {
         },
       }));
     }
-  }, [uiState, setAnalysisError]);
+  }, [uiState, setAnalysisError, onUpgradeRequired]);
 
   const analyzeCurrentUpdate = useCallback(async () => {
     if (uiState.form.inputMethod === "image") {

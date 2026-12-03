@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: {} }));
+
 const getUserMock = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => Promise.resolve({ auth: { getUser: getUserMock } }),
@@ -137,6 +139,7 @@ describe("POST .../analyze - server-authoritative content (browser cannot supply
       shareLinkId: VALID_LINK_ID,
       messageId: VALID_MESSAGE_ID,
       userId: VALID_USER_ID,
+      requestId: expect.any(String),
     });
   });
 
@@ -154,6 +157,7 @@ describe("POST .../analyze - server-authoritative content (browser cannot supply
       shareLinkId: VALID_LINK_ID,
       messageId: VALID_MESSAGE_ID,
       userId: VALID_USER_ID,
+      requestId: expect.any(String),
     });
   });
 

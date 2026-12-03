@@ -722,6 +722,7 @@ export default function ExtractWorkspace({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": globalThis.crypto.randomUUID(),
         },
         body: JSON.stringify({ input: text }),
       });
@@ -778,6 +779,7 @@ export default function ExtractWorkspace({
 
       const res = await fetch("/api/extract-image", {
         method: "POST",
+        headers: { "Idempotency-Key": globalThis.crypto.randomUUID() },
         body: formData,
       });
 

@@ -18,6 +18,7 @@ import { useTaskSingleDelete } from "./tasks/use-task-single-delete";
 import { useTaskDerivedData } from "./tasks/use-task-derived-data";
 import { useTaskHighlight } from "./tasks/use-task-highlight";
 import ProjectUpdateModal from "./tasks/project-updates/project-update-modal";
+import UpgradeModal from "../upgrade-modal";
 import ProjectUpdateHistoryModal from "./tasks/project-updates/project-update-history-modal";
 import { useProjectUpdate } from "./tasks/project-updates/use-project-update";
 import { useProjectUpdateHistory } from "./tasks/project-updates/use-project-update-history";
@@ -236,7 +237,8 @@ export default function TasksView({
     useState<ProjectDeleteTarget | null>(null);
   const pendingProjectActionRef = useRef<PendingProjectAction | null>(null);
 
-  const projectUpdateState = useProjectUpdate();
+  const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
+  const projectUpdateState = useProjectUpdate(setUpgradeMessage);
   const projectUpdateHistoryState = useProjectUpdateHistory();
   const shareLink = useShareLink();
 
@@ -487,20 +489,30 @@ export default function TasksView({
     try {
       const response = await fetch(
         `/api/share-links/${shareLinkId}/messages/${messageId}/analyze`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) }
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": globalThis.crypto.randomUUID(),
+          },
+          body: JSON.stringify({}),
+        }
       );
 
       const payload = (await response.json().catch(() => null)) as
         | ({ ok: true; state: "ready" } & AnalyzeProjectUpdateResult)
         | { ok: true; state: "in_progress"; projectUpdateId: string }
-        | { ok: false; code?: string; error: string }
+        | { ok: false; code?: string; error: string; message?: string; upgrade_required?: boolean }
         | null;
 
       if (!response.ok || !payload?.ok) {
         const message =
           payload && !payload.ok
-            ? payload.error
+            ? payload.message || payload.error
             : "Text2Task could not analyze this message. Please try again.";
+        if (response.status === 402 && payload && !payload.ok && payload.upgrade_required) {
+          setUpgradeMessage(message);
+        }
         return { ok: false, error: message };
       }
 
@@ -823,6 +835,12 @@ export default function TasksView({
         state={projectUpdateHistoryState.state}
         onClose={projectUpdateHistoryState.closeHistory}
         onRefresh={projectUpdateHistoryState.refreshHistory}
+      />
+
+      <UpgradeModal
+        isOpen={upgradeMessage !== null}
+        message={upgradeMessage ?? undefined}
+        onClose={() => setUpgradeMessage(null)}
       />
 
       <ShareLinkPanel
