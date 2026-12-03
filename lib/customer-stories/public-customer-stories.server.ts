@@ -53,7 +53,7 @@ async function fetchPublicCustomerStories(
   const supabase = createPublicSupabaseClient();
 
   const { data, error } = await supabase
-    .from("customer_stories")
+    .from("public_customer_stories")
     .select(
       `
         id,
@@ -62,8 +62,6 @@ async function fetchPublicCustomerStories(
         feedback_text
       `
     )
-    .eq("public_permission", true)
-    .eq("is_approved", true)
     .order("is_featured", { ascending: false })
     .order("approved_at", { ascending: false })
     .order("created_at", { ascending: false })

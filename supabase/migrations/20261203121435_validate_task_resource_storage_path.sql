@@ -1,0 +1,2 @@
+ALTER TABLE public.task_resources
+  VALIDATE CONSTRAINT task_resources_storage_path_owner_scope_check;

@@ -1,0 +1,22 @@
+ALTER TABLE public.projects VALIDATE CONSTRAINT projects_client_owner_fk;
+ALTER TABLE public.tasks
+  VALIDATE CONSTRAINT tasks_client_owner_fk,
+  VALIDATE CONSTRAINT tasks_project_owner_fk;
+ALTER TABLE public.task_resources
+  VALIDATE CONSTRAINT task_resources_project_owner_fk,
+  VALIDATE CONSTRAINT task_resources_task_owner_fk;
+ALTER TABLE public.calendar_events
+  VALIDATE CONSTRAINT calendar_events_client_owner_fk,
+  VALIDATE CONSTRAINT calendar_events_project_owner_fk;
+ALTER TABLE public.project_updates
+  VALIDATE CONSTRAINT project_updates_client_owner_fk,
+  VALIDATE CONSTRAINT project_updates_project_owner_fk;
+ALTER TABLE public.project_update_items
+  VALIDATE CONSTRAINT project_update_items_project_owner_fk,
+  VALIDATE CONSTRAINT project_update_items_update_owner_fk,
+  VALIDATE CONSTRAINT project_update_items_target_task_owner_fk;
+ALTER TABLE public.project_timeline_events
+  VALIDATE CONSTRAINT project_timeline_events_project_owner_fk,
+  VALIDATE CONSTRAINT project_timeline_events_source_item_owner_fk,
+  VALIDATE CONSTRAINT project_timeline_events_source_update_owner_fk,
+  VALIDATE CONSTRAINT project_timeline_events_target_task_owner_fk;

@@ -1,0 +1,49 @@
+-- Each validated ownership FK supersedes its original single-column FK.
+-- Keep the original names for named PostgREST embeds and preserve every
+-- delete action through the validated composite constraints.
+ALTER TABLE public.projects DROP CONSTRAINT projects_client_id_fkey;
+ALTER TABLE public.projects RENAME CONSTRAINT projects_client_owner_fk TO projects_client_id_fkey;
+
+ALTER TABLE public.tasks
+  DROP CONSTRAINT tasks_client_id_fkey,
+  DROP CONSTRAINT tasks_project_id_fkey;
+ALTER TABLE public.tasks RENAME CONSTRAINT tasks_client_owner_fk TO tasks_client_id_fkey;
+ALTER TABLE public.tasks RENAME CONSTRAINT tasks_project_owner_fk TO tasks_project_id_fkey;
+
+ALTER TABLE public.task_resources
+  DROP CONSTRAINT task_resources_project_id_fkey,
+  DROP CONSTRAINT task_resources_task_id_fkey;
+ALTER TABLE public.task_resources RENAME CONSTRAINT task_resources_project_owner_fk TO task_resources_project_id_fkey;
+ALTER TABLE public.task_resources RENAME CONSTRAINT task_resources_task_owner_fk TO task_resources_task_id_fkey;
+
+ALTER TABLE public.calendar_events
+  DROP CONSTRAINT calendar_events_client_id_fkey,
+  DROP CONSTRAINT calendar_events_project_id_fkey;
+ALTER TABLE public.calendar_events RENAME CONSTRAINT calendar_events_client_owner_fk TO calendar_events_client_id_fkey;
+ALTER TABLE public.calendar_events RENAME CONSTRAINT calendar_events_project_owner_fk TO calendar_events_project_id_fkey;
+
+ALTER TABLE public.project_updates
+  DROP CONSTRAINT project_updates_client_id_fkey,
+  DROP CONSTRAINT project_updates_project_id_fkey;
+ALTER TABLE public.project_updates RENAME CONSTRAINT project_updates_client_owner_fk TO project_updates_client_id_fkey;
+ALTER TABLE public.project_updates RENAME CONSTRAINT project_updates_project_owner_fk TO project_updates_project_id_fkey;
+
+ALTER TABLE public.project_update_items
+  DROP CONSTRAINT project_update_items_project_id_fkey,
+  DROP CONSTRAINT project_update_items_project_update_id_fkey,
+  DROP CONSTRAINT project_update_items_target_task_id_fkey;
+ALTER TABLE public.project_update_items RENAME CONSTRAINT project_update_items_project_owner_fk TO project_update_items_project_id_fkey;
+ALTER TABLE public.project_update_items RENAME CONSTRAINT project_update_items_update_owner_fk TO project_update_items_project_update_id_fkey;
+ALTER TABLE public.project_update_items RENAME CONSTRAINT project_update_items_target_task_owner_fk TO project_update_items_target_task_id_fkey;
+
+ALTER TABLE public.project_timeline_events
+  DROP CONSTRAINT project_timeline_events_project_id_fkey,
+  DROP CONSTRAINT project_timeline_events_source_item_id_fkey,
+  DROP CONSTRAINT project_timeline_events_source_update_id_fkey,
+  DROP CONSTRAINT project_timeline_events_target_task_id_fkey;
+ALTER TABLE public.project_timeline_events RENAME CONSTRAINT project_timeline_events_project_owner_fk TO project_timeline_events_project_id_fkey;
+ALTER TABLE public.project_timeline_events RENAME CONSTRAINT project_timeline_events_source_item_owner_fk TO project_timeline_events_source_item_id_fkey;
+ALTER TABLE public.project_timeline_events RENAME CONSTRAINT project_timeline_events_source_update_owner_fk TO project_timeline_events_source_update_id_fkey;
+ALTER TABLE public.project_timeline_events RENAME CONSTRAINT project_timeline_events_target_task_owner_fk TO project_timeline_events_target_task_id_fkey;
+
+NOTIFY pgrst, 'reload schema';
