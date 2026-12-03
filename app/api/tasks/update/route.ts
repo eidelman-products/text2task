@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid request body" },
+        { code: "INVALID_REQUEST", error: "Invalid request body" },
         { status: 400 }
       );
     }
@@ -187,7 +187,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const { data: existingTaskRow, error: existingTaskError } = await supabase
@@ -256,8 +256,11 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (existingTaskError || !existingTaskRow) {
+      if (existingTaskError?.code !== "PGRST116" && existingTaskError) {
+        console.error("Task update lookup failed");
+      }
       return NextResponse.json(
-        { error: existingTaskError?.message || "Task not found" },
+        { code: "NOT_FOUND", error: "Task not found" },
         { status: 404 }
       );
     }
@@ -269,7 +272,7 @@ export async function POST(req: NextRequest) {
       if (!existingTask.client_id) {
         return NextResponse.json(
           {
-            error:
+            code: "INVALID_REQUEST", error:
               "Cannot update client details because this task has no linked client",
           },
           { status: 400 }
@@ -300,22 +303,20 @@ export async function POST(req: NextRequest) {
         .select("id, name, contact_name, phone, email, notes, created_at")
         .single();
 
-      const clientUpdateErrorMessage =
-        clientUpdateError?.message || "Failed to update client details";
-
       if (clientUpdateError || !updatedClient) {
-        console.error("Client update error:", clientUpdateError);
+        console.error("Client update error");
 
         if (clientUpdateError?.code === "PGRST116" || !updatedClient) {
           return NextResponse.json(
-            { error: "Client not found" },
+            { code: "NOT_FOUND", error: "Client not found" },
             { status: 404 }
           );
         }
 
         return NextResponse.json(
           {
-            error: clientUpdateErrorMessage,
+            code: "INTERNAL_ERROR",
+            error: "Failed to update client details",
           },
           { status: 500 }
         );
@@ -327,11 +328,8 @@ export async function POST(req: NextRequest) {
           taskId,
           userId: user.id,
         });
-      } catch (activityError) {
-        console.warn(
-          "Client details updated, but task activity touch failed:",
-          activityError
-        );
+      } catch {
+        console.warn("Client details updated, but task activity touch failed");
       }
 
       try {
@@ -346,11 +344,8 @@ export async function POST(req: NextRequest) {
           success: true,
           task: cleanTask,
         });
-      } catch (reloadError) {
-        console.warn(
-          "Client details updated, but task reload failed:",
-          reloadError
-        );
+      } catch {
+        console.warn("Client details updated, but task reload failed");
 
         return NextResponse.json({
           success: true,
@@ -444,7 +439,7 @@ export async function POST(req: NextRequest) {
 
       default:
         return NextResponse.json(
-          { error: "Unsupported field" },
+          { code: "INVALID_REQUEST", error: "Unsupported field" },
           { status: 400 }
         );
     }
@@ -459,15 +454,12 @@ export async function POST(req: NextRequest) {
       );
 
       if (transactionalStatusError) {
-        console.error(
-          "Transactional single-task status update error:",
-          transactionalStatusError
-        );
+        console.error("Transactional single-task status update error");
 
         return NextResponse.json(
           {
-            error:
-              transactionalStatusError.message || "Failed to update task",
+            code: "INTERNAL_ERROR",
+            error: "Failed to update task",
           },
           { status: 500 }
         );
@@ -485,11 +477,8 @@ export async function POST(req: NextRequest) {
           success: true,
           task: cleanTask,
         });
-      } catch (reloadError) {
-        console.warn(
-          "Task status updated transactionally, but task reload failed:",
-          reloadError
-        );
+      } catch {
+        console.warn("Task status updated transactionally, but task reload failed");
 
         return NextResponse.json({
           success: true,
@@ -519,10 +508,10 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error("Task update error:", error);
+      console.error("Task update error");
 
       return NextResponse.json(
-        { error: error.message || "Failed to update task" },
+        { code: "INTERNAL_ERROR", error: "Failed to update task" },
         { status: 500 }
       );
     }
@@ -531,12 +520,13 @@ export async function POST(req: NextRequest) {
       success: true,
       task: cleanJoinedTask(data, currentClient),
     });
-  } catch (error) {
-    console.error("Update task route error:", error);
+  } catch {
+    console.error("Update task route error");
 
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "Failed to update task",
+        code: "INTERNAL_ERROR",
+        error: "Failed to update task",
       },
       { status: 500 }
     );

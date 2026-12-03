@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
 
     if (userError || !user) {
       return NextResponse.json(
-        { ok: false, error: "Unauthorized" },
+        { ok: false, code: "UNAUTHORIZED", error: "Unauthorized" },
         { status: 401, headers: dashboardTasksNoStoreHeaders }
       );
     }
@@ -122,14 +122,14 @@ export async function GET(req: NextRequest) {
         headers: dashboardTasksNoStoreHeaders,
       }
     );
-  } catch (error) {
-    console.error("tasks snapshot GET unexpected error:", error);
+  } catch {
+    console.error("tasks snapshot GET unexpected error");
 
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "TASK_SNAPSHOT_FAILED",
+        error: "Could not load your task dashboard. Please try again.",
       },
       { status: 500, headers: dashboardTasksNoStoreHeaders }
     );

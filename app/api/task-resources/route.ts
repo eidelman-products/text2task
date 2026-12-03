@@ -1,3 +1,6 @@
+import { publicApiError } from "@/lib/http/public-api-error.server";
+import { retryResourceMutation } from "@/lib/resources/retry-resource-mutation.server";
+import { isStoragePathOwnedBy } from "@/lib/share/share-storage-path.server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -82,7 +85,7 @@ async function verifyProjectOwnership({
     .maybeSingle();
 
   if (error) {
-    throw new Error(error.message || "Failed to verify project ownership");
+    throw new Error("Failed to verify project ownership");
   }
 
   return Boolean(data?.id);
@@ -105,7 +108,7 @@ async function verifyTaskOwnership({
     .maybeSingle();
 
   if (error) {
-    throw new Error(error.message || "Failed to verify task ownership");
+    throw new Error("Failed to verify task ownership");
   }
 
   return data || null;
@@ -121,7 +124,7 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const url = new URL(req.url);
@@ -143,7 +146,7 @@ export async function GET(req: NextRequest) {
 
       if (!Number.isInteger(taskId) || taskId <= 0) {
         return NextResponse.json(
-          { error: "Invalid task_id" },
+          { code: "INVALID_REQUEST", error: "Invalid task_id" },
           { status: 400 }
         );
       }
@@ -154,10 +157,10 @@ export async function GET(req: NextRequest) {
     const { data, error } = await query;
 
     if (error) {
-      console.error("task resources GET error:", error);
+      console.error("task resources GET error");
 
       return NextResponse.json(
-        { error: error.message || "Failed to load resources" },
+        { code: "INTERNAL_ERROR", error: "Failed to load resources" },
         { status: 500 }
       );
     }
@@ -165,13 +168,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       resources: data ?? [],
     });
-  } catch (error) {
-    console.error("task resources GET unexpected error:", error);
+  } catch {
+    console.error("task resources GET unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Something went wrong with your resources. Please try again.",
       },
       { status: 500 }
     );
@@ -188,7 +191,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
@@ -197,6 +200,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
+          code: "INVALID_REQUEST",
           error: "Invalid resource payload",
           details: parsed.error.flatten(),
         },
@@ -210,7 +214,7 @@ export async function POST(req: NextRequest) {
 
     if (!projectId && !taskId) {
       return NextResponse.json(
-        { error: "Resource must be connected to a project or task" },
+        { code: "INVALID_REQUEST", error: "Resource must be connected to a project or task" },
         { status: 400 }
       );
     }
@@ -218,6 +222,7 @@ export async function POST(req: NextRequest) {
     if (!hasResourceContent(input)) {
       return NextResponse.json(
         {
+          code: "INVALID_REQUEST",
           error: "Resource must include a title, URL, or note",
         },
         { status: 400 }
@@ -235,7 +240,7 @@ export async function POST(req: NextRequest) {
 
       if (!task) {
         return NextResponse.json(
-          { error: "Task not found or not allowed" },
+          { code: "NOT_FOUND", error: "Task not found or not allowed" },
           { status: 404 }
         );
       }
@@ -254,7 +259,7 @@ export async function POST(req: NextRequest) {
 
       if (!ownsProject) {
         return NextResponse.json(
-          { error: "Project not found or not allowed" },
+          { code: "NOT_FOUND", error: "Project not found or not allowed" },
           { status: 404 }
         );
       }
@@ -279,10 +284,10 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error("task resources POST error:", error);
+      console.error("task resources POST error");
 
       return NextResponse.json(
-        { error: error.message || "Failed to create resource" },
+        { code: "INTERNAL_ERROR", error: "Failed to create resource" },
         { status: 500 }
       );
     }
@@ -290,13 +295,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       resource: data,
     });
-  } catch (error) {
-    console.error("task resources POST unexpected error:", error);
+  } catch {
+    console.error("task resources POST unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Something went wrong with your resources. Please try again.",
       },
       { status: 500 }
     );
@@ -313,7 +318,7 @@ export async function PATCH(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
@@ -322,6 +327,7 @@ export async function PATCH(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
+          code: "INVALID_REQUEST",
           error: "Invalid update payload",
           details: parsed.error.flatten(),
         },
@@ -333,7 +339,7 @@ export async function PATCH(req: NextRequest) {
 
     if (!hasUpdateContent(input)) {
       return NextResponse.json(
-        { error: "No resource changes were provided" },
+        { code: "INVALID_REQUEST", error: "No resource changes were provided" },
         { status: 400 }
       );
     }
@@ -346,17 +352,17 @@ export async function PATCH(req: NextRequest) {
       .maybeSingle();
 
     if (lookupError) {
-      console.error("task resources PATCH lookup error:", lookupError);
+      console.error("task resources PATCH lookup error");
 
       return NextResponse.json(
-        { error: lookupError.message || "Failed to find resource" },
+        { code: "INTERNAL_ERROR", error: "Failed to find resource" },
         { status: 500 }
       );
     }
 
     if (!existingResource) {
       return NextResponse.json(
-        { error: "Resource not found or not allowed" },
+        { code: "NOT_FOUND", error: "Resource not found or not allowed" },
         { status: 404 }
       );
     }
@@ -396,7 +402,7 @@ export async function PATCH(req: NextRequest) {
     if (!stillHasContent) {
       return NextResponse.json(
         {
-          error:
+          code: "INVALID_REQUEST", error:
             "Resource must keep a title, URL, note, or uploaded file path",
         },
         { status: 400 }
@@ -412,10 +418,10 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error("task resources PATCH error:", error);
+      console.error("task resources PATCH error");
 
       return NextResponse.json(
-        { error: error.message || "Failed to update resource" },
+        { code: "INTERNAL_ERROR", error: "Failed to update resource" },
         { status: 500 }
       );
     }
@@ -423,13 +429,13 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({
       resource: data,
     });
-  } catch (error) {
-    console.error("task resources PATCH unexpected error:", error);
+  } catch {
+    console.error("task resources PATCH unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Something went wrong with your resources. Please try again.",
       },
       { status: 500 }
     );
@@ -446,7 +452,7 @@ export async function DELETE(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
@@ -455,6 +461,7 @@ export async function DELETE(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
+          code: "INVALID_REQUEST",
           error: "Invalid delete payload",
           details: parsed.error.flatten(),
         },
@@ -464,86 +471,65 @@ export async function DELETE(req: NextRequest) {
 
     const { data: existingResource, error: lookupError } = await supabase
       .from("task_resources")
-      .select("*")
+      .select("storage_path")
       .eq("id", parsed.data.resource_id)
       .eq("user_id", user.id)
       .maybeSingle();
 
     if (lookupError) {
-      console.error("task resources DELETE lookup error:", lookupError);
+      console.error("task resources DELETE lookup error");
 
       return NextResponse.json(
-        { error: lookupError.message || "Failed to find resource" },
+        { code: "INTERNAL_ERROR", error: "Failed to find resource" },
         { status: 500 }
       );
     }
 
     if (!existingResource) {
       return NextResponse.json(
-        { error: "Resource not found or not allowed" },
+        { code: "NOT_FOUND", error: "Resource not found or not allowed" },
         { status: 404 }
       );
     }
 
-    const { data: deletedResource, error: deleteError } = await supabase
-      .from("task_resources")
-      .delete()
-      .eq("id", parsed.data.resource_id)
-      .eq("user_id", user.id)
-      .select("id")
-      .maybeSingle();
+    const resourceId = parsed.data.resource_id;
+    const storagePath = existingResource.storage_path;
+    if (storagePath) {
+      if (!isStoragePathOwnedBy(storagePath, user.id)) {
+        console.error("task_resource_delete_invalid_path", { resourceId });
+        return publicApiError(500, "RESOURCE_DELETE_FAILED", "Could not delete this file.");
+      }
 
-    if (deleteError || !deletedResource) {
-      console.error("task resources DELETE error:", deleteError);
-
-      return NextResponse.json(
-        {
-          error:
-            deleteError?.message ||
-            "Resource could not be deleted. It may have already been removed.",
-        },
-        { status: deleteError ? 500 : 404 }
+      // Keep the row as a retry target until Storage confirms removal.
+      const removed = await retryResourceMutation(() =>
+        supabase.storage.from("task-resources").remove([storagePath])
       );
-    }
-
-    let cleanupWarning: string | null = null;
-
-    if (existingResource.storage_path) {
-      const { error: storageError } = await supabase.storage
-        .from("task-resources")
-        .remove([existingResource.storage_path]);
-
-      if (storageError) {
-        cleanupWarning = "storage_cleanup_failed";
-        console.error("task resource storage cleanup error after DB delete:", {
-          resourceId: parsed.data.resource_id,
-          storagePath: existingResource.storage_path,
-          error: storageError,
-        });
+      if (!removed) {
+        console.error("task_resource_storage_delete_failed", { resourceId });
+        return publicApiError(503, "RESOURCE_STORAGE_DELETE_FAILED", "Could not delete this file. Please try again.");
       }
     }
 
-    const response: {
-      success: true;
-      deleted_resource_id: string;
-      cleanup_warning?: string;
-    } = {
-      success: true,
-      deleted_resource_id: parsed.data.resource_id,
-    };
+    // Treat a concurrent deletion or a lost response to a successful deletion as success.
+    const deleted = await retryResourceMutation(() => supabase
+      .from("task_resources")
+      .delete()
+      .eq("id", resourceId)
+      .eq("user_id", user.id));
 
-    if (cleanupWarning) {
-      response.cleanup_warning = cleanupWarning;
+    if (!deleted) {
+      console.error("task_resource_row_delete_failed", { resourceId });
+      return publicApiError(503, "RESOURCE_DELETE_FAILED", "Could not finish deleting this resource. Please try again.");
     }
 
-    return NextResponse.json(response);
-  } catch (error) {
-    console.error("task resources DELETE unexpected error:", error);
+    return NextResponse.json({ success: true, deleted_resource_id: resourceId });
+  } catch {
+    console.error("task resources DELETE unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Something went wrong with your resources. Please try again.",
       },
       { status: 500 }
     );

@@ -1,3 +1,4 @@
+import { analysisError, projectUpdateAnalysisError } from "@/lib/project-updates/project-update-analysis-response.server";
 import { NextRequest, NextResponse } from "next/server";
 
 import { aiQuotaErrorResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
@@ -18,23 +19,6 @@ const MAX_MULTIPART_REQUEST_BYTES = MAX_IMAGE_SIZE_BYTES + 64 * 1024;
 const IMAGE_TOO_LARGE = "Image upload is too large.";
 const ANALYSIS_FAILED = "Could not analyze the project update image.";
 
-function errorResponse(status: number, error: string) {
-  return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-    { ok: false, error },
-    { status }
-  );
-}
-
-function analysisErrorResponse(status: number) {
-  if (status === 401) {
-    return errorResponse(401, "Unauthorized.");
-  }
-  if (status === 404) {
-    return errorResponse(404, "Project not found.");
-  }
-  return errorResponse(status, ANALYSIS_FAILED);
-}
-
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -44,18 +28,18 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return errorResponse(401, "Unauthorized.");
+      return projectUpdateAnalysisError(401, ANALYSIS_FAILED);
     }
 
     if (Number(request.headers.get("content-length")) > MAX_MULTIPART_REQUEST_BYTES) {
-      return errorResponse(413, IMAGE_TOO_LARGE);
+      return analysisError(413, "FILE_TOO_LARGE", IMAGE_TOO_LARGE);
     }
 
     let formData: FormData;
     try {
       formData = await request.formData();
     } catch {
-      return errorResponse(400, "Invalid image analysis request.");
+      return analysisError(400, "INVALID_REQUEST", "Invalid image analysis request.");
     }
 
     const projectField = formData.get("projectId");
@@ -63,30 +47,30 @@ export async function POST(request: NextRequest) {
     const image = formData.get("image");
 
     if (!projectId) {
-      return errorResponse(400, "Project id is required.");
+      return analysisError(400, "INVALID_REQUEST", "Project id is required.");
     }
     if (!(image instanceof File)) {
-      return errorResponse(400, "Image file is required.");
+      return analysisError(400, "INVALID_REQUEST", "Image file is required.");
     }
 
     try {
       validateProjectUpdateImageFile(image);
     } catch (error) {
       if (error instanceof ProjectUpdateImageError) {
-        return errorResponse(
-          error.status,
-          error.status === 413 ? IMAGE_TOO_LARGE : "Invalid image file."
-        );
+        return error.status === 413
+          ? analysisError(413, "FILE_TOO_LARGE", IMAGE_TOO_LARGE)
+          : analysisError(error.status, "INVALID_IMAGE", "Invalid image file.");
       }
       throw error;
     }
 
     const ownership = await loadProjectUpdateContext(projectId);
     if (!ownership.ok) {
-      return analysisErrorResponse(ownership.status);
+      if (ownership.status >= 500) console.error("project_update_image_context_failed");
+      return projectUpdateAnalysisError(ownership.status, ANALYSIS_FAILED);
     }
     if (ownership.userId !== user.id) {
-      return errorResponse(404, "Project not found.");
+      return projectUpdateAnalysisError(404, ANALYSIS_FAILED);
     }
 
     const { result } = await runAiAction({
@@ -119,7 +103,7 @@ export async function POST(request: NextRequest) {
     }, (result) => result.response.ok);
 
     if (!result.response.ok) {
-      return analysisErrorResponse(result.status);
+      return projectUpdateAnalysisError(result.status, ANALYSIS_FAILED);
     }
 
     return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
@@ -130,6 +114,6 @@ export async function POST(request: NextRequest) {
     if (quotaResponse) return quotaResponse;
 
     console.error("project_update_image_request_failed");
-    return errorResponse(500, ANALYSIS_FAILED);
+    return projectUpdateAnalysisError(500, ANALYSIS_FAILED);
   }
 }

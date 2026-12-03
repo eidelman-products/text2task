@@ -289,7 +289,7 @@ describe("verifySharePin", () => {
 }, 20000);
 
 describe("source constraints", () => {
-  const source = readFileSync(path.join(__dirname, "share-pin.server.ts"), "utf8");
+  const source = readFileSync(path.join(__dirname, "share-pin.server.ts"), "utf8").replace(/\r\n/g, "\n");
 
   it("marks the module server-only", () => {
     expect(source).toContain('import "server-only"');

@@ -7,7 +7,7 @@ export type CreateCreemCheckoutInput = {
   userId: string;
   email: string;
   requestId: string;
-  appUrl: string;
+  successUrl: string;
 };
 
 export type CreateCreemCheckoutResult =
@@ -71,21 +71,11 @@ function getCheckoutUrl(data: unknown) {
   ]);
 }
 
-function getAppOrigin(appUrl: string) {
-  try {
-    const url = new URL(appUrl);
-
-    return url.origin;
-  } catch {
-    return appUrl.replace(/\/$/, "");
-  }
-}
-
 export async function createCreemCheckout({
   userId,
   email,
   requestId,
-  appUrl,
+  successUrl,
 }: CreateCreemCheckoutInput): Promise<CreateCreemCheckoutResult> {
   const apiKey = process.env.CREEM_API_KEY?.trim();
   const productId = process.env.CREEM_PRODUCT_ID?.trim();
@@ -111,7 +101,6 @@ export async function createCreemCheckout({
     };
   }
 
-  const appOrigin = getAppOrigin(appUrl);
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => {
     controller.abort();
@@ -137,7 +126,7 @@ export async function createCreemCheckout({
           product: "text2task_pro",
           plan: "pro",
         },
-        success_url: `${appOrigin}/dashboard?checkout=success`,
+        success_url: successUrl,
       }),
       signal: controller.signal,
     });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SITE_ORIGIN } from "@/app/lib/site-config";
+import { getCreemReturnUrl } from "@/lib/billing/creem-return-url.server";
 import { getOrCreateProCheckout } from "@/lib/billing/get-or-create-pro-checkout";
 import { isHttpsCheckoutUrl } from "@/lib/billing/create-creem-checkout";
 import {
@@ -8,27 +8,6 @@ import {
   PRO_PURCHASE_INTENT_COOKIE_NAME,
 } from "@/lib/billing/pro-purchase-intent";
 import { createClient } from "@/lib/supabase/server";
-
-const PRODUCTION_APP_URL = SITE_ORIGIN;
-
-function getAppUrl(request: NextRequest) {
-  const origin = request.headers.get("origin");
-
-  if (origin && origin.includes("text2task.com")) {
-    return origin.replace(/\/$/, "");
-  }
-
-  const envUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    PRODUCTION_APP_URL;
-
-  if (envUrl.includes("localhost")) {
-    return PRODUCTION_APP_URL;
-  }
-
-  return envUrl.replace(/\/$/, "");
-}
 
 function withNoStore(response: NextResponse) {
   response.headers.set("Cache-Control", "no-store");
@@ -76,7 +55,7 @@ export async function GET(request: NextRequest) {
       id: user.id,
       email: user.email,
     },
-    appUrl: getAppUrl(request),
+    successUrl: getCreemReturnUrl(request.nextUrl.origin),
   });
 
   if (result.status === "checkout_ready") {

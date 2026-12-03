@@ -94,7 +94,7 @@ function transactionalRpcErrorResponse(error: {
     );
   }
 
-  console.error("Transactional bulk task status RPC error:", error);
+  console.error("Transactional bulk task status RPC error");
 
   return errorResponse(
     "INTERNAL_ERROR",
@@ -149,13 +149,7 @@ export async function POST(req: NextRequest) {
         TransactionalBulkTaskStatusRpcResponseSchema.safeParse(rpcData);
 
       if (!parsedRpcData.success || parsedRpcData.data.status !== status) {
-        console.error("Invalid transactional bulk task status RPC response:", {
-          status,
-          rpcData,
-          validationError: parsedRpcData.success
-            ? null
-            : parsedRpcData.error.flatten(),
-        });
+        console.error("Invalid transactional bulk task status RPC response");
 
         return errorResponse(
           "INTERNAL_ERROR",
@@ -173,11 +167,7 @@ export async function POST(req: NextRequest) {
         affectedTaskIds.length !== taskIds.length ||
         taskIds.some((taskId) => !affectedTaskIdSet.has(taskId))
       ) {
-        console.error("Transactional bulk task status affected-task mismatch:", {
-          status,
-          requestedTaskIds: taskIds,
-          affectedTaskIds,
-        });
+        console.error("Transactional bulk task status affected-task mismatch");
 
         return errorResponse(
           "INTERNAL_ERROR",
@@ -194,7 +184,7 @@ export async function POST(req: NextRequest) {
         .is("deleted_at", null);
 
       if (reloadError) {
-        console.warn("Bulk task status reload error:", reloadError);
+        console.warn("Bulk task status reload error");
       }
 
       return NextResponse.json({
@@ -213,7 +203,7 @@ export async function POST(req: NextRequest) {
       .is("deleted_at", null);
 
     if (ownershipError) {
-      console.error("Bulk task status ownership validation error:", ownershipError);
+      console.error("Bulk task status ownership validation error");
       return errorResponse(
         "INTERNAL_ERROR",
         "Could not validate selected tasks",
@@ -248,7 +238,7 @@ export async function POST(req: NextRequest) {
       .select("id");
 
     if (statusUpdateError) {
-      console.error("Bulk task status update error:", statusUpdateError);
+      console.error("Bulk task status update error");
       return errorResponse(
         "TASK_UPDATE_FAILED",
         "Could not update selected tasks",
@@ -272,7 +262,7 @@ export async function POST(req: NextRequest) {
       .is("deleted_at", null);
 
     if (reloadError) {
-      console.warn("Bulk task status reload error:", reloadError);
+      console.warn("Bulk task status reload error");
     }
 
     return NextResponse.json({
@@ -281,8 +271,8 @@ export async function POST(req: NextRequest) {
       ...(reloadError ? {} : { updatedTasks: updatedTasks ?? [] }),
       message: `Updated ${taskIds.length} task(s) to ${status}`,
     });
-  } catch (error) {
-    console.error("Bulk task status route error:", error);
+  } catch {
+    console.error("Bulk task status route error");
     return errorResponse(
       "INTERNAL_ERROR",
       "Could not update selected tasks",

@@ -56,14 +56,14 @@ export async function POST(req: NextRequest) {
       requestBody = parseSignupRequestBody(await req.json());
     } catch {
       return NextResponse.json(
-        { error: "Missing email or password" },
+        { code: "INVALID_REQUEST", error: "Missing email or password" },
         { status: 400 }
       );
     }
 
     if (!requestBody?.email || !requestBody.password) {
       return NextResponse.json(
-        { error: "Missing email or password" },
+        { code: "INVALID_REQUEST", error: "Missing email or password" },
         { status: 400 }
       );
     }
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
 
     if (normalizedPassword.length < 6) {
       return NextResponse.json(
-        { error: "Password must be at least 6 characters" },
+        { code: "INVALID_REQUEST", error: "Password must be at least 6 characters" },
         { status: 400 }
       );
     }
@@ -106,7 +106,11 @@ export async function POST(req: NextRequest) {
     });
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      console.error("Signup rejected by the authentication provider");
+      return NextResponse.json(
+        { code: "SIGNUP_FAILED", error: "Could not create your account. Check your details and try again." },
+        { status: 400 }
+      );
     }
 
     if (data.user?.id) {
@@ -139,6 +143,6 @@ export async function POST(req: NextRequest) {
       ...(needsEmailConfirmation ? {} : { destination: postAuthDestination }),
     });
   } catch {
-    return NextResponse.json({ error: "Unexpected error" }, { status: 500 });
+    return NextResponse.json({ code: "INTERNAL_ERROR", error: "Unexpected error" }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 
 import { DashboardButton } from "../../ui/button";
 import { stack } from "../../ui/styles";
@@ -18,18 +18,6 @@ import type { ShareLinkActionKind } from "./use-share-link";
   these three render at all outside the active state. Rotation is
   restricted to active/disabled by rotate_share_link_secret itself, so it
   only renders for those two states.
-
-  NATIVE SHARE HYDRATION SAFETY: `navigator.share` support is NOT read
-  during render. Reading it synchronously in the render body would make
-  the very first render (server-rendered HTML, and this component's own
-  first client render if it were ever hydrated rather than mounted fresh)
-  depend on an environment-specific browser capability -- deterministic
-  only by accident. Instead, `nativeShareSupported` starts `false` on
-  every render (server and first client render alike) and is updated by
-  an effect that only ever runs after mount, on the client -- the
-  standard "detect client-only capability after mount" pattern, with no
-  new dependency. See share-link-channels.test.tsx's dedicated
-  react-dom/server test for the proof.
 
   WHATSAPP POPUP SAFETY: `window.open` is called SYNCHRONOUSLY inside the
   click handler, still within the click's own user-gesture context,
@@ -114,6 +102,19 @@ const ROTATE_WARNING =
 const REVOKE_WARNING =
   "Revoking this link permanently ends this share and cannot be undone. Anyone using it will immediately lose access. You'll need to create a new link to share with this client again.";
 
+function subscribeToNativeShareSupport() {
+  // The capability is fixed for the lifetime of the document.
+  return () => {};
+}
+
+function getNativeShareSupport() {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+function getServerNativeShareSupport() {
+  return false;
+}
+
 export function ShareLinkChannels({
   linkState,
   actionPending,
@@ -151,16 +152,11 @@ export function ShareLinkChannels({
   // links are already structurally excluded upstream, reading back as
   // `link: null`), unlike Copy/Native Share/WhatsApp/Rotate above.
 
-  // Deterministic on every server render and every first client render:
-  // always false until the post-mount effect below runs. See this file's
-  // header comment.
-  const [nativeShareSupported, setNativeShareSupported] = useState(false);
-
-  useEffect(() => {
-    setNativeShareSupported(
-      typeof navigator !== "undefined" && typeof navigator.share === "function"
-    );
-  }, []);
+  const nativeShareSupported = useSyncExternalStore(
+    subscribeToNativeShareSupport,
+    getNativeShareSupport,
+    getServerNativeShareSupport
+  );
 
   const whatsappInFlightRef = useRef(false);
 

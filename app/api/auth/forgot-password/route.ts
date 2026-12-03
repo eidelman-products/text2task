@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCanonicalAppOrigin } from "@/lib/http/app-origin.server";
 import { createClient } from "@/lib/supabase/server";
 
 function isValidEmail(email: string) {
@@ -6,38 +7,35 @@ function isValidEmail(email: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const formData = await request.formData();
-  const emailValue = formData.get("email");
+  const appOrigin = getCanonicalAppOrigin(request.nextUrl.origin);
+  const formData = await request.formData().catch(() => null);
+  const emailValue = formData?.get("email");
 
   const email =
     typeof emailValue === "string" ? emailValue.trim().toLowerCase() : "";
 
   if (!email || !isValidEmail(email)) {
     return NextResponse.redirect(
-      new URL("/forgot-password?error=invalid_email", request.url)
+      new URL("/forgot-password?error=invalid_email", appOrigin),
+      303
     );
   }
 
   const supabase = await createClient();
 
-  const redirectTo = `${request.nextUrl.origin}/auth/confirm?next=/reset-password`;
+  const redirectTo = new URL("/auth/confirm?next=/reset-password", appOrigin).href;
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo,
   });
 
   if (error) {
-    console.error("forgot password route error:", error);
-
-    return NextResponse.redirect(
-      new URL("/forgot-password?error=unable_to_send", request.url)
-    );
+    // Keep the browser notice identical for account-dependent provider errors.
+    console.error("Password reset email request failed");
   }
 
   return NextResponse.redirect(
-    new URL(
-      `/forgot-password?sent=1&email=${encodeURIComponent(email)}`,
-      request.url
-    )
+    new URL("/forgot-password?sent=1", appOrigin),
+    303
   );
 }

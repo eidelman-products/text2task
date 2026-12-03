@@ -41,7 +41,7 @@ export type ProCheckoutResult =
 
 type GetOrCreateProCheckoutInput = {
   user: AuthenticatedCheckoutUser;
-  appUrl: string;
+  successUrl: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,7 +117,7 @@ async function isAlreadyPro(userId: string) {
     .maybeSingle();
 
   if (error) {
-    console.error("Pro checkout subscription guard failed:", error);
+    console.error("Pro checkout subscription guard failed");
     return null;
   }
 
@@ -145,7 +145,7 @@ async function claimBillingCheckoutAttempt(userId: string) {
   );
 
   if (error) {
-    console.error("Pro checkout claim failed:", error);
+    console.error("Pro checkout claim failed");
     return null;
   }
 
@@ -171,7 +171,7 @@ async function completeBillingCheckoutCreation({
   );
 
   if (error) {
-    console.error("Pro checkout completion failed:", error);
+    console.error("Pro checkout completion failed");
     return false;
   }
 
@@ -194,13 +194,13 @@ async function failBillingCheckoutCreation({
   });
 
   if (error) {
-    console.error("Pro checkout failure marker failed:", error);
+    console.error("Pro checkout failure marker failed");
   }
 }
 
 export async function getOrCreateProCheckout({
   user,
-  appUrl,
+  successUrl,
 }: GetOrCreateProCheckoutInput): Promise<ProCheckoutResult> {
   const alreadyPro = await isAlreadyPro(user.id);
 
@@ -234,7 +234,7 @@ export async function getOrCreateProCheckout({
     userId: user.id,
     email: user.email,
     requestId: claim.creemRequestId,
-    appUrl,
+    successUrl,
   });
 
   if (!creemResult.ok) {

@@ -8,6 +8,7 @@
     "indexnow": "node scripts/indexnow/submit-indexnow.mjs",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

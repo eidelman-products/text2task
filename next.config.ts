@@ -1,6 +1,34 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [{ key: "Strict-Transport-Security", value: "max-age=31536000" }],
+      },
+      {
+        // Share pages and streamed resources already set frame-ancestors 'none'.
+        source: "/((?!share(?:/|$)|api/share/[^/]+/resources(?:/|$)).*)",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
+      {
+        source: "/((?!share(?:/|$)|api/share(?:/|$)).*)",
+        headers: [
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+      {
+        // These pages and APIs already send nosniff and the stricter no-referrer.
+        source: "/((?!share(?:/|$)|api/share(?:/|$)|homepage-demo/review/?$|api/homepage-demo(?:/|$)).*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
+
   images: {
     remotePatterns: [
       {

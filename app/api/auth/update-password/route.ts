@@ -1,11 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  getCanonicalAppOrigin,
+  hasAllowedAppOrigin,
+} from "@/lib/http/app-origin.server";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
-  const formData = await request.formData();
+  if (!hasAllowedAppOrigin(request.headers.get("origin"))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
-  const passwordValue = formData.get("password");
-  const confirmPasswordValue = formData.get("confirmPassword");
+  const appOrigin = getCanonicalAppOrigin(request.nextUrl.origin);
+  const formData = await request.formData().catch(() => null);
+
+  const passwordValue = formData?.get("password");
+  const confirmPasswordValue = formData?.get("confirmPassword");
 
   const password = typeof passwordValue === "string" ? passwordValue : "";
   const confirmPassword =
@@ -13,13 +22,15 @@ export async function POST(request: NextRequest) {
 
   if (!password || password.length < 8) {
     return NextResponse.redirect(
-      new URL("/reset-password?error=password_too_short", request.url)
+      new URL("/reset-password?error=password_too_short", appOrigin),
+      303
     );
   }
 
   if (password !== confirmPassword) {
     return NextResponse.redirect(
-      new URL("/reset-password?error=passwords_do_not_match", request.url)
+      new URL("/reset-password?error=passwords_do_not_match", appOrigin),
+      303
     );
   }
 
@@ -32,11 +43,12 @@ export async function POST(request: NextRequest) {
 
   if (userError || !user) {
     if (userError) {
-      console.error("update password getUser error:", userError);
+      console.error("update password getUser error:");
     }
 
     return NextResponse.redirect(
-      new URL("/reset-password?error=missing_session", request.url)
+      new URL("/reset-password?error=missing_session", appOrigin),
+      303
     );
   }
 
@@ -45,18 +57,19 @@ export async function POST(request: NextRequest) {
   });
 
   if (updateError) {
-    console.error("update password route error:", updateError);
+    console.error("update password route error:");
 
     return NextResponse.redirect(
-      new URL("/reset-password?error=update_failed", request.url)
+      new URL("/reset-password?error=update_failed", appOrigin),
+      303
     );
   }
 
   const { error: signOutError } = await supabase.auth.signOut();
 
   if (signOutError) {
-    console.error("update password signOut error:", signOutError);
+    console.error("update password signOut error:");
   }
 
-  return NextResponse.redirect(new URL("/login?reset=1", request.url));
+  return NextResponse.redirect(new URL("/login?reset=1", appOrigin), 303);
 }

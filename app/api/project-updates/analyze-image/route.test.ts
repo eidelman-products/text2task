@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_IMAGE_SIZE_BYTES, ProjectUpdateImageError } from "@/lib/project-updates/project-update-image.server";
 import { POST } from "./route";
+import { POST as analyzeText } from "../analyze/route";
 
 const { getUser, loadContext, extractImage, analyze } = vi.hoisted(() => ({
   getUser: vi.fn(),
@@ -44,6 +45,7 @@ const SUCCESS = {
 };
 const GENERIC_ERROR = {
   ok: false,
+  code: "PROJECT_UPDATE_ANALYSIS_FAILED",
   error: "Could not analyze the project update image.",
 };
 
@@ -148,7 +150,7 @@ describe("POST /api/project-updates/analyze-image", () => {
     const response = await POST(requestFor());
 
     expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ ok: false, error: "Project not found." });
+    expect(await response.json()).toEqual({ ok: false, code: "PROJECT_NOT_FOUND", error: "Project not found." });
     expect(loadContext).toHaveBeenCalledExactlyOnceWith(PROJECT_ID);
     expect(extractImage).not.toHaveBeenCalled();
   });
@@ -207,4 +209,21 @@ describe("POST /api/project-updates/analyze-image", () => {
     expect(logError).toHaveBeenCalledExactlyOnceWith("project_update_image_analysis_failed");
     expect(extractImage).toHaveBeenCalledOnce();
   });
+});
+
+it("redacts provider errors and response details from text analysis", async () => {
+  const privateContent = "https://internal.example.test/account?token=test-secret";
+  analyze.mockResolvedValue({
+    status: 502, response: { ok: false, error: privateContent, details: { privateContent } },
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const response = await analyzeText(new NextRequest("http://localhost/api/project-updates/analyze", {
+    method: "POST",
+    body: JSON.stringify({ projectId: PROJECT_ID, rawInput: privateContent }),
+  }));
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    ok: false, code: "PROJECT_UPDATE_ANALYSIS_FAILED", error: "Could not analyze the project update.",
+  });
+  expect(log).toHaveBeenCalledExactlyOnceWith("project_update_text_analysis_failed", { status: 502 });
 });

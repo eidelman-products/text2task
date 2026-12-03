@@ -844,7 +844,7 @@ export async function GET(req: NextRequest) {
 
     if (userError || !user) {
       return NextResponse.json(
-        { error: "Unauthorized" },
+        { code: "UNAUTHORIZED", error: "Unauthorized" },
         { status: 401, headers: dashboardTasksNoStoreHeaders }
       );
     }
@@ -867,13 +867,13 @@ export async function GET(req: NextRequest) {
         headers: dashboardTasksNoStoreHeaders,
       }
     );
-  } catch (error) {
-    console.error("tasks GET unexpected error:", error);
+  } catch {
+    console.error("tasks GET unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Something went wrong with your tasks. Please try again.",
       },
       { status: 500, headers: dashboardTasksNoStoreHeaders }
     );
@@ -890,7 +890,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
@@ -907,6 +907,7 @@ export async function POST(req: NextRequest) {
         if (duplicate) {
           return NextResponse.json(
             {
+              code: "DUPLICATE_PROJECT_DETECTED",
               error: "DUPLICATE_PROJECT_DETECTED",
               message:
                 "This project may already exist. Review the existing project before saving again.",
@@ -939,15 +940,13 @@ export async function POST(req: NextRequest) {
           tasks: result.tasks,
           resources: result.resources,
         });
-      } catch (projectError) {
-        console.error("project create error:", projectError);
+      } catch {
+        console.error("project create error");
 
         return NextResponse.json(
           {
-            error:
-              projectError instanceof Error
-                ? projectError.message
-                : "Failed to save project with subtasks",
+            code: "INTERNAL_ERROR",
+            error: "Failed to save project with subtasks",
           },
           { status: 500 }
         );
@@ -999,7 +998,7 @@ export async function POST(req: NextRequest) {
 
     if (!task_title) {
       return NextResponse.json(
-        { error: "Task title is required" },
+        { code: "INVALID_REQUEST", error: "Task title is required" },
         { status: 400 }
       );
     }
@@ -1022,15 +1021,13 @@ export async function POST(req: NextRequest) {
 
       clientId = clientResult.clientId;
       clientData = clientResult.clientData;
-    } catch (clientError) {
-      console.error("client save error:", clientError);
+    } catch {
+      console.error("client save error");
 
       return NextResponse.json(
         {
-          error:
-            clientError instanceof Error
-              ? clientError.message
-              : "Failed to save client",
+          code: "TASK_CLIENT_SAVE_FAILED",
+          error: "Failed to save client",
         },
         { status: 500 }
       );
@@ -1104,10 +1101,10 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error("task insert error:", error);
+      console.error("task insert error");
 
       return NextResponse.json(
-        { error: error.message || "Failed to save task" },
+        { code: "INTERNAL_ERROR", error: "Failed to save task" },
         { status: 500 }
       );
     }
@@ -1115,13 +1112,13 @@ export async function POST(req: NextRequest) {
     const cleanTask = cleanTaskWithClientFallback(data, clientData);
 
     return NextResponse.json({ task: cleanTask });
-  } catch (error) {
-    console.error("tasks POST unexpected error:", error);
+  } catch {
+    console.error("tasks POST unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Something went wrong with your tasks. Please try again.",
       },
       { status: 500 }
     );

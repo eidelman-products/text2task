@@ -174,10 +174,10 @@ describe("POST /api/auth/signup - existing behavior preserved", () => {
     expect(signUpMock).not.toHaveBeenCalled();
   });
 
-  it("returns 400 with the Supabase error message on signUp failure", async () => {
+  it("returns a stable 400 error without auth provider details", async () => {
     signUpMock.mockResolvedValue({
       data: { user: null, session: null },
-      error: { message: "User already registered" },
+      error: { message: "https://internal.example.test/signup?token=test-secret" },
     });
 
     const response = await POST(
@@ -186,7 +186,10 @@ describe("POST /api/auth/signup - existing behavior preserved", () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
-    expect(body.error).toBe("User already registered");
+    expect(body).toEqual({
+      code: "SIGNUP_FAILED",
+      error: "Could not create your account. Check your details and try again.",
+    });
   });
 
   it("returns 400 for malformed JSON, without throwing", async () => {

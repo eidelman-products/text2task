@@ -185,6 +185,8 @@ function validResourceRow(overrides: Record<string, unknown> = {}) {
     file_name: "abc.png",
     mime_type: "image/png",
     project_id: PROJECT_ID,
+    task_id: null,
+    task: null,
     ...overrides,
   };
 }
@@ -477,6 +479,18 @@ describe("GET .../resources/[fileRef] - DENIED (generic, indistinguishable)", ()
   it("resource belongs to a different project than the verified context", async () => {
     authorizeSuccessfully();
     adminConfig.resourceRow = validResourceRow({ project_id: "some-other-project" });
+    await expectGenericUnavailable();
+  });
+
+  it.each([
+    { name: "moved task", project_id: "another-project", deleted_at: null },
+    { name: "soft-deleted task", project_id: PROJECT_ID, deleted_at: "2026-11-01T00:00:00Z" },
+  ])("blocks a stale file reference for a $name", async ({ project_id, deleted_at }) => {
+    authorizeSuccessfully();
+    adminConfig.resourceRow = validResourceRow({
+      task_id: 7,
+      task: { user_id: USER_ID, project_id, deleted_at },
+    });
     await expectGenericUnavailable();
   });
 

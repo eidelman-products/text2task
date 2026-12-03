@@ -323,14 +323,14 @@ export function getResourceIcon(type: TaskResourceType) {
   return icons[type] || "📎";
 }
 
-export function isFileResource(resource: TaskResource) {
+export function isFileResource(resource: Pick<TaskResource, "storage_path" | "file_name">) {
   return Boolean(resource.storage_path || resource.file_name);
 }
 
-export function isLinkResource(resource: TaskResource) {
+export function isLinkResource(resource: Pick<TaskResource, "url">) {
   return Boolean(resource.url);
 }
 
-export function isNoteResource(resource: TaskResource) {
+export function isNoteResource(resource: { resource_type: string | null }) {
   return resource.resource_type === "note";
 }

@@ -682,10 +682,21 @@ describe("ShareView - Phase 7C live invalidation / background revalidation", () 
   });
 
   it("a visibilitychange-to-visible event triggers an immediate revalidation", async () => {
-    const { getProjectionCallCount } = await renderReady();
+    const addEventListener = vi.spyOn(document, "addEventListener");
+    try {
+      const { getProjectionCallCount } = await renderReady();
+      await vi.waitFor(() => expect(addEventListener).toHaveBeenCalledWith("visibilitychange", expect.any(Function)));
 
-    document.dispatchEvent(new Event("visibilitychange"));
-    await vi.waitFor(() => expect(getProjectionCallCount()).toBe(2));
+      setVisibility("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(getProjectionCallCount()).toBe(1);
+
+      setVisibility("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(getProjectionCallCount()).toBe(2));
+    } finally {
+      addEventListener.mockRestore();
+    }
   });
 
   it("focus while hidden does not trigger a revalidation", async () => {

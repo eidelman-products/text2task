@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const url = new URL(req.url);
@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
+          code: "INVALID_REQUEST",
           error: "Invalid file request",
           details: parsed.error.flatten(),
         },
@@ -51,24 +52,24 @@ export async function GET(req: NextRequest) {
       .maybeSingle();
 
     if (resourceError) {
-      console.error("task resource file-url lookup error:", resourceError);
+      console.error("task resource file-url lookup error");
 
       return NextResponse.json(
-        { error: resourceError.message || "Failed to find resource" },
+        { code: "INTERNAL_ERROR", error: "Failed to find resource" },
         { status: 500 }
       );
     }
 
     if (!resource) {
       return NextResponse.json(
-        { error: "Resource not found or not allowed" },
+        { code: "NOT_FOUND", error: "Resource not found or not allowed" },
         { status: 404 }
       );
     }
 
     if (!resource.storage_path) {
       return NextResponse.json(
-        { error: "This resource does not have an uploaded file" },
+        { code: "INVALID_REQUEST", error: "This resource does not have an uploaded file" },
         { status: 400 }
       );
     }
@@ -91,10 +92,10 @@ export async function GET(req: NextRequest) {
         );
 
     if (signedUrlError || !signedUrlData?.signedUrl) {
-      console.error("task resource signed URL error:", signedUrlError);
+      console.error("task resource signed URL error");
 
       return NextResponse.json(
-        { error: signedUrlError?.message || "Failed to create file URL" },
+        { code: "INTERNAL_ERROR", error: "Failed to create file URL" },
         { status: 500 }
       );
     }
@@ -112,13 +113,13 @@ export async function GET(req: NextRequest) {
         size_bytes: resource.size_bytes,
       },
     });
-  } catch (error) {
-    console.error("task resource file-url unexpected error:", error);
+  } catch {
+    console.error("task resource file-url unexpected error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
+        code: "INTERNAL_ERROR",
+        error: "Could not open the file. Please try again.",
       },
       { status: 500 }
     );

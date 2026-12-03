@@ -1,10 +1,13 @@
+import {
+  isShareResourceInProject,
+  SHARE_RESOURCE_ASSOCIATION_COLUMNS,
+} from "@/lib/share/share-resource-association.server";
 import "server-only";
 
 import {
   isFileResource,
   isLinkResource,
   isNoteResource,
-  type TaskResource,
 } from "@/app/components/dashboard/resources/resource-api";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { canonicalizeUuid } from "./share-contracts";
@@ -173,16 +176,9 @@ function toSafeExternalClientUrl(value: string | null): string | null {
 }
 
 function classifyResource(row: ResourceRow): "file" | "link" | "note" {
-  const asTaskResource = {
-    resource_type: row.resource_type,
-    url: row.url,
-    storage_path: row.storage_path,
-    file_name: row.file_name,
-  } as unknown as TaskResource;
-
-  if (isNoteResource(asTaskResource)) return "note";
-  if (isFileResource(asTaskResource)) return "file";
-  if (isLinkResource(asTaskResource)) return "link";
+  if (isNoteResource(row)) return "note";
+  if (isFileResource(row)) return "file";
+  if (isLinkResource(row)) return "link";
   return "note";
 }
 
@@ -427,8 +423,7 @@ export async function buildClientShareProjection<Client>(
   if (resourceIds.length > 0) {
     const { data: resourceRows, error: resourceError } = await client
       .from("task_resources")
-      .select("id, url, storage_path, file_name, resource_type")
-      .eq("project_id", projectId)
+      .select("id, url, storage_path, file_name, resource_type, " + SHARE_RESOURCE_ASSOCIATION_COLUMNS)
       .eq("user_id", input.userId)
       .in("id", resourceIds);
 
@@ -436,7 +431,9 @@ export async function buildClientShareProjection<Client>(
       return { ok: false, error: { code: "UNEXPECTED" } };
     }
     for (const row of (resourceRows as unknown as ResourceRow[] | null) ?? []) {
-      resourceRowById.set(row.id, row);
+      if (isShareResourceInProject(row, input.userId, projectId)) {
+        resourceRowById.set(row.id, row);
+      }
     }
   }
 
@@ -638,8 +635,7 @@ export async function buildPublicClientShareProjection(
   if (resourceIds.length > 0) {
     const { data: resourceRows, error: resourceError } = await client
       .from("task_resources")
-      .select("id, url, storage_path, file_name, resource_type")
-      .eq("project_id", projectId)
+      .select("id, url, storage_path, file_name, resource_type, " + SHARE_RESOURCE_ASSOCIATION_COLUMNS)
       .eq("user_id", input.userId)
       .in("id", resourceIds);
 
@@ -647,7 +643,9 @@ export async function buildPublicClientShareProjection(
       return { ok: false, error: { code: "UNEXPECTED" } };
     }
     for (const row of (resourceRows as unknown as ResourceRow[] | null) ?? []) {
-      resourceRowById.set(row.id, row);
+      if (isShareResourceInProject(row, input.userId, projectId)) {
+        resourceRowById.set(row.id, row);
+      }
     }
   }
 

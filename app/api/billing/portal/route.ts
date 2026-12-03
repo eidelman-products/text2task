@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getPortalUrl, getReadableCreemError } from "./creem-response";
+import { getPortalUrl } from "./creem-response";
 
 export async function POST() {
   try {
@@ -47,7 +47,7 @@ export async function POST() {
       .maybeSingle();
 
     if (appUserError) {
-      console.error("Billing portal user lookup error:", appUserError);
+      console.error("Billing portal user lookup failed");
       return NextResponse.json(
         { error: "Failed to load billing account" },
         { status: 500 }
@@ -126,11 +126,10 @@ export async function POST() {
     if (!creemResponse.ok) {
       console.error("CREEM BILLING PORTAL ERROR:", {
         status: creemResponse.status,
-        details: data,
       });
 
       return NextResponse.json(
-        { error: getReadableCreemError(data) },
+        { code: "BILLING_PORTAL_UNAVAILABLE", error: "Could not open the billing portal. Please try again." },
         { status: creemResponse.status }
       );
     }
@@ -138,20 +137,20 @@ export async function POST() {
     const url = getPortalUrl(data);
 
     if (!url) {
-      console.error("CREEM BILLING PORTAL MISSING URL:", data);
+      console.error("Creem billing portal response has no URL");
 
       return NextResponse.json(
-        { error: "Missing billing portal URL from Creem" },
+        { code: "BILLING_PORTAL_UNAVAILABLE", error: "Could not open the billing portal. Please try again." },
         { status: 502 }
       );
     }
 
     return NextResponse.json({ url });
-  } catch (error) {
-    console.error("BILLING PORTAL ERROR:", error);
+  } catch {
+    console.error("Billing portal request failed");
 
     return NextResponse.json(
-      { error: "Failed to open billing portal" },
+      { code: "BILLING_PORTAL_UNAVAILABLE", error: "Could not open the billing portal. Please try again." },
       { status: 500 }
     );
   }

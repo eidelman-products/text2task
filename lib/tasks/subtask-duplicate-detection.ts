@@ -54,7 +54,7 @@ export async function findDuplicateSubtaskInProject<Client>({
     .limit(300);
 
   if (error) {
-    console.error("Subtask duplicate detection query failed:", error);
+    console.error("Subtask duplicate detection query failed");
     return null;
   }
 

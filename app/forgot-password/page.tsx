@@ -16,7 +16,6 @@ export const metadata: Metadata = {
 
 type SearchParams = {
   sent?: string;
-  email?: string;
   error?: string;
 };
 
@@ -28,8 +27,6 @@ function getErrorMessage(error?: string) {
   switch (error) {
     case "invalid_email":
       return "Please enter a valid email address.";
-    case "unable_to_send":
-      return "We could not send the reset email right now. Please try again.";
     default:
       return "";
   }
@@ -39,7 +36,6 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps) {
   const params = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(params.error);
   const sent = params.sent === "1";
-  const email = params.email ?? "";
 
   return (
     <main className="forgot-password-page" style={pageStyle}>
@@ -72,8 +68,8 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps) {
 
         {sent ? (
           <div style={successStyle}>
-            We sent a reset link to <strong>{email || "your email"}</strong>.
-            Open the email and continue to the password reset page.
+            If an account exists for that email, we sent a reset link.
+            Check your inbox for the link.
           </div>
         ) : null}
 
@@ -93,7 +89,6 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps) {
               name="email"
               type="email"
               required
-              defaultValue={email}
               placeholder="you@example.com"
               autoComplete="email"
               style={inputStyle}
