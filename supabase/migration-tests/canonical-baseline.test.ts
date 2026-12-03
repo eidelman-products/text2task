@@ -71,6 +71,7 @@ describe("canonical Supabase baseline evidence", () => {
       "20261203121427_validate_core_relationship_ownership.sql",
       "20261203121429_version_share_content_changes.sql",
       "20261203121435_validate_task_resource_storage_path.sql",
+      "20261203130510_deduplicate_postgrest_ownership_relationships.sql",
     ]);
   });
 

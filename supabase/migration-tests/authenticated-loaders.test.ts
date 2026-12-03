@@ -1,0 +1,218 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { pg_stat_statements } from "@electric-sql/pglite/contrib/pg_stat_statements";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { uuid_ossp } from "@electric-sql/pglite/contrib/uuid_ossp";
+import { createClient } from "@supabase/supabase-js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadDashboardTasksForUser } from "@/lib/tasks/load-dashboard-tasks.server";
+
+const db = new PGlite({ extensions: { pg_stat_statements, pgcrypto, uuid_ossp } });
+const owner = "00000000-0000-4000-a000-000000000001";
+const otherOwner = "00000000-0000-4000-a000-000000000002";
+const client = "00000000-0000-4000-a000-000000000003";
+const project = "00000000-0000-4000-a000-000000000004";
+const otherProject = "00000000-0000-4000-a000-000000000005";
+
+// PGlite provides PostgreSQL, while the hosted auth and storage schemas normally
+// exist before application migrations. Only their dependencies are bootstrapped.
+const platform = `
+  create role anon;
+  create role authenticated;
+  create role service_role bypassrls;
+  create schema auth;
+  create schema extensions;
+  create schema storage;
+  create schema vault;
+  create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid stable language sql as $$
+    select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                    nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub')::uuid
+  $$;
+  grant usage on schema auth to authenticated, anon, service_role;
+  create table storage.buckets (
+    id text primary key, name text, type text, public boolean, file_size_limit bigint,
+    allowed_mime_types text[], avif_autodetection boolean
+  );
+  create table storage.objects (bucket_id text references storage.buckets, name text);
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to authenticated;
+  grant select, insert, delete on storage.objects to authenticated;
+  create function storage.foldername(object_path text) returns text[] language sql immutable as $$
+    select (string_to_array(object_path, '/'))[1:array_length(string_to_array(object_path, '/'), 1) - 1]
+  $$;
+  create publication supabase_realtime;
+  alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
+`;
+
+const catalogRelationships = `
+  SELECT conname::text AS name, cardinality(conkey) AS arity, convalidated AS validated
+  FROM pg_constraint
+  WHERE contype = 'f' AND conrelid = to_regclass($1) AND confrelid = to_regclass($2)
+  ORDER BY conname
+`;
+type Relationship = { name: string; arity: number; validated: boolean };
+
+const relationships = [
+  ["projects", "clients", "client_id"],
+  ["tasks", "clients", "client_id"],
+  ["tasks", "projects", "project_id"],
+  ["task_resources", "projects", "project_id"],
+  ["task_resources", "tasks", "task_id"],
+  ["calendar_events", "clients", "client_id"],
+  ["calendar_events", "projects", "project_id"],
+  ["project_updates", "clients", "client_id"],
+  ["project_updates", "projects", "project_id"],
+  ["project_update_items", "projects", "project_id"],
+  ["project_update_items", "project_updates", "project_update_id"],
+  ["project_update_items", "tasks", "target_task_id"],
+  ["project_timeline_events", "projects", "project_id"],
+  ["project_timeline_events", "project_update_items", "source_item_id"],
+  ["project_timeline_events", "project_updates", "source_update_id"],
+  ["project_timeline_events", "tasks", "target_task_id"],
+];
+
+async function asOwner<T>(run: (transaction: Transaction) => Promise<T>) {
+  return db.transaction(async (transaction) => {
+    await transaction.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: owner, role: "authenticated" })]);
+    await transaction.exec("set local role authenticated");
+    return run(transaction);
+  });
+}
+
+beforeAll(async () => {
+  await db.exec(platform);
+  const migrations = path.join(process.cwd(), "supabase", "migrations");
+  for (const file of readdirSync(migrations).filter((name) => name.endsWith(".sql")).sort()) {
+    await db.exec("reset search_path; reset row_security;");
+    if (file.startsWith("20261203130510_")) {
+      for (const parent of ["clients", "projects"]) {
+        const { rows } = await asOwner((transaction) => transaction.query(catalogRelationships, ["public.tasks", `public.${parent}`]));
+        expect(rows).toHaveLength(2);
+      }
+    }
+    const sql = readFileSync(path.join(migrations, file), "utf8");
+    // The hosted Vault extension is absent from PGlite. The application migration
+    // bodies and grants execute as shipped, with that managed extension already assumed.
+    await db.exec(sql.replace(/^CREATE EXTENSION IF NOT EXISTS "supabase_vault" WITH SCHEMA "vault";\r?$/m, ""));
+  }
+
+  await db.query("insert into auth.users (id) values ($1), ($2)", [owner, otherOwner]);
+  await db.query("insert into public.users (id, email) values ($1, 'fixture@example.test')", [owner]);
+  await db.query("insert into public.clients (id, user_id, name) values ($1, $2, 'Fixture client')", [client, owner]);
+  await db.query("insert into public.projects (id, user_id, client_id, title) values ($1,$2,$3,'Fixture project'), ($4,$5,null,'Other project')", [project, owner, client, otherProject, otherOwner]);
+  await db.query("insert into public.tasks (user_id, project_id, client_id, task_title, is_archived) values ($1,$2,$3,'Visible task',false), ($1,$2,$3,'Archived task',true), ($4,$5,null,'Other task',false)", [owner, project, client, otherOwner, otherProject]);
+}, 45_000);
+
+afterAll(async () => { await db.close(); });
+
+describe("authenticated access after the ownership correction", () => {
+  it("retains exactly one validated composite foreign key with each original embed name", async () => {
+    await asOwner(async (transaction) => {
+      for (const [child, parent, column] of relationships) {
+        const { rows } = await transaction.query<Relationship>(catalogRelationships, [`public.${child}`, `public.${parent}`]);
+        expect(rows).toEqual([{ name: `${child}_${column}_fkey`, arity: 2, validated: true }]);
+      }
+    });
+  });
+
+  it("loads dashboard, tasks and project views through the actual loader as authenticated", async () => {
+    await asOwner(async (transaction) => {
+      // Route the loader's real Supabase client queries to SQL. The first test
+      // independently checks the catalog that PostgREST uses to resolve embeds.
+      const dashboard = createClient("https://fixture.example.test", "fixture-publishable-key", {
+        auth: { persistSession: false },
+        global: { fetch: async (input) => {
+          const url = new URL(input instanceof Request ? input.url : input);
+          expect(url.pathname).toBe("/rest/v1/tasks");
+          expect(url.searchParams.get("select")).toMatch(/clients\(.*\),projects\(/);
+          expect(url.searchParams.get("user_id")).toBe(`eq.${owner}`);
+          const filterByProject = url.searchParams.get("project_id") === `eq.${project}`;
+          const hideDeleted = url.searchParams.get("deleted_at") === "is.null";
+          const active = url.searchParams.has("or");
+          const archived = url.searchParams.get("is_archived") === "eq.true";
+          const { rows } = await transaction.query(`
+            select t.*, row_to_json(c) as clients, row_to_json(p) as projects
+            from public.tasks t
+            left join public.clients c on c.id = t.client_id and c.user_id = t.user_id
+            left join public.projects p on p.id = t.project_id and p.user_id = t.user_id
+            where t.user_id = $1 and (not $2 or t.project_id = $3)
+              and (not $4 or t.deleted_at is null)
+              and (not $5 or t.is_archived is not true)
+              and (not $6 or t.is_archived is true)
+            order by t.created_at desc`, [owner, filterByProject, project, hideDeleted, active, archived]);
+          return Response.json(rows);
+        } },
+      });
+
+      await expect(loadDashboardTasksForUser({ supabase: dashboard, userId: owner, view: "active" })).resolves.toEqual([
+        expect.objectContaining({ task_title: "Visible task", client: expect.objectContaining({ id: client }), project: expect.objectContaining({ id: project }) }),
+      ]);
+      await expect(loadDashboardTasksForUser({ supabase: dashboard, userId: owner, view: "all" })).resolves.toHaveLength(2);
+      await expect(loadDashboardTasksForUser({ supabase: dashboard, userId: owner, view: "stats" })).resolves.toHaveLength(2);
+      await expect(loadDashboardTasksForUser({ supabase: dashboard, userId: owner, view: "archived", projectId: project })).resolves.toEqual([
+        expect.objectContaining({ task_title: "Archived task" }),
+      ]);
+      expect((await transaction.query("select title from public.projects where id = $1", [otherProject])).rows).toEqual([]);
+    });
+  });
+
+  it("loads calendar relationships and Free billing data under owner RLS", async () => {
+    await asOwner(async (transaction) => {
+      await transaction.query("insert into public.calendar_events (user_id, project_id, title, event_date) values ($1,$2,'Fixture event','2026-12-03')", [owner, project]);
+      const result = await transaction.query(`
+        select e.title, p.title as project, c.name as client
+        from public.calendar_events e join public.projects p on p.id = e.project_id and p.user_id = e.user_id
+        join public.clients c on c.id = e.client_id and c.user_id = e.user_id where e.user_id = auth.uid()`);
+      expect(result.rows).toEqual([{ title: "Fixture event", project: "Fixture project", client: "Fixture client" }]);
+      const billing = await transaction.query("select plan, subscription_status, pro_current_period_end, cancel_at_period_end from public.users where id = auth.uid()");
+      expect(billing.rows).toEqual([{ plan: "free", subscription_status: "free", pro_current_period_end: null, cancel_at_period_end: false }]);
+    });
+  });
+
+  it("creates and reads a share draft through the authenticated RPC", async () => {
+    await asOwner(async (transaction) => {
+      const result = await transaction.query("select public.create_share_link_draft($1, $2) as draft", [project, "a".repeat(24)]);
+      expect(result.rows).toEqual([{ draft: expect.objectContaining({ state: "draft" }) }]);
+      expect((await transaction.query("select state from public.project_share_links where project_id = $1", [project])).rows).toEqual([{ state: "draft" }]);
+    });
+  });
+
+  it("persists analyzed update items and applies them using the invoker's timeline access", async () => {
+    await asOwner(async (transaction) => {
+      const updateId = "00000000-0000-4000-a000-000000000006";
+      const itemId = "00000000-0000-4000-a000-000000000007";
+      const attemptId = "00000000-0000-4000-a000-000000000008";
+      await transaction.query("insert into public.project_updates (id, user_id, project_id, client_id, raw_input, status) values ($1,$2,$3,$4,'Fixture update','analyzed')", [updateId, owner, project, client]);
+      await transaction.query("insert into public.project_update_items (id, project_update_id, user_id, project_id, type, title) values ($1,$2,$3,$4,'project_note','Fixture note')", [itemId, updateId, owner, project]);
+      await transaction.query("insert into public.project_timeline_events (source_update_id,user_id,project_id,event_type,event_title) values ($1,$2,$3,'ai_update_analyzed','Fixture analysis')", [updateId, owner, project]);
+      await transaction.query("update public.project_updates set status = 'applying', apply_attempt_id = $1 where id = $2", [attemptId, updateId]);
+      const payload = JSON.stringify([{ itemId, itemType: "project_note", mutation: { kind: "timeline_only" }, event: { eventType: "note_added", title: "Fixture applied" } }]);
+      await transaction.query("select public.apply_project_update_transaction($1,$2,array[$3::uuid],array[]::uuid[],'[]'::jsonb,$4::jsonb)", [updateId, attemptId, itemId, payload]);
+      expect((await transaction.query("select status from public.project_updates where id = $1", [updateId])).rows).toEqual([{ status: "applied" }]);
+      expect((await transaction.query("select event_type from public.project_timeline_events where source_item_id = $1", [itemId])).rows).toEqual([{ event_type: "note_added" }]);
+    });
+  });
+
+  it("uploads and deletes the storage metadata and file resource as the owner", async () => {
+    await asOwner(async (transaction) => {
+      const objectPath = `${owner}/fixture.pdf`;
+      await transaction.query("insert into storage.objects values ('task-resources',$1)", [objectPath]);
+      await transaction.query(`
+        insert into public.task_resources (user_id, project_id, task_id, resource_type, storage_path)
+        select user_id, project_id, id, 'file', $1 from public.tasks
+        where user_id = auth.uid() and task_title = 'Visible task'`, [objectPath]);
+      expect((await transaction.query("delete from storage.objects where name = $1 returning name", [objectPath])).rows).toEqual([{ name: objectPath }]);
+      expect((await transaction.query("delete from public.task_resources where storage_path = $1 returning storage_path", [objectPath])).rows).toEqual([{ storage_path: objectPath }]);
+    });
+  });
+
+  it("keeps access guardrails and applies the share and FK runtime checks", async () => {
+    const tests = path.join(process.cwd(), "supabase", "migration-tests");
+    const guard = readFileSync(path.join(tests, "db-round-role-guard.sql"), "utf8");
+    expect((await db.query(guard)).rows).toEqual([]);
+    // The share fixture uses the hosted legacy individual claim as well.
+    await db.exec(readFileSync(path.join(tests, "db-round-share-runtime.sql"), "utf8"));
+  });
+});
