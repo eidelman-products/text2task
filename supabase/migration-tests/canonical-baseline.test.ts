@@ -66,6 +66,11 @@ describe("canonical Supabase baseline evidence", () => {
       "20261202000100_restrict_users_entitlement_grants.sql",
       "20261202000200_check_task_resources_storage_path.sql",
       "20261202000300_atomic_ai_quota.sql",
+      "20261203121423_restrict_public_table_grants_and_expose_customer_stories.sql",
+      "20261203121426_enforce_core_relationship_ownership.sql",
+      "20261203121427_validate_core_relationship_ownership.sql",
+      "20261203121429_version_share_content_changes.sql",
+      "20261203121435_validate_task_resource_storage_path.sql",
     ]);
   });
 

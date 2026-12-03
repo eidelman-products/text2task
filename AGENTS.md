@@ -9,6 +9,7 @@ Text2Task is an active production SaaS. Prefer small, phase-scoped changes with 
 3. Do not weaken tests, suppress lint/type failures, use unsafe casts, or introduce temporary schema shortcuts.
 4. Do not run full builds unless the user explicitly asks for a build.
 5. Preserve existing production behavior unless the current task explicitly requires a behavior change.
+6. Every migration that creates a public table must explicitly revoke all privileges on it from `anon` and grant `authenticated` only the privileges its access paths need.
 
 ## Client Share Link Permanent Rules
 

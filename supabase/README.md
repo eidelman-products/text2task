@@ -44,6 +44,8 @@ Never weaken RLS, policies, grants, constraints, or RPC boundaries to make a com
 
 Never commit local connection metadata, Supabase link cache, credentials, raw Production snapshots, or temporary audit exports.
 
+Every migration that creates a table in `public` must explicitly revoke all privileges on it from `anon`. Grant `authenticated` only the privileges its access paths need.
+
 ## Migration Repair Standard
 
 Migration repair requires evidence that the actual schema and recorded migration history truthfully match. If history and schema differ, document the difference, prove the operational state, and design a dedicated reconciliation procedure.
