@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PATCH, POST } from "./route";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DELETE, PATCH, POST } from "./route";
 
 const USER_ID = "550e8400-e29b-41d4-a716-446655440000";
 const PROJECT_ID = "550e8400-e29b-41d4-a716-446655440001";
@@ -11,15 +11,19 @@ const FOREIGN_PATH = `550e8400-e29b-41d4-a716-446655440003/${PROJECT_ID}/project
 const from = vi.fn();
 const insert = vi.fn();
 const update = vi.fn();
+const remove = vi.fn();
+const deleteRow = vi.fn();
+const resourceLookup = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }) },
     from,
+    storage: { from: () => ({ remove }) },
   }),
 }));
 
-function request(method: "POST" | "PATCH", body: Record<string, unknown>) {
+function request(method: "POST" | "PATCH" | "DELETE", body: Record<string, unknown>) {
   return new NextRequest("http://localhost/api/task-resources", {
     method,
     headers: { "Content-Type": "application/json" },
@@ -34,14 +38,15 @@ beforeEach(() => {
     eq: vi.fn().mockReturnThis(),
     maybeSingle: async () => ({ data: { id: PROJECT_ID }, error: null }),
   };
+  resourceLookup.mockResolvedValue({ data: { storage_path: OWN_PATH }, error: null });
   const ownedResource = {
     eq: vi.fn().mockReturnThis(),
-    maybeSingle: async () => ({ data: { storage_path: OWN_PATH }, error: null }),
+    maybeSingle: resourceLookup,
   };
 
   from.mockImplementation((table: string) => {
     if (table === "projects") return { select: () => ownedProject };
-    if (table === "task_resources") return { insert, update, select: () => ownedResource };
+    if (table === "task_resources") return { insert, update, delete: deleteRow, select: () => ownedResource };
     throw new Error(`Unexpected task resources test table: ${table}`);
   });
 
@@ -102,5 +107,58 @@ describe("PATCH /api/task-resources", () => {
     expect(await response.json()).toEqual({
       resource: { id: RESOURCE_ID, title: "Updated document", storage_path: OWN_PATH },
     });
+  });
+});
+
+describe("DELETE /api/task-resources", () => {
+  const providerError = { message: "https://private-storage.example.test/object?token=test-secret" };
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    remove.mockResolvedValue({ error: null });
+    deleteRow.mockImplementation(() => ({
+      eq: vi.fn().mockReturnValueOnce({ eq: async () => ({ error: null }) }),
+    }));
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const deleteResource = () => DELETE(request("DELETE", { resource_id: RESOURCE_ID }));
+
+  it("retries a Storage failure before deleting the row", async () => {
+    remove.mockRejectedValueOnce(providerError);
+    expect((await deleteResource()).status).toBe(200);
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenLastCalledWith([OWN_PATH]);
+    expect(remove).toHaveBeenCalledBefore(deleteRow);
+    expect(deleteRow).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the row available for retry if Storage remains unavailable", async () => {
+    remove.mockResolvedValue({ error: providerError });
+    const response = await deleteResource();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      code: "RESOURCE_STORAGE_DELETE_FAILED", error: "Could not delete this file. Please try again.",
+    });
+    expect(remove).toHaveBeenCalledTimes(3);
+    expect(deleteRow).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledExactlyOnceWith("task_resource_storage_delete_failed", { resourceId: RESOURCE_ID });
+  });
+
+  it("retries a row failure after Storage confirms removal", async () => {
+    deleteRow.mockImplementationOnce(() => ({
+      eq: () => ({ eq: async () => ({ error: providerError }) }),
+    }));
+    expect((await deleteResource()).status).toBe(200);
+    expect(remove).toHaveBeenCalledOnce();
+    expect(deleteRow).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes a resource with no file without invoking Storage", async () => {
+    resourceLookup.mockResolvedValue({ data: { storage_path: null }, error: null });
+    expect((await deleteResource()).status).toBe(200);
+    expect(remove).not.toHaveBeenCalled();
+    expect(deleteRow).toHaveBeenCalledOnce();
   });
 });

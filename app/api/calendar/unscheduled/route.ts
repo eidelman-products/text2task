@@ -13,26 +13,26 @@ export async function GET() {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const result = await loadUnscheduledProjects({ supabase, userId: user.id });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ code: result.status === 400 ? "INVALID_REQUEST" : result.status === 401 ? "UNAUTHORIZED" : result.status === 404 ? "NOT_FOUND" : "CALENDAR_REQUEST_FAILED", error: result.error }, { status: result.status });
     }
 
     return NextResponse.json(
       { success: true, items: result.items },
       { headers: dashboardTasksNoStoreHeaders }
     );
-  } catch (error) {
-    console.error("Unscheduled projects route error:", error);
+  } catch {
+    console.error("Unscheduled projects route error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Failed to load unscheduled projects.",
+        code: "INTERNAL_ERROR",
+        error: "Failed to load unscheduled projects.",
       },
       { status: 500 }
     );

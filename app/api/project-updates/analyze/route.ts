@@ -1,3 +1,4 @@
+import { analysisError, projectUpdateAnalysisError } from "@/lib/project-updates/project-update-analysis-response.server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { aiQuotaErrorResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
@@ -8,6 +9,7 @@ import {
   type AnalyzeProjectUpdateV2Response,
 } from "@/lib/project-updates/v2/project-update-v2-analyzer.server";
 
+const ANALYSIS_FAILED = "Could not analyze the project update.";
 const ProjectUpdateSourceTypeSchema = z.enum(["text", "image", "email", "manual"]);
 
 const AnalyzeProjectUpdateRequestSchema = z.object({
@@ -22,21 +24,16 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-      {
-        ok: false,
-        error: "Invalid JSON request body.",
-      },
-      { status: 400 }
-    );
+    return analysisError(400, "INVALID_JSON", "Invalid JSON request body.");
   }
 
   const parsedBody = AnalyzeProjectUpdateRequestSchema.safeParse(body);
 
   if (!parsedBody.success) {
-    return NextResponse.json<AnalyzeProjectUpdateV2Response>(
+    return NextResponse.json(
       {
         ok: false,
+        code: "INVALID_REQUEST",
         error: "Invalid project update analysis request.",
         details: parsedBody.error.flatten(),
       },
@@ -48,10 +45,8 @@ export async function POST(request: NextRequest) {
     const { projectId, rawInput, sourceType } = parsedBody.data;
     const context = await loadProjectUpdateContext(projectId);
     if (!context.ok) {
-      return NextResponse.json<AnalyzeProjectUpdateV2Response>(
-        { ok: false, error: context.error },
-        { status: context.status }
-      );
+      if (context.status >= 500) console.error("project_update_text_context_failed");
+      return projectUpdateAnalysisError(context.status, ANALYSIS_FAILED);
     }
 
     const { result } = await runAiAction({
@@ -64,13 +59,19 @@ export async function POST(request: NextRequest) {
       sourceType: sourceType === "image" ? "image" : "text",
     }, { context, provider }), (result) => result.response.ok);
 
+    if (!result.response.ok) {
+      console.error("project_update_text_analysis_failed", { status: result.status });
+      return projectUpdateAnalysisError(result.status, ANALYSIS_FAILED);
+    }
+
     return NextResponse.json<AnalyzeProjectUpdateV2Response>(result.response, {
       status: result.status,
     });
   } catch (error) {
-    return aiQuotaErrorResponse(error) ?? NextResponse.json<AnalyzeProjectUpdateV2Response>(
-      { ok: false, error: "Could not analyze the project update." },
-      { status: 500 }
-    );
+    const quotaResponse = aiQuotaErrorResponse(error);
+    if (quotaResponse) return quotaResponse;
+
+    console.error("project_update_text_request_failed");
+    return projectUpdateAnalysisError(500, ANALYSIS_FAILED);
   }
 }

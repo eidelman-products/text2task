@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid request body" },
+        { code: "INVALID_REQUEST", error: "Invalid request body" },
         { status: 400 }
       );
     }
@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const { data: existingProject, error: existingProjectError } =
@@ -170,8 +170,11 @@ export async function POST(req: NextRequest) {
         .single();
 
     if (existingProjectError || !existingProject) {
+      if (existingProjectError?.code !== "PGRST116" && existingProjectError) {
+        console.error("Project update lookup failed");
+      }
       return NextResponse.json(
-        { error: existingProjectError?.message || "Project not found" },
+        { code: "NOT_FOUND", error: "Project not found" },
         { status: 404 }
       );
     }
@@ -184,7 +187,7 @@ export async function POST(req: NextRequest) {
 
       if (!title) {
         return NextResponse.json(
-          { error: "Project title cannot be empty" },
+          { code: "INVALID_REQUEST", error: "Project title cannot be empty" },
           { status: 400 }
         );
       }
@@ -225,7 +228,7 @@ export async function POST(req: NextRequest) {
 
       if (priority === null) {
         return NextResponse.json(
-          { error: "Invalid request body" },
+          { code: "INVALID_REQUEST", error: "Invalid request body" },
           { status: 400 }
         );
       }
@@ -254,7 +257,7 @@ export async function POST(req: NextRequest) {
 
       if (!nextClientName) {
         return NextResponse.json(
-          { error: "Client name cannot be empty" },
+          { code: "INVALID_REQUEST", error: "Client name cannot be empty" },
           { status: 400 }
         );
       }
@@ -270,7 +273,7 @@ export async function POST(req: NextRequest) {
 
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json(
-        { error: "Unsupported project field" },
+        { code: "INVALID_REQUEST", error: "Unsupported project field" },
         { status: 400 }
       );
     }
@@ -289,17 +292,17 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (projectUpdateError || !updatedProject) {
-        console.error("Project update error:", projectUpdateError);
+        console.error("Project update error");
 
         if (projectUpdateError?.code === "PGRST116" || !updatedProject) {
           return NextResponse.json(
-            { error: "Project not found" },
+            { code: "NOT_FOUND", error: "Project not found" },
             { status: 404 }
           );
         }
 
         return NextResponse.json(
-          { error: projectUpdateError?.message || "Failed to update project" },
+          { code: "INTERNAL_ERROR", error: "Failed to update project" },
           { status: 500 }
         );
       }
@@ -315,11 +318,8 @@ export async function POST(req: NextRequest) {
           success: true,
           project,
         });
-      } catch (reloadError) {
-        console.warn(
-          "Project updated, but relationship reload failed:",
-          reloadError
-        );
+      } catch {
+        console.warn("Project updated, but relationship reload failed");
 
         return NextResponse.json({
           success: true,
@@ -340,13 +340,13 @@ export async function POST(req: NextRequest) {
       });
 
     if (projectUpdateError || !updatedProject) {
-      console.error("Project update error:", projectUpdateError);
+      console.error("Project update error");
 
       const message = projectUpdateError?.message || "";
 
       if (message.includes("PROJECT_NOT_FOUND")) {
         return NextResponse.json(
-          { error: "Project not found" },
+          { code: "NOT_FOUND", error: "Project not found" },
           { status: 404 }
         );
       }
@@ -356,13 +356,13 @@ export async function POST(req: NextRequest) {
         message.includes("INVALID_CLIENT_NAME")
       ) {
         return NextResponse.json(
-          { error: "Invalid request body" },
+          { code: "INVALID_REQUEST", error: "Invalid request body" },
           { status: 400 }
         );
       }
 
       return NextResponse.json(
-        { error: projectUpdateError?.message || "Failed to update project" },
+        { code: "INTERNAL_ERROR", error: "Failed to update project" },
         { status: 500 }
       );
     }
@@ -378,24 +378,21 @@ export async function POST(req: NextRequest) {
         success: true,
         project,
       });
-    } catch (reloadError) {
-      console.warn(
-        "Project client identity updated, but relationship reload failed:",
-        reloadError
-      );
+    } catch {
+      console.warn("Project client identity updated, but relationship reload failed");
 
       return NextResponse.json({
         success: true,
         project: updatedProject,
       });
     }
-  } catch (error) {
-    console.error("Update project route error:", error);
+  } catch {
+    console.error("Update project route error");
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Failed to update project",
+        code: "INTERNAL_ERROR",
+        error: "Failed to update project",
       },
       { status: 500 }
     );

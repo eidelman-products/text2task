@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "start and end must be valid YYYY-MM-DD dates, with start not after end." },
+        { code: "INVALID_REQUEST", error: "start and end must be valid YYYY-MM-DD dates, with start not after end." },
         { status: 400 }
       );
     }
@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const result = await loadCalendarRange({
@@ -84,18 +84,18 @@ export async function GET(req: NextRequest) {
     });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ code: result.status === 400 ? "INVALID_REQUEST" : result.status === 401 ? "UNAUTHORIZED" : result.status === 404 ? "NOT_FOUND" : "CALENDAR_REQUEST_FAILED", error: result.error }, { status: result.status });
     }
 
     return NextResponse.json(
       { success: true, items: sortCalendarItemsAcrossRange(result.items) },
       { headers: dashboardTasksNoStoreHeaders }
     );
-  } catch (error) {
-    console.error("Calendar range route error:", error);
+  } catch {
+    console.error("Calendar range route error");
 
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load the calendar." },
+      { code: "INTERNAL_ERROR", error: "Failed to load the calendar." },
       { status: 500 }
     );
   }

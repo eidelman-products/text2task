@@ -1,30 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SITE_ORIGIN } from "@/app/lib/site-config";
+import { getCreemReturnUrl } from "@/lib/billing/creem-return-url.server";
 import { getOrCreateProCheckout } from "@/lib/billing/get-or-create-pro-checkout";
+import { hasAllowedAppOrigin } from "@/lib/http/app-origin.server";
 import { createClient } from "@/lib/supabase/server";
 
-const PRODUCTION_APP_URL = SITE_ORIGIN;
-
-function getAppUrl(req: NextRequest) {
-  const origin = req.headers.get("origin");
-
-  if (origin && origin.includes("text2task.com")) {
-    return origin.replace(/\/$/, "");
-  }
-
-  const envUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    PRODUCTION_APP_URL;
-
-  if (envUrl.includes("localhost")) {
-    return PRODUCTION_APP_URL;
-  }
-
-  return envUrl.replace(/\/$/, "");
-}
-
 export async function POST(req: NextRequest) {
+  if (!hasAllowedAppOrigin(req.headers.get("origin"))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   try {
     const supabase = await createClient();
     const {
@@ -41,7 +25,7 @@ export async function POST(req: NextRequest) {
         id: user.id,
         email: user.email,
       },
-      appUrl: getAppUrl(req),
+      successUrl: getCreemReturnUrl(req.nextUrl.origin),
     });
 
     if (result.status === "checkout_ready") {
@@ -66,8 +50,8 @@ export async function POST(req: NextRequest) {
       { error: "checkout_unavailable" },
       { status: 503 }
     );
-  } catch (error) {
-    console.error("CREEM CHECKOUT ERROR:", error);
+  } catch {
+    console.error("Creem checkout request failed");
 
     return NextResponse.json(
       { error: "checkout_unavailable" },

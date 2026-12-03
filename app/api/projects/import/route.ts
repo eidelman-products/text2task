@@ -330,9 +330,9 @@ export async function POST(req: NextRequest) {
         createdProjects.push(result.project);
         createdTasks.push(...result.tasks);
       }
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to import projects";
+    } catch {
+      console.error("Project import group failed");
+      const message = "Could not import this project. Please try again.";
 
       await rollbackCreatedProjects(supabase, user.id, createdProjectIds);
 

@@ -24,8 +24,16 @@ function readText(...parts: string[]) {
   return readFileSync(path.join(...parts), "utf8");
 }
 
-function sha256(filePath: string) {
-  return createHash("sha256").update(readFileSync(filePath)).digest("hex");
+function sha256(filePath: string, recoveredAnchor = false) {
+  let sql = readFileSync(filePath, "utf8").replace(/\r\n/g, "\n");
+  if (recoveredAnchor) {
+    // The immutable recovered artifact used CRLF inside its dollar-quoted
+    // function bodies and LF elsewhere. Git normalized the mixed line endings.
+    sql = sql.replace(/^[ \t]+AS \$\$\n[\s\S]*?(?=^\$\$;)/gm, (body) =>
+      body.replace(/\n/g, "\r\n")
+    );
+  }
+  return createHash("sha256").update(sql).digest("hex");
 }
 
 function activeClosure() {
@@ -68,7 +76,7 @@ describe("canonical Supabase baseline evidence", () => {
 
     expect(manifest.canonical_hashes_ok).toBe(true);
     expect(
-      sha256(path.join(activeMigrationRoot, "20260615222035_remote_schema.sql")),
+      sha256(path.join(activeMigrationRoot, "20260615222035_remote_schema.sql"), true),
     ).toBe("9a799941742523fb34bf304d579b0a9da5aea6c94922b678a803de262ef5a991");
     expect(
       sha256(
@@ -79,7 +87,7 @@ describe("canonical Supabase baseline evidence", () => {
       ),
     ).toBe("13a7aa8d12b8a6685e38fa13b4e53c2fdfc499c030201500ec2564789f70c830");
     expect(
-      sha256(path.join(canonicalRoot, "20260615222035_remote_schema.sql")),
+      sha256(path.join(canonicalRoot, "20260615222035_remote_schema.sql"), true),
     ).toBe("9a799941742523fb34bf304d579b0a9da5aea6c94922b678a803de262ef5a991");
     expect(
       sha256(

@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid request body" },
+        { code: "INVALID_REQUEST", error: "Invalid request body" },
         { status: 400 }
       );
     }
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const nowIso = new Date().toISOString();
@@ -49,10 +49,10 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (error) {
-        console.error("Task permanent delete error:", error);
+        console.error("Task permanent delete error");
 
         return NextResponse.json(
-          { error: error.message || "Failed to permanently delete task" },
+          { code: "INTERNAL_ERROR", error: "Failed to permanently delete task" },
           { status: 500 }
         );
       }
@@ -77,10 +77,10 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error("Task archive error:", error);
+      console.error("Task archive error");
 
       return NextResponse.json(
-        { error: error.message || "Failed to move task to archive" },
+        { code: "INTERNAL_ERROR", error: "Failed to move task to archive" },
         { status: 500 }
       );
     }
@@ -90,12 +90,13 @@ export async function POST(req: NextRequest) {
       mode: "archive",
       archivedTaskId: data.id,
     });
-  } catch (error) {
-    console.error("Delete task route error:", error);
+  } catch {
+    console.error("Delete task route error");
 
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "Failed to update task",
+        code: "INTERNAL_ERROR",
+        error: "Failed to delete task",
       },
       { status: 500 }
     );

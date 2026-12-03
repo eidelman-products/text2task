@@ -59,7 +59,7 @@ export function readAiRequestId(request: Request): string {
 
 export function aiQuotaErrorResponse(error: unknown, headers?: HeadersInit) {
   if (error instanceof AiRequestError) {
-    return NextResponse.json({ success: false, error: error.message }, { status: error.status, headers });
+    return NextResponse.json({ success: false, code: error.status === 400 ? "INVALID_AI_REQUEST" : "AI_REQUEST_CONFLICT", error: error.message }, { status: error.status, headers });
   }
   if (!(error instanceof AiQuotaLimitError)) return null;
 

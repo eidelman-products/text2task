@@ -1,9 +1,12 @@
+import {
+  isShareResourceInProject,
+  SHARE_RESOURCE_ASSOCIATION_COLUMNS,
+} from "@/lib/share/share-resource-association.server";
 import { NextRequest, NextResponse } from "next/server";
 
 import {
   isFileResource,
   isNoteResource,
-  type TaskResource,
 } from "@/app/components/dashboard/resources/resource-api";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -140,16 +143,6 @@ type ShareLinkResourceMappingRow = {
   can_download: boolean;
 };
 
-type TaskResourceDeliveryRow = {
-  id: string;
-  resource_type: string | null;
-  url: string | null;
-  storage_path: string | null;
-  file_name: string | null;
-  mime_type: string | null;
-  project_id: string | null;
-};
-
 type RouteContext = { params: Promise<{ publicId: string; fileRef: string }> };
 
 export async function GET(request: NextRequest, context: RouteContext) {
@@ -258,7 +251,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     // the mapping table alone as proof this is a deliverable file.
     const { data: resourceRow, error: resourceError } = await supabaseAdmin
       .from("task_resources")
-      .select("id, resource_type, url, storage_path, file_name, mime_type, project_id")
+      .select(`id, resource_type, url, storage_path, file_name, mime_type, ${SHARE_RESOURCE_ASSOCIATION_COLUMNS}`)
       .eq("id", resolvedResourceId)
       .eq("user_id", userId)
       .maybeSingle();
@@ -272,24 +265,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return genericUnavailable("resource_not_found");
     }
 
-    const row = resourceRow as unknown as TaskResourceDeliveryRow;
-
-    // Defense-in-depth re-check of project attribution, mirroring what
-    // enforce_share_link_resource_integrity already guarantees at
-    // mapping-write time -- re-verified live rather than trusted from
-    // write time alone.
-    if (row.project_id !== null && row.project_id !== projectId) {
+    const row = resourceRow;
+    if (!isShareResourceInProject(row, userId, projectId)) {
       return genericUnavailable("project_scope_failed");
     }
 
-    const asTaskResource = {
-      resource_type: row.resource_type,
-      url: row.url,
-      storage_path: row.storage_path,
-      file_name: row.file_name,
-    } as unknown as TaskResource;
-
-    if (isNoteResource(asTaskResource) || !isFileResource(asTaskResource) || !row.storage_path) {
+    if (isNoteResource(row) || !isFileResource(row) || !row.storage_path) {
       return genericUnavailable("resource_not_file");
     }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 
 import nextConfig from "./next.config";
 
@@ -68,4 +69,43 @@ describe("next.config.ts redirects()", () => {
       { protocol: "https", hostname: "logo.clearbit.com" },
     ]);
   });
+});
+
+describe("next.config.ts security headers", () => {
+  async function getHeaders(url: string) {
+    return (await unstable_getResponseFromNextConfig({ url, nextConfig })).headers;
+  }
+
+  it("adds the baseline on ordinary pages and leaves CSP unset", async () => {
+    const headers = await getHeaders("/reset-password");
+    expect(headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    expect(headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+    expect(headers.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=()");
+    expect(headers.has("Content-Security-Policy")).toBe(false);
+    expect(headers.has("Content-Security-Policy-Report-Only")).toBe(false);
+  });
+
+  it.each(["/share", "/share/public-id", "/api/share/public-id/resources/file-ref"])(
+    "leaves the Share-specific frame and privacy policies in charge for %s",
+    async (url) => {
+      const headers = await getHeaders(url);
+      expect(headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+      expect(headers.has("X-Frame-Options")).toBe(false);
+      expect(headers.has("Permissions-Policy")).toBe(false);
+      expect(headers.has("Referrer-Policy")).toBe(false);
+      expect(headers.has("X-Content-Type-Options")).toBe(false);
+    }
+  );
+
+  it.each(["/homepage-demo/review", "/homepage-demo/review/", "/api/homepage-demo/review"])(
+    "adds frame protection without duplicating Demo Review privacy headers for %s",
+    async (url) => {
+      const headers = await getHeaders(url);
+      expect(headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+      expect(headers.has("Referrer-Policy")).toBe(false);
+      expect(headers.has("X-Content-Type-Options")).toBe(false);
+    }
+  );
 });

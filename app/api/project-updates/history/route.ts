@@ -22,6 +22,7 @@ type ProjectUpdateHistoryResponse =
     }
   | {
       ok: false;
+      code: string;
       error: string;
     };
 
@@ -43,6 +44,7 @@ export async function GET(request: Request) {
     return NextResponse.json<ProjectUpdateHistoryResponse>(
       {
         ok: false,
+        code: "INVALID_REQUEST",
         error: "Missing project id.",
       },
       { status: 400 }
@@ -60,6 +62,7 @@ export async function GET(request: Request) {
     return NextResponse.json<ProjectUpdateHistoryResponse>(
       {
         ok: false,
+        code: "UNAUTHORIZED",
         error: "You must be signed in to view project update history.",
       },
       { status: 401 }
@@ -78,6 +81,7 @@ export async function GET(request: Request) {
     return NextResponse.json<ProjectUpdateHistoryResponse>(
       {
         ok: false,
+        code: "PROJECT_NOT_FOUND",
         error: "Project not found or you do not have access to it.",
       },
       { status: 404 }
@@ -93,10 +97,12 @@ export async function GET(request: Request) {
     .limit(50);
 
   if (updatesError) {
+    console.error("project_update_history_updates_failed");
     return NextResponse.json<ProjectUpdateHistoryResponse>(
       {
         ok: false,
-        error: updatesError.message || "Could not load project update history.",
+        code: "PROJECT_UPDATE_HISTORY_FAILED",
+        error: "Could not load project update history.",
       },
       { status: 500 }
     );
@@ -116,10 +122,12 @@ export async function GET(request: Request) {
     : { data: [], error: null };
 
   if (itemsError) {
+    console.error("project_update_history_items_failed");
     return NextResponse.json<ProjectUpdateHistoryResponse>(
       {
         ok: false,
-        error: itemsError.message || "Could not load project update items.",
+        code: "PROJECT_UPDATE_HISTORY_FAILED",
+        error: "Could not load project update items.",
       },
       { status: 500 }
     );
@@ -134,10 +142,12 @@ export async function GET(request: Request) {
     .limit(100);
 
   if (eventsError) {
+    console.error("project_update_history_events_failed");
     return NextResponse.json<ProjectUpdateHistoryResponse>(
       {
         ok: false,
-        error: eventsError.message || "Could not load project update history.",
+        code: "PROJECT_UPDATE_HISTORY_FAILED",
+        error: "Could not load project update history.",
       },
       { status: 500 }
     );

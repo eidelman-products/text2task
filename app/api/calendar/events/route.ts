@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
     const parsed = CreateCalendarEventInputSchema.safeParse(body);
 
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+      return NextResponse.json({ code: "INVALID_REQUEST", error: "Invalid request body" }, { status: 400 });
     }
 
     const supabase = await createClient();
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const result = await createCalendarEvent({
@@ -30,15 +30,15 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ code: result.status === 400 ? "INVALID_REQUEST" : result.status === 401 ? "UNAUTHORIZED" : result.status === 404 ? "NOT_FOUND" : "CALENDAR_REQUEST_FAILED", error: result.error }, { status: result.status });
     }
 
     return NextResponse.json({ success: true, item: result.data }, { status: 201 });
-  } catch (error) {
-    console.error("Create calendar event route error:", error);
+  } catch {
+    console.error("Create calendar event route error");
 
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to create the calendar event." },
+      { code: "INTERNAL_ERROR", error: "Failed to create the calendar event." },
       { status: 500 }
     );
   }

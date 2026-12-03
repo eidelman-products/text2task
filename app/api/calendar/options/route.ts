@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "includeProjectId and includeClientId must be valid UUIDs when provided." },
+        { code: "INVALID_REQUEST", error: "includeProjectId and includeClientId must be valid UUIDs when provided." },
         { status: 400 }
       );
     }
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const result = await loadCalendarOptions({
@@ -51,18 +51,18 @@ export async function GET(req: NextRequest) {
     });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ code: result.status === 400 ? "INVALID_REQUEST" : result.status === 401 ? "UNAUTHORIZED" : result.status === 404 ? "NOT_FOUND" : "CALENDAR_REQUEST_FAILED", error: result.error }, { status: result.status });
     }
 
     return NextResponse.json(
       { success: true, ...result.data },
       { headers: dashboardTasksNoStoreHeaders }
     );
-  } catch (error) {
-    console.error("Calendar options route error:", error);
+  } catch {
+    console.error("Calendar options route error");
 
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load calendar options." },
+      { code: "INTERNAL_ERROR", error: "Failed to load calendar options." },
       { status: 500 }
     );
   }

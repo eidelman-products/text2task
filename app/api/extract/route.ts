@@ -18,25 +18,25 @@ function buildExtractionErrorResponse(error: TextExtractionError) {
   });
 
   if (error.code === "invalid_model_output") {
-    return NextResponse.json({ error: error.message }, { status: 502 });
+    return NextResponse.json({ code: "INVALID_MODEL_OUTPUT", error: "Could not extract tasks from this text. Please try again." }, { status: 502 });
   }
 
   if (error.code === "extraction_timeout") {
     return NextResponse.json(
-      { error: "Failed to extract tasks" },
+      { code: "UPSTREAM_TIMEOUT", error: "Failed to extract tasks" },
       { status: 504 }
     );
   }
 
   if (error.code === "extraction_configuration_error") {
     return NextResponse.json(
-      { error: "Missing OPENAI_API_KEY" },
+      { code: "EXTRACTION_UNAVAILABLE", error: "Task extraction is temporarily unavailable." },
       { status: 500 }
     );
   }
 
   return NextResponse.json(
-    { error: "Failed to extract tasks" },
+    { code: "INTERNAL_ERROR", error: "Failed to extract tasks" },
     { status: 500 }
   );
 }
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
   try {
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
-        { error: "Missing OPENAI_API_KEY" },
+        { code: "EXTRACTION_UNAVAILABLE", error: "Task extraction is temporarily unavailable." },
         { status: 500 }
       );
     }
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user }, error } = await supabase.auth.getUser();
     if (error || !user?.id || !user.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
 
     if (!parsedBody.success) {
       return NextResponse.json(
-        { error: "Invalid request body" },
+        { code: "INVALID_REQUEST", error: "Invalid request body" },
         { status: 400 }
       );
     }
@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
     console.error("Extract API error");
 
     return NextResponse.json(
-      { error: "Failed to extract tasks" },
+      { code: "INTERNAL_ERROR", error: "Failed to extract tasks" },
       { status: 500 }
     );
   }

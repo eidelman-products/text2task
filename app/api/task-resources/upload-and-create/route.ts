@@ -1,3 +1,6 @@
+import { publicApiError } from "@/lib/http/public-api-error.server";
+import { retryResourceMutation } from "@/lib/resources/retry-resource-mutation.server";
+import { detectResourceUploadMime } from "@/lib/resources/upload-mime.server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +22,20 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ]);
+
+const EXTENSIONS_BY_MIME: Record<string, readonly string[]> = {
+  "image/png": ["png"],
+  "image/jpeg": ["jpg", "jpeg", "jpe", "jfif"],
+  "image/webp": ["webp"],
+  "image/gif": ["gif"],
+  "application/pdf": ["pdf"],
+  "text/plain": ["txt", "text", "log"],
+  "text/csv": ["csv"],
+  "application/msword": ["doc"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ["docx"],
+  "application/vnd.ms-excel": ["xls"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
+};
 
 const RESOURCE_TYPE_BY_MIME: Record<string, string> = {
   "image/png": "image",
@@ -132,7 +149,7 @@ async function verifyProjectOwnership({
     .maybeSingle();
 
   if (error) {
-    throw new Error(error.message || "Failed to verify project ownership");
+    throw new Error("Failed to verify project ownership");
   }
 
   return Boolean(data?.id);
@@ -155,7 +172,7 @@ async function verifyTaskOwnership({
     .maybeSingle();
 
   if (error) {
-    throw new Error(error.message || "Failed to verify task ownership");
+    throw new Error("Failed to verify task ownership");
   }
 
   return data || null;
@@ -165,15 +182,10 @@ async function removeUploadedFile(
   supabase: SupabaseServerClient,
   storagePath: string
 ) {
-  const { error } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .remove([storagePath]);
-
-  if (error) {
-    console.error("task resource upload cleanup error:", error);
-  }
-
-  return !error;
+  const removed = await retryResourceMutation(() =>
+    supabase.storage.from(STORAGE_BUCKET).remove([storagePath])
+  );
+  if (!removed) console.error("task_resource_upload_rollback_failed");
 }
 
 export async function POST(req: NextRequest) {
@@ -189,7 +201,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, { status: 401 });
     }
 
     const formData = await req.formData();
@@ -206,7 +218,7 @@ export async function POST(req: NextRequest) {
     if (!parsedMetadata.success) {
       return NextResponse.json(
         {
-          error: "Invalid resource upload metadata",
+          code: "INVALID_REQUEST", error: "Invalid resource upload metadata",
           details: parsedMetadata.error.flatten(),
         },
         { status: 400 }
@@ -214,23 +226,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (!(file instanceof File)) {
-      return NextResponse.json({ error: "File is required" }, { status: 400 });
+      return NextResponse.json({ code: "INVALID_REQUEST", error: "File is required" }, { status: 400 });
     }
 
     if (file.size <= 0) {
-      return NextResponse.json({ error: "File is empty" }, { status: 400 });
+      return NextResponse.json({ code: "INVALID_REQUEST", error: "File is empty" }, { status: 400 });
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
-        { error: "File is too large. Maximum size is 10MB." },
+        { code: "INVALID_REQUEST", error: "File is too large. Maximum size is 10MB." },
         { status: 400 }
       );
     }
 
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
       return NextResponse.json(
-        { error: "Unsupported file type" },
+        { code: "INVALID_REQUEST", error: "Unsupported file type" },
         { status: 400 }
       );
     }
@@ -239,7 +251,7 @@ export async function POST(req: NextRequest) {
 
     if (safeFileName.length > 255) {
       return NextResponse.json(
-        { error: "File name is too long" },
+        { code: "INVALID_REQUEST", error: "File name is too long" },
         { status: 400 }
       );
     }
@@ -251,14 +263,14 @@ export async function POST(req: NextRequest) {
 
     if (effectiveTitle.length > 160) {
       return NextResponse.json(
-        { error: "Resource title is too long" },
+        { code: "INVALID_REQUEST", error: "Resource title is too long" },
         { status: 400 }
       );
     }
 
     if (!projectId && !taskId) {
       return NextResponse.json(
-        { error: "Upload must be connected to a project or task" },
+        { code: "INVALID_REQUEST", error: "Upload must be connected to a project or task" },
         { status: 400 }
       );
     }
@@ -274,7 +286,7 @@ export async function POST(req: NextRequest) {
 
       if (!task) {
         return NextResponse.json(
-          { error: "Task not found or not allowed" },
+          { code: "NOT_FOUND", error: "Task not found or not allowed" },
           { status: 404 }
         );
       }
@@ -293,7 +305,7 @@ export async function POST(req: NextRequest) {
 
       if (!ownsProject) {
         return NextResponse.json(
-          { error: "Project not found or not allowed" },
+          { code: "NOT_FOUND", error: "Project not found or not allowed" },
           { status: 404 }
         );
       }
@@ -306,20 +318,23 @@ export async function POST(req: NextRequest) {
       fileName: file.name,
     });
     const arrayBuffer = await file.arrayBuffer();
+    const detectedMime = detectResourceUploadMime(arrayBuffer, safeFileName);
+    const declaredMime = file.type === "image/jpg" ? "image/jpeg" : file.type;
+    const extension = getFileExtension(safeFileName);
+    if (!detectedMime || detectedMime !== declaredMime ||
+        (extension && !EXTENSIONS_BY_MIME[detectedMime]?.includes(extension))) {
+      return publicApiError(400, "FILE_TYPE_MISMATCH", "This file does not match its selected file type.");
+    }
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from(STORAGE_BUCKET)
       .upload(storagePath, arrayBuffer, {
-        contentType: file.type,
+        contentType: detectedMime,
         upsert: false,
       });
 
     if (uploadError) {
-      console.error("task resource upload-and-create upload error:", uploadError);
-
-      return NextResponse.json(
-        { error: uploadError.message || "Failed to upload file" },
-        { status: 500 }
-      );
+      console.error("task_resource_storage_upload_failed");
+      return publicApiError(500, "RESOURCE_UPLOAD_FAILED", "Could not upload the file. Please try again.");
     }
 
     uploadedStoragePath = uploadData.path;
@@ -331,37 +346,23 @@ export async function POST(req: NextRequest) {
         project_id: resolvedProjectId,
         task_id: taskId,
         resource_type:
-          input.resource_type || RESOURCE_TYPE_BY_MIME[file.type] || "file",
+          input.resource_type || RESOURCE_TYPE_BY_MIME[detectedMime] || "file",
         title: effectiveTitle,
         url: null,
         notes: input.notes,
         storage_path: uploadData.path,
         file_name: safeFileName,
-        mime_type: file.type,
+        mime_type: detectedMime,
         size_bytes: file.size,
       })
       .select("*")
       .single();
 
     if (resourceError || !resource) {
-      const cleanupSucceeded = await removeUploadedFile(
-        supabase,
-        uploadedStoragePath
-      );
-      const metadataError =
-        resourceError?.message ||
-        "Failed to create resource metadata after upload";
+      console.error("task_resource_upload_metadata_failed");
+      await removeUploadedFile(supabase, uploadedStoragePath);
       uploadedStoragePath = null;
-
-      return NextResponse.json(
-        {
-          error: cleanupSucceeded
-            ? metadataError
-            : `${metadataError}. Uploaded file cleanup also failed.`,
-          cleanup_succeeded: cleanupSucceeded,
-        },
-        { status: 500 }
-      );
+      return publicApiError(500, "RESOURCE_CREATE_FAILED", "Could not save the uploaded file. Please try again.");
     }
 
     uploadedStoragePath = null;
@@ -369,19 +370,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       resource,
     });
-  } catch (error) {
+  } catch {
     if (supabase && uploadedStoragePath) {
       await removeUploadedFile(supabase, uploadedStoragePath);
     }
 
-    console.error("task resource upload-and-create unexpected error:", error);
-
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Unexpected server error",
-      },
-      { status: 500 }
-    );
+    console.error("task_resource_upload_request_failed");
+    return publicApiError(500, "RESOURCE_UPLOAD_FAILED", "Could not upload the file. Please try again.");
   }
 }

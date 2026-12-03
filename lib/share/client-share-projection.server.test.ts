@@ -78,7 +78,7 @@ vi.mock("@/lib/supabase/admin", () => ({
             });
           case "task_resources":
             return makeQueryBuilder({
-              data: adminConfig.resourceRows ?? [],
+              data: directResourceRows(adminConfig.resourceRows ?? []),
               error: adminConfig.resourceError ?? null,
             });
           default:
@@ -115,6 +115,10 @@ const VALID_TIMESTAMP = "2026-08-05T00:00:00Z";
  * trailing `.maybeSingle()`) -- matching exactly how
  * client-share-projection.server.ts calls each table.
  */
+function directResourceRows(rows: unknown[]) {
+  return rows.map((row) => Object.assign({ project_id: VALID_PROJECT_ID, task_id: null, task: null }, row));
+}
+
 function makeQueryBuilder(result: { data: unknown[] | null; error: unknown }) {
   const builder: Record<string, unknown> = {
     eq: () => builder,
@@ -159,7 +163,7 @@ function buildFakeClient(config: FakeClientConfig) {
         case "tasks":
           return makeQueryBuilder({ data: config.taskRows ?? [], error: config.taskError ?? null });
         case "task_resources":
-          return makeQueryBuilder({ data: config.resourceRows ?? [], error: config.resourceError ?? null });
+          return makeQueryBuilder({ data: directResourceRows(config.resourceRows ?? []), error: config.resourceError ?? null });
         default:
           throw new Error(`Unexpected table in test: ${table}`);
       }
@@ -1134,6 +1138,36 @@ describe("buildPublicClientShareProjection - task/resource mapping from share_li
         { kind: "link", label: "Brand guide", url: "https://example.com/brand-guide" },
       ]);
     }
+  });
+
+  it.each([
+    { name: "moved task", taskId: 7, taskProject: "another-project", deleted: null, visible: false },
+    { name: "soft-deleted task", taskId: 7, taskProject: VALID_PROJECT_ID, deleted: VALID_TIMESTAMP, visible: false },
+    { name: "live task", taskId: 7, taskProject: VALID_PROJECT_ID, deleted: null, visible: true },
+    { name: "direct project resource", taskId: null, taskProject: null, deleted: null, visible: true },
+  ])("uses the current association for a $name", async ({ taskId, taskProject, deleted, visible }) => {
+    setAdminConfig({
+      linkFieldsRows: [validPublicLinkFieldsRow()],
+      projectRows: [{ title: "T", status: "New", deadline_date: null }],
+      resourceMappingRows: [{ resource_id: VALID_RESOURCE_ID, public_label: "Contract", can_download: false }],
+      resourceRows: [{
+        id: VALID_RESOURCE_ID,
+        project_id: VALID_PROJECT_ID,
+        task_id: taskId,
+        task: taskId === null ? null : { user_id: VALID_USER_ID, project_id: taskProject, deleted_at: deleted },
+        url: null,
+        storage_path: "private/file.pdf",
+        file_name: "file.pdf",
+        resource_type: "file",
+      }],
+    });
+    const result = await buildPublicClientShareProjection({
+      shareLinkId: VALID_LINK_ID, projectId: VALID_PROJECT_ID, userId: VALID_USER_ID,
+    });
+    expect(result.ok && result.data.resources).toEqual(visible ? [{
+      kind: "file", label: "Contract", canDownload: false,
+      fileRef: deriveShareFileRef(VALID_LINK_ID, VALID_RESOURCE_ID),
+    }] : []);
   });
 
   it("omits a mapped link resource with an unsafe scheme -- the http/https allowlist applies identically on this path", async () => {
