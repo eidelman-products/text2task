@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+
+const PRODUCTION_SUPABASE_HOST = "yvtomzcjifjlnjwgeutf.supabase.co";
+const CREEM_TEST_API_BASE_URL = "https://test-api.creem.io/v1";
 
 const nextConfig: NextConfig = {
   async headers() {
@@ -63,4 +67,41 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function configureNext(phase: string): NextConfig {
+  const env = process.env;
+  if (
+    phase !== PHASE_DEVELOPMENT_SERVER ||
+    env.NODE_ENV !== "development" ||
+    env.VERCEL === "1" ||
+    env.VERCEL_ENV === "production" ||
+    env.VERCEL_ENV === "preview" ||
+    env.CI === "true" ||
+    env.CI === "1"
+  ) {
+    return nextConfig;
+  }
+
+  const problems: string[] = [];
+  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
+  if (
+    supabaseUrl &&
+    URL.canParse(supabaseUrl) &&
+    new URL(supabaseUrl).hostname.replace(/\.$/, "") === PRODUCTION_SUPABASE_HOST
+  ) {
+    problems.push("NEXT_PUBLIC_SUPABASE_URL points to production. Use the staging Supabase project.");
+  }
+  if (env.CREEM_API_BASE_URL?.trim().replace(/\/$/, "") !== CREEM_TEST_API_BASE_URL) {
+    problems.push(`Set CREEM_API_BASE_URL to ${CREEM_TEST_API_BASE_URL}.`);
+  }
+  if (problems.length === 0) {
+    return nextConfig;
+  }
+
+  const details = problems.join(" ");
+  if (env.ALLOW_PRODUCTION_IN_DEV === "1") {
+    console.warn(`[DEV SAFETY WARNING] ALLOW_PRODUCTION_IN_DEV=1 bypassed the local startup guard. ${details}`);
+    return nextConfig;
+  }
+
+  throw new Error(`[DEV SAFETY] Local development startup blocked. ${details}`);
+}
