@@ -1,0 +1,42 @@
+{
+  "summary": "Dana offered an additional $150 and moved the logo concepts to Monday.",
+  "sender": {
+    "name": "Dana",
+    "organization": "Sweet Crumbs"
+  },
+  "deadlineReview": null,
+  "requestedSubtasks": [
+    {
+      "title": "Logo concepts",
+      "description": "Move the logo concepts to Monday.",
+      "deadlineText": "Monday",
+      "amount": null,
+      "status": null,
+      "priority": null,
+      "completedEvidence": [],
+      "incompleteEvidence": [],
+      "completionScope": null
+    }
+  ],
+  "projectChanges": {
+    "deadlineText": null,
+    "amount": null,
+    "budgetOperation": {
+      "operation": "add",
+      "amount": 150,
+      "currency": "USD",
+      "sourceQuote": "I can add $150 to the overall budget"
+    },
+    "priority": null,
+    "status": null
+  },
+  "clientChanges": {
+    "clientName": null,
+    "contactName": null,
+    "phone": null,
+    "email": null,
+    "notes": null
+  },
+  "notes": [],
+  "confidence": 0.98
+}

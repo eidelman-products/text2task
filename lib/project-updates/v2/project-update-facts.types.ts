@@ -14,6 +14,8 @@ import type {
  * image -> transcription -> facts -> judge -> suggested update plan
  */
 
+import type { BudgetOperation } from "../project-update-review-evidence";
+
 export type ProjectUpdateV2SourceType = "text" | "image" | "client_share";
 
 export type ProjectUpdateFactPriority = "Low" | "Medium" | "High";
@@ -85,6 +87,7 @@ export type ProjectUpdateExtractedSubtaskFact = {
 };
 
 export type ProjectUpdateExtractedProjectChanges = {
+  budgetOperation?: BudgetOperation | null;
   /**
    * Project-wide deadline mentioned in the update.
    * Example: "next Friday", "by May 10", "tomorrow by 6 PM".
@@ -122,6 +125,8 @@ export type ProjectUpdateExtractedNoteFact = {
 };
 
 export type ProjectUpdateExtractedFacts = {
+  sender?: { name: string | null; organization: string | null } | null;
+  deadlineReview?: { sourceQuote: string } | null;
   /**
    * Short summary of the client update.
    * This is not the final Suggested Update Plan.

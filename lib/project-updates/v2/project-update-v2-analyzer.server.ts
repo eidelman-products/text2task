@@ -5,6 +5,7 @@ import {
   createProjectUpdateAuditRecord,
 } from "@/lib/project-updates/project-update-audit.server";
 import { loadProjectUpdateContext } from "@/lib/project-updates/project-update-context.server";
+import { resolveProjectUpdateSenderReview } from "@/lib/project-updates/project-update-sender";
 import type {
   ProjectTimelineEvent,
   ProjectUpdate,
@@ -61,6 +62,8 @@ export async function analyzeProjectUpdateV2(
   options?: {
     context?: Extract<Awaited<ReturnType<typeof loadProjectUpdateContext>>, { ok: true }>;
     provider?: AiProviderContext;
+    timeZone?: string;
+    evidenceInput?: string;
   }
 ): Promise<AnalyzeProjectUpdateV2ServiceResult> {
   const { projectId, rawInput, sourceType } = input;
@@ -93,9 +96,14 @@ export async function analyzeProjectUpdateV2(
     };
   }
 
+  const sourceText = options?.evidenceInput || factsResult.normalizedRawInput;
+  const senderMismatch = await resolveProjectUpdateSenderReview(contextResult, factsResult.facts.sender, options?.evidenceInput || rawInput);
   const judgeResult = judgeProjectUpdateFacts({
     facts: factsResult.facts,
     context: contextResult.context,
+    sourceText,
+    timeZone: options?.timeZone,
+    senderMismatch,
   });
 
   const auditSummary = buildProjectUpdateV2AuditSummary({

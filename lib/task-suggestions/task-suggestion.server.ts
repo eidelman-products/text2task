@@ -14,7 +14,7 @@ import {
   type TaskSuggestionInput,
 } from "@/lib/task-suggestions/schemas";
 
-const TASK_SUGGESTION_MODEL = "gpt-4.1-mini";
+import { chatModelOptions } from "@/lib/ai/model-config.server";
 
 export type TaskSuggestionErrorCode =
   | "suggestion_timeout"
@@ -112,6 +112,48 @@ Do not add commentary before or after the JSON.
 const BATCH_TASK_SUGGESTIONS_SYSTEM_PROMPT =
   "You analyze task previews and return strict JSON only. No markdown. No extra text.";
 
+const SUGGESTION_REVIEW_GUIDE = `
+Each preview is an existing unit of work supplied by an owner. Preserve its scope.
+Use the title and other fields as evidence together. The source channel says where
+the request arrived and is not evidence for any due date, currency, or priority.
+The owner can act on a suggestion in the review screen, so suggest a decision only
+when it helps them clarify the work or correct an identifiable problem.
+
+Examples of titles and scope:
+- "Website" is broad. Ask which page or deliverable should be addressed first.
+- "Replace the broken contact form" is already actionable. Leave the title alone.
+- "Logo concepts and cup sleeves" is one owner-provided preview. You may ask what
+  should be reviewed first. The response must not create a second preview.
+- "Update pricing table for Basic" is specific. Do not add an objective, platform,
+  targeting plan, or copywriting deliverable the client did not request.
+- "Update 5 pages" is a count. Leave the amount untouched even if the task has no
+  monetary value. A reference such as "#259" is also not a price.
+
+Examples of dates and priority:
+- "Soon" and "after the review" require clarification if a delivery date matters.
+- "2026-12-20" is a calendar date. Do not suggest converting or formatting it.
+- A whole-project date does not establish a deadline for an intermediate draft.
+- A high-priority mark may reflect the owner's deliberate choice. Without
+  contradictory urgency or an explicit scheduling constraint, leave it alone.
+- Mention a dependency only if the task actually refers to something waiting on it.
+
+Examples of known and missing money:
+- "$900 for the full job" is explicitly money. Do not downgrade dollars to an
+  unspecified currency or suggest a different amount.
+- "Around $900" is approximate, and "$300–$450" is a range. Do not collapse either
+  into a different exact committed price.
+- "TBD" means no value is agreed. If cost is important, ask the owner to confirm
+  the budget, instead of making up a price or using an action that sets one.
+- Money allocated to one preview belongs to that preview. Do not split, sum, or
+  transfer it across other items based on their sequence in the array.
+
+Prefer a concrete, short next step over generic advice. With equally useful
+suggestions, prioritize clarification that prevents rework, then missing decisions
+that block scheduling, then optional wording improvements. Never use information
+from one preview as fact about any other preview. Return a structurally valid
+empty result for clear tasks and keep all supplied identifiers exactly as given.
+`.trim();
+
 export async function suggestTaskImprovements(
   input: TaskSuggestionInput,
   provider?: AiProviderContext,
@@ -119,11 +161,11 @@ export async function suggestTaskImprovements(
   const userPrompt = buildTaskSuggestionsUserPrompt(input);
 
   const response = await createSuggestionChatCompletion({
-    model: TASK_SUGGESTION_MODEL,
+    ...chatModelOptions("suggest_task"),
     messages: [
       {
         role: "system",
-        content: TASK_SUGGESTIONS_SYSTEM_PROMPT,
+        content: TASK_SUGGESTIONS_SYSTEM_PROMPT + "\n\n" + SUGGESTION_REVIEW_GUIDE,
       },
       {
         role: "user",
@@ -150,18 +192,17 @@ export async function suggestBatchTaskImprovements(
   provider?: AiProviderContext,
 ): Promise<ParsedBatchResult[]> {
   const response = await createSuggestionChatCompletion({
-    model: TASK_SUGGESTION_MODEL,
+    ...chatModelOptions("suggest_batch", 0.2),
     messages: [
       {
         role: "system",
-        content: BATCH_TASK_SUGGESTIONS_SYSTEM_PROMPT,
+        content: BATCH_TASK_SUGGESTIONS_SYSTEM_PROMPT + "\n\n" + SUGGESTION_REVIEW_GUIDE,
       },
       {
         role: "user",
         content: buildBatchPrompt(tasks),
       },
     ],
-    temperature: 0.2,
   }, provider);
 
   const rawText = getTextFromResponse(response);

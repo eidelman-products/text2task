@@ -6,6 +6,7 @@ import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { loadShareMessageForConversion } from "@/lib/share/share-messages-repository.server";
 import { loadProjectUpdateContext } from "@/lib/project-updates/project-update-context.server";
+import { resolveProjectUpdateSenderReview } from "@/lib/project-updates/project-update-sender";
 import { extractProjectUpdateFacts } from "@/lib/project-updates/v2/project-update-facts.server";
 import { judgeProjectUpdateFacts } from "@/lib/project-updates/v2/project-update-judge.server";
 import {
@@ -278,9 +279,12 @@ async function analyzeIntoReservedSlot(
       return { ok: false, code: "UNEXPECTED", error: factsResult.error };
     }
 
+    const senderMismatch = await resolveProjectUpdateSenderReview(contextResult, factsResult.facts.sender, input.body);
     const judgeResult = judgeProjectUpdateFacts({
       facts: factsResult.facts,
       context: contextResult.context,
+      sourceText: factsResult.normalizedRawInput,
+      senderMismatch,
     });
 
     const auditSummary = buildProjectUpdateV2AuditSummary({

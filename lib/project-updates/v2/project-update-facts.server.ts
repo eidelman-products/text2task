@@ -9,7 +9,7 @@ import type {
   ProjectUpdateFactsExtractionResult,
 } from "@/lib/project-updates/v2/project-update-facts.types";
 
-const PROJECT_UPDATE_FACTS_MODEL = "gpt-4.1-mini";
+import { chatModelOptions } from "@/lib/ai/model-config.server";
 
 const PrioritySchema = z.enum(["Low", "Medium", "High"]);
 const StatusSchema = z.enum(["New", "In Progress", "Review", "Urgent", "Done"]);
@@ -36,7 +36,16 @@ const ExtractedSubtaskFactSchema = z.object({
 
 const ExtractedProjectChangesSchema = z.object({
   deadlineText: NullableStringSchema,
-  amount: NullableStringSchema,
+  amount: z.union([
+    NullableStringSchema,
+    z.number().finite().nonnegative().transform(amount => String(amount)),
+  ]).default(null),
+  budgetOperation: z.object({
+    operation: z.enum(["set", "add", "subtract"]),
+    amount: z.number().finite().nonnegative(),
+    currency: z.string().regex(/^[A-Z]{3}$/).nullable(),
+    sourceQuote: z.string().trim().min(1).max(400).optional(),
+  }).nullish(),
   priority: PrioritySchema.nullable(),
   status: StatusSchema.nullable(),
 });
@@ -55,6 +64,8 @@ const ExtractedNoteFactSchema = z.object({
 });
 
 const ExtractedFactsSchema = z.object({
+  sender: z.object({ name: NullableStringSchema, organization: NullableStringSchema }).nullish(),
+  deadlineReview: z.object({ sourceQuote: z.string().trim().min(1).max(400) }).nullish(),
   summary: z.string().trim().min(1).max(500),
   requestedSubtasks: z.array(ExtractedSubtaskFactSchema).default([]),
   projectChanges: ExtractedProjectChangesSchema,
@@ -344,7 +355,8 @@ function buildProjectUpdateFactsPrompt(input: {
     "  ],",
     '  "projectChanges": {',
     '    "deadlineText": "project-wide deadline or null",',
-    '    "amount": "project-wide budget/amount or null",',
+    '    "amount": "legacy absolute amount for an explicit new total, otherwise null",',
+    '    "budgetOperation": {"operation":"set|add|subtract","amount":150,"currency":"USD or null","sourceQuote":"exact clause"} or null,',
     '    "priority": "Low | Medium | High | null",',
     '    "status": "New | In Progress | Review | Urgent | Done | null"',
     "  },",
@@ -391,7 +403,9 @@ function buildProjectUpdateFactsPrompt(input: {
     "",
     "2. Project-level changes",
     "- Use projectChanges.deadlineText for a project-wide deadline.",
-    "- Use projectChanges.amount for a project-wide budget or amount.",
+    "- Use projectChanges.budgetOperation for a project-wide budget. Add is a positive increment, subtract is a positive decrement, and set is only an explicitly stated new total. 'I can add $150' => add 150 USD; 'reduce by 200' => subtract 200 with currency null; 'new budget is 900' => set 900 with currency null. Never compute a new total from a delta. Include an exact quote that contains the amount and wording of the change.",
+    'Return top-level "sender":{"name":string|null,"organization":string|null} using self-identification or a signature in the current message. Return null for unknown sender. Never use recipients, quoted recipients, neighbors, or different parties mentioned in the body as the sender. A sender is separate from a proposed client details change.',
+    'Return top-level "deadlineReview":{"sourceQuote":"exact clause"} for vague deadline scope. A project-wide deadline needs wording such as whole project, final handoff, overall deadline, or project deadline. First draft, concepts, mockup, prototype and each named milestone belong to the corresponding work item. A pure reschedule still needs a requestedSubtask titled with the existing deliverable only (e.g. "Logo concepts"), plus its deadlineText. Do not include phrases such as "Move ... to Monday" in task titles. Retain the source-language relative expression. If no clear target, put the exact quote in deadlineReview, without assigning it to the project. Return null if not applicable.',
     "- Use projectChanges.priority for a project-wide priority.",
     "- Use projectChanges.status for a project-wide status.",
     "- Do not create requestedSubtasks for deadline, budget, priority, or status alone.",
@@ -415,7 +429,6 @@ function buildProjectUpdateFactsPrompt(input: {
     "- confidence should be a number from 0 to 1, or null if unsure.",
     "",
     "6. Source",
-    `- The input source type is: ${input.sourceType}.`,
     "- Source type does not change the JSON shape.",
     "- Text and screenshot transcription must produce the same kind of facts when the visible/requested text is the same.",
     "",
@@ -568,6 +581,7 @@ function buildProjectUpdateFactsPrompt(input: {
     "Note on the partial/mixed example above: even though the status is \"Done\" and completion language is present, this is NOT a clean full completion, because the same update also states that part of the same deliverable is still in progress. That is exactly why completedEvidence, incompleteEvidence, and completionScope exist -- so the next system step can tell full completion apart from partial completion instead of only seeing a single status value.",
     "",
     "Client update input:",
+    `Input source type: ${input.sourceType}`,
     input.rawInput,
   ].join("\n");
 }
@@ -596,6 +610,8 @@ function repairFactsShape(value: ProjectUpdateExtractedFacts, rawInput: string) 
     hasExplicitClientRecordFieldIntent(rawInput, "notes");
 
   return {
+    sender: value.sender,
+    deadlineReview: value.deadlineReview,
     ...value,
     requestedSubtasks: value.requestedSubtasks.map((subtask) => {
       const title = subtask.title.trim();
@@ -640,6 +656,7 @@ function repairFactsShape(value: ProjectUpdateExtractedFacts, rawInput: string) 
     projectChanges: {
       deadlineText: value.projectChanges.deadlineText?.trim() || null,
       amount: value.projectChanges.amount?.trim() || null,
+      budgetOperation: value.projectChanges.budgetOperation,
       priority: value.projectChanges.priority,
       status: value.projectChanges.status,
     },
@@ -673,11 +690,13 @@ export async function extractProjectUpdateFacts(
   }
 
   const signal = openAiCallSignal(provider);
+  const action = input.sourceType === "image" ? "analyze_image"
+    : input.sourceType === "client_share" ? "analyze_share_message" : "analyze_text";
+  const options = chatModelOptions(action, 0.1);
   try {
     signal.throwIfAborted();
     const response = await openai.chat.completions.create({
-      model: PROJECT_UPDATE_FACTS_MODEL,
-      temperature: 0.1,
+      ...options,
       response_format: { type: "json_object" },
       messages: [
         {
@@ -689,7 +708,7 @@ export async function extractProjectUpdateFacts(
         },
       ],
     }, { signal });
-    recordOpenAiChatUsage(provider, PROJECT_UPDATE_FACTS_MODEL, response);
+    recordOpenAiChatUsage(provider, options.model, response);
     signal.throwIfAborted();
 
     const rawContent = response.choices[0]?.message?.content ?? "";

@@ -9,6 +9,7 @@ import { aiQuotaErrorResponse, extractUsageResponse, readAiRequestId, runAiActio
 import { createClient } from "@/lib/supabase/server";
 
 const ExtractRequestSchema = z.object({
+  timeZone: z.string().trim().min(1).max(100).optional(),
   input: z.string().min(1, "Input is required"),
 });
 
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest) {
       email: user.email,
       requestId: readAiRequestId(req),
       action: "extract_text",
-    }, (provider) => extractProjectFromText({ input: parsedBody.data.input }, provider));
+    }, (provider) => extractProjectFromText(parsedBody.data, provider));
     const extractUsage = extractUsageResponse(usage);
 
     try {

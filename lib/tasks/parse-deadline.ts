@@ -375,7 +375,7 @@ function extractDeadlinePhrase(raw: string): string {
   return raw.trim();
 }
 
-function parseDeadlineCore(deadlineText: string): ParseDeadlineResult {
+function parseDeadlineCore(deadlineText: string, now: Date): ParseDeadlineResult {
   const raw = deadlineText.trim();
 
   const isoDateTimePattern =
@@ -419,7 +419,6 @@ function parseDeadlineCore(deadlineText: string): ParseDeadlineResult {
     };
   }
 
-  const now = new Date();
   const text = normalize(raw);
 
   if (isTimeOnlyExpression(text)) {
@@ -607,7 +606,8 @@ function parseDeadlineCore(deadlineText: string): ParseDeadlineResult {
     }
 
     if (text === `next ${name}`) {
-      const d = applyTime(resolveNextWeekday(now, dayIndex), text);
+      const nextWeek = addDays(startOfWeek(now), 7);
+      const d = applyTime(addDays(nextWeek, (dayIndex + 6) % 7), text);
 
       return {
         deadlineDate: localDateToDateOnly(d),
@@ -692,14 +692,14 @@ function parseDeadlineCore(deadlineText: string): ParseDeadlineResult {
   };
 }
 
-export function parseDeadline(deadlineText?: string | null): ParseDeadlineResult {
+export function parseDeadline(deadlineText?: string | null, referenceDate = new Date()): ParseDeadlineResult {
   if (!deadlineText || !deadlineText.trim()) {
     return { deadlineDate: null, matched: false };
   }
 
   const raw = deadlineText.trim();
 
-  const directResult = parseDeadlineCore(raw);
+  const directResult = parseDeadlineCore(raw, referenceDate);
 
   if (directResult.matched) {
     return directResult;
@@ -708,7 +708,7 @@ export function parseDeadline(deadlineText?: string | null): ParseDeadlineResult
   const extractedPhrase = extractDeadlinePhrase(raw);
 
   if (extractedPhrase && extractedPhrase !== raw) {
-    const extractedResult = parseDeadlineCore(extractedPhrase);
+    const extractedResult = parseDeadlineCore(extractedPhrase, referenceDate);
 
     if (extractedResult.matched) {
       return extractedResult;

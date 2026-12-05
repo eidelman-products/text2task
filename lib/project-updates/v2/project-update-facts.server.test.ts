@@ -77,6 +77,38 @@ beforeEach(() => {
   createMock.mockReset();
 });
 
+it("accepts a numeric legacy project amount alongside a structured budget operation", async () => {
+  const budgetOperation = {
+    operation: "set",
+    amount: 1425.5,
+    currency: "GBP",
+    sourceQuote: "Set the total budget to £1425.50",
+  };
+  mockModelResponse({
+    projectChanges: {
+      amount: 1425.5,
+      budgetOperation,
+      deadlineText: "February 15, 2027",
+    },
+  });
+
+  const result = await extractProjectUpdateFacts({
+    rawInput: `${budgetOperation.sourceQuote}. Move the final handoff to February 15, 2027.`,
+    sourceType: "image",
+  });
+
+  expect(result).toMatchObject({
+    ok: true,
+    facts: {
+      projectChanges: {
+        amount: "1425.5",
+        budgetOperation,
+        deadlineText: "February 15, 2027",
+      },
+    },
+  });
+});
+
 describe("extractProjectUpdateFacts - partial/mixed completion evidence", () => {
   it("exact reproduction: mixed evidence stays Done as extracted, but scope is partial and both evidence arrays survive", async () => {
     const rawInput =

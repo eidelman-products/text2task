@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import type { SenderDirectoryEntry } from "./project-update-sender";
 
 import type {
   ExistingProjectUpdateContext,
@@ -10,6 +11,7 @@ type LoadProjectUpdateContextResult =
       ok: true;
       userId: string;
       context: ExistingProjectUpdateContext;
+      loadSenderDirectory?: () => Promise<SenderDirectoryEntry[]>;
     }
   | {
       ok: false;
@@ -31,6 +33,7 @@ type ClientRelationRow = {
   phone: string | null;
   email: string | null;
   notes: string | null;
+  contact_name: string | null;
 };
 
 type TaskRelationRow = {
@@ -69,6 +72,7 @@ function normalizeClient(value: unknown): ExistingProjectUpdateContext["client"]
   return {
     id: client.id,
     name: client.name ?? null,
+    contactName: client.contact_name ?? null,
     phone: client.phone ?? null,
     email: client.email ?? null,
     notes: client.notes ?? null,
@@ -136,6 +140,50 @@ function normalizeSubtask(task: TaskRelationRow): ExistingProjectUpdateContext["
   };
 }
 
+type SenderClientRow = { id: string; name: string; contact_name: string | null };
+type SenderProjectRow = { id: string; client_id: string | null; title: string | null; client_name: string | null; contact_name: string | null };
+const DIRECTORY_PAGE_SIZE = 200;
+
+async function readDirectoryPages<T extends { id: string }>(read: (after: string | undefined) => PromiseLike<{
+  data: T[] | null; error: unknown;
+}>) {
+  const rows: T[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const { data, error } = await read(after);
+    if (error || !data) throw new Error("Could not look up the update sender.");
+    rows.push(...data);
+    if (data.length < DIRECTORY_PAGE_SIZE) return rows;
+    after = data.at(-1)?.id;
+  }
+}
+
+async function readSenderDirectory(supabase: Awaited<ReturnType<typeof createClient>>, userId: string): Promise<SenderDirectoryEntry[]> {
+  const [clients, projects] = await Promise.all([
+    readDirectoryPages<SenderClientRow>(after => {
+      const query = supabase.from("clients").select("id, name, contact_name").eq("user_id", userId)
+        .order("id").limit(DIRECTORY_PAGE_SIZE);
+      return after ? query.gt("id", after) : query;
+    }),
+    readDirectoryPages<SenderProjectRow>(after => {
+      const query = supabase.from("projects").select("id, client_id, title, client_name, contact_name").eq("user_id", userId)
+        .is("deleted_at", null).order("id").limit(DIRECTORY_PAGE_SIZE);
+      return after ? query.gt("id", after) : query;
+    }),
+  ]);
+  const clientsById = new Map(clients.map(client => [client.id, client]));
+  const linked = new Set(projects.map(project => project.client_id));
+  return [
+    ...projects.map(project => {
+      const client = project.client_id ? clientsById.get(project.client_id) : undefined;
+      return { clientId: project.client_id, organization: client?.name ?? project.client_name,
+        contacts: [client?.contact_name ?? null, project.contact_name], projectId: project.id, projectTitle: project.title };
+    }),
+    ...clients.filter(client => !linked.has(client.id)).map(client => ({ clientId: client.id, organization: client.name,
+      contacts: [client.contact_name], projectId: null, projectTitle: null })),
+  ];
+}
+
 export async function loadProjectUpdateContext(
   projectId: string
 ): Promise<LoadProjectUpdateContextResult> {
@@ -188,7 +236,8 @@ export async function loadProjectUpdateContext(
         name,
         phone,
         email,
-        notes
+        notes,
+        contact_name
       )
     `
     )
@@ -242,6 +291,7 @@ export async function loadProjectUpdateContext(
   return {
     ok: true,
     userId: user.id,
+    loadSenderDirectory: () => readSenderDirectory(supabase, user.id),
     context: {
       project: normalizeProject(typedProject),
       client: normalizeClient(typedProject.clients),

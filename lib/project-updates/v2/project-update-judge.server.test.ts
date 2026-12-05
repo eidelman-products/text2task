@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { judgeProjectUpdateFacts } from "./project-update-judge.server";
+import { detectProjectUpdateSender, resolveProjectUpdateSenderReview } from "@/lib/project-updates/project-update-sender";
 
 import type {
   ExistingProjectUpdateContext,
@@ -92,6 +93,139 @@ function buildFacts(
     confidence: 0.9,
   };
 }
+
+describe("source-grounded budget and deadline decisions", () => {
+  it("flags the owner’s Dana-here update and names the other client and project without a model sender", async () => {
+    const context = buildContext([]);
+    Object.assign(context.project, { title: "Urban Fit Gym", client_name: "Urban Fit Gym", contact_name: "Mike" });
+    const sourceText = "Hi! Dana here. Please add $135 to the budget for extra packaging stickers. Thanks!";
+    const facts = buildFacts([buildSubtaskFact({ title: "Create extra packaging stickers" })]);
+    const loadSenderDirectory = async () => [{ clientId: "bakery", organization: "Sweet Crumbs", contacts: ["Dana"],
+      projectId: "brand", projectTitle: "Sweet Crumbs — Brand assets" }];
+    const senderMismatch = await resolveProjectUpdateSenderReview({ context, loadSenderDirectory }, facts.sender, sourceText);
+    const result = judgeProjectUpdateFacts({ facts, context, sourceText, senderMismatch });
+    expect(result.decisions[0]).toMatchObject({ id: "client-mismatch", title: "Client mismatch", targetField: "client_identity",
+      description: expect.stringMatching(/Dana.*Sweet Crumbs.*Brand assets.*Urban Fit Gym/) });
+  });
+
+  it.each([
+    ["Quick note. Dana here. Please review the footer.", "Dana"],
+    ["Please send an estimate. It's Dana.", "Dana"],
+    ["Hello, this is Dana with a note.", "Dana"],
+    ["Dana from Sweet Crumbs. Please review the footer.", "Dana"],
+    ["Can you check the footer?\n- Dana", "Dana"],
+    ["Please finish the footer. Thanks, Dana", "Dana"],
+    ["Review the footer.\nDana", "Dana"],
+    ["עוד הערה, זו דנה. תבדקו את המסמך.", "דנה"],
+    ["כאן דנה לגבי הפרויקט", "דנה"],
+    ["מדבר/ת דנה. אפשר לעדכן את המסמך?", "דנה"],
+    ["מדבר דן. אפשר לעדכן את המסמך?", "דן"],
+  ])("grounds sender in %s", (source, name) => {
+    expect(detectProjectUpdateSender(null, source)).toMatchObject({ name });
+  });
+
+  it("warns softly for an unknown sender and ignores names mentioned as recipients or in quoted replies", () => {
+    const context = buildContext([]);
+    context.project.contact_name = "Mike";
+    const judge = (sourceText: string) => judgeProjectUpdateFacts({ facts: buildFacts([]), context, sourceText }).decisions;
+    expect(judge("Lena here. Please update the footer.")[0]).toMatchObject({ title: "Check the sender", targetField: "client_identity" });
+    expect(judge("Please ask Dana to proof the footer.\n> Dana here."))
+      .not.toContainEqual(expect.objectContaining({ targetField: "client_identity" }));
+    expect(detectProjectUpdateSender({ name: "dana", organization: null }, "this is dana. Please proof the footer.")?.name).toBe("dana");
+    expect(detectProjectUpdateSender({ name: "Dana", organization: null }, "Please ask Dana about the footer.")).toBeNull();
+  });
+
+  it("recognizes an exact business-name introduction as the business itself", async () => {
+    const context = buildContext([]);
+    Object.assign(context.project, { title: "Sweet Crumbs — Brand assets", client_name: "Sweet Crumbs", contact_name: "Dana" });
+    const facts = buildFacts([]);
+    const sourceText = "Sweet Crumbs here. Please move the final deadline for the entire project to next Friday. Logo concepts can stay where they are.";
+    const result = judgeProjectUpdateFacts({ facts, context, sourceText });
+    expect(result.decisions).not.toContainEqual(expect.objectContaining({ targetField: "client_identity" }));
+    expect(result.decisions).toContainEqual(expect.objectContaining({ itemType: "deadline_change" }));
+
+    const sender = await resolveProjectUpdateSenderReview({ context, loadSenderDirectory: async () => [
+      { clientId: "gym", organization: "Urban Fit Gym", contacts: ["Mike"], projectId: "training", projectTitle: "Training site" },
+    ] }, null, "Urban Fit Gym here. Please update the homepage.");
+    expect(sender).toMatchObject({ name: null, organization: "Urban Fit Gym",
+      matchedClient: { name: "Urban Fit Gym", projectTitle: "Training site" } });
+  });
+
+  it("preserves the full existing title for deadline and status edits", () => {
+    const context = buildContext([buildSubtask({ id: 12, task_title: "Create 2-3 logo concepts" })]);
+    const cases = [
+      { sourceText: "move the logo concepts to Monday", fact: { deadlineText: "Monday" }, changed: "deadline_date" },
+      { sourceText: "Move the logo concepts into review", fact: { status: "Review" as const }, changed: "status" },
+    ];
+    for (const { sourceText, fact, changed } of cases) {
+      const facts = buildFacts([buildSubtaskFact({ title: "Logo concepts", ...fact })]);
+      const item = judgeProjectUpdateFacts({ facts, context, sourceText }).decisions.find(row => row.itemType === "update_subtask");
+      expect(item?.oldValue?.existing_title).toBe("Create 2-3 logo concepts");
+      expect(item?.newValue).toHaveProperty(changed);
+      expect(item?.newValue).not.toHaveProperty("task_title");
+    }
+  });
+
+  it("proposes an explicit rename for the matching existing task", () => {
+    const context = buildContext([buildSubtask({ id: 12, task_title: "Create 2-3 logo concepts" })]);
+    const facts = buildFacts([buildSubtaskFact({ title: "Brand sketches" })]);
+    const result = judgeProjectUpdateFacts({ facts, context, sourceText: 'Please rename the logo concepts to "Brand sketches".' });
+    expect(result.decisions).toMatchObject([{ itemType: "update_subtask", targetTaskId: 12,
+      newValue: { task_title: "Brand sketches", rename_requested: true } }]);
+  });
+
+  it("offers the additive and absolute interpretations with the same source quote", () => {
+    const context = buildContext([]);
+    Object.assign(context.project, { amount: "950 USD", amount_value: 950, currency_code: "USD" });
+    const facts = buildFacts([]);
+    facts.projectChanges.budgetOperation = { operation: "set", amount: 135, currency: "USD" };
+    const sourceText = "add $135";
+
+    const result = judgeProjectUpdateFacts({ facts, context, sourceText });
+
+    expect(result.decisions).toMatchObject([{
+      itemType: "budget_change", description: sourceText,
+      oldValue: { amount_value: 950 },
+      newValue: { budget_options: [
+        { budget_operation: "add", budget_operand: 135, amount_value: 1085 },
+        { budget_operation: "set", budget_operand: 135, amount_value: 135 },
+      ] },
+    }]);
+    expect(result.decisions[0].newValue).not.toHaveProperty("budget_choice");
+  });
+
+  it("applies source-grounded intent when the model omits or agrees with the operation", () => {
+    const context = buildContext([]);
+    Object.assign(context.project, { amount: "950 USD", amount_value: 950, currency_code: "USD" });
+    const facts = buildFacts([]);
+    const sourceText = "The project budget can increase by $50";
+    const judge = () => judgeProjectUpdateFacts({ facts, context, sourceText }).decisions[0];
+    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000 });
+    facts.projectChanges.budgetOperation = { operation: "add", amount: 50, currency: "USD" };
+    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000 });
+  });
+
+  it("moves a named Hebrew task with a source date and preserves a different project deadline", () => {
+    const context = buildContext([buildSubtask({ id: 8, task_title: "בדיקת מסגרת" })]);
+    const facts = buildFacts([buildSubtaskFact({ title: "בדיקת מסגרת", deadlineText: "2032-04-05" })]);
+    facts.projectChanges.deadlineText = "2032-04-05";
+    const result = judgeProjectUpdateFacts({ facts, context,
+      sourceText: "תעבירו את בדיקת מסגרת ל־5 באפריל 2032. כל העבודה צריכה להסתיים ב־9 באפריל 2032." });
+    expect(result.decisions.filter(item => item.kind === "apply")).toMatchObject([
+      { itemType: "update_subtask", targetTaskId: 8, newValue: { deadline_date: "2032-04-05" } },
+      { itemType: "deadline_change", newValue: { deadline_date: "2032-04-09" } },
+    ]);
+  });
+
+  it("asks for review with the quote when a date cannot be assigned to one task", () => {
+    const context = buildContext([buildSubtask({ id: 8, task_title: "Board layout" }),
+      buildSubtask({ id: 9, task_title: "Board materials" })]);
+    const result = judgeProjectUpdateFacts({ facts: buildFacts([]), context, sourceText: "Move the board work to April 5, 2032." });
+    expect(result.decisions).toMatchObject([{
+      kind: "needs_review", title: "Please check the deadline", description: "“Move the board work to April 5, 2032”",
+    }]);
+  });
+});
 
 describe("judgeProjectUpdateFacts - existing subtask matching", () => {
   it("exact completion: updates the existing subtask to Done", () => {

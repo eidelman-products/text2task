@@ -92,7 +92,10 @@ export async function POST(req: NextRequest) {
       email: user.email,
       requestId: readAiRequestId(req),
       action: "extract_image",
-    }, (provider) => extractProjectFromImage({ dataUrl }, provider));
+    }, (provider) => {
+      const timeZone = formData.get("timeZone");
+      return extractProjectFromImage({ dataUrl, timeZone: typeof timeZone === "string" && timeZone.length <= 100 ? timeZone : undefined }, provider);
+    });
     const extractUsage = extractUsageResponse(usage);
 
     try {
@@ -110,6 +113,7 @@ export async function POST(req: NextRequest) {
       success: true,
       tasks: extractionResult.tasks,
       raw_input: extractionResult.raw_input,
+      project: extractionResult.project,
       usage: extractUsage,
     });
   } catch (error) {

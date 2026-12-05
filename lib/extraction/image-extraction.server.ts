@@ -7,7 +7,8 @@ import {
   type ImageExtractionResult,
 } from "@/lib/extraction/schemas";
 
-const IMAGE_EXTRACTION_MODEL = "gpt-5.4";
+import { AI_MODELS, extractionModelOptions } from "@/lib/ai/model-config.server";
+import { extractionScopeInstructions, normalizeProjectExtraction } from "./project-extraction-review.server";
 
 export type ImageExtractionErrorCode =
   | "image_extraction_timeout"
@@ -27,6 +28,7 @@ export class ImageExtractionError extends Error {
 
 export type ExtractProjectFromImageInput = {
   dataUrl: string;
+  timeZone?: string;
 };
 
 function tryParseJson(text: string): unknown | null {
@@ -77,6 +79,7 @@ You must infer the most realistic structured tasks without inventing unsupported
 Return ONLY valid JSON in this exact format:
 {
   "raw_input": "full visible text from the uploaded image, preserving line breaks when possible",
+  "project": { "title": "string", "primary_deliverable": "string", "client_name": "string", "amount": "string", "currency_code": "string", "deadline_text": "string" },
   "tasks": [
     {
       "client_name": string,
@@ -613,6 +616,7 @@ Before returning JSON, verify:
 
 export async function extractProjectFromImage({
   dataUrl,
+  timeZone,
 }: ExtractProjectFromImageInput, provider?: AiProviderContext): Promise<ImageExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new ImageExtractionError(
@@ -621,14 +625,15 @@ export async function extractProjectFromImage({
     );
   }
 
-  const prompt = buildImageExtractionPrompt();
+  const model = AI_MODELS.extract_image;
+  const prompt = buildImageExtractionPrompt() + "\n\n" + extractionScopeInstructions(model);
   const signal = openAiCallSignal(provider);
 
   try {
     signal.throwIfAborted();
     const response = await openai.responses.create(
       {
-        model: IMAGE_EXTRACTION_MODEL,
+        ...extractionModelOptions("extract_image", model),
         input: [
           {
             role: "user",
@@ -648,7 +653,7 @@ export async function extractProjectFromImage({
       }
     );
 
-    recordOpenAiResponseUsage(provider, IMAGE_EXTRACTION_MODEL, response);
+    recordOpenAiResponseUsage(provider, model, response);
     signal.throwIfAborted();
 
     const outputText = response.output_text?.trim() ?? "";
@@ -678,7 +683,7 @@ export async function extractProjectFromImage({
     }));
 
     return {
-      tasks,
+      ...normalizeProjectExtraction(imageRawInput, parsedTasks.data.project, tasks, timeZone),
       raw_input: imageRawInput,
     };
   } catch (error) {

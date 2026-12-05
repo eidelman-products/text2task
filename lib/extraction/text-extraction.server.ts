@@ -7,7 +7,8 @@ import {
   type TextExtractionResult,
 } from "@/lib/extraction/schemas";
 
-const TEXT_EXTRACTION_MODEL = "gpt-5.2";
+import { AI_MODELS, extractionModelOptions } from "@/lib/ai/model-config.server";
+import { extractionScopeInstructions, normalizeProjectExtraction } from "./project-extraction-review.server";
 
 export type TextExtractionErrorCode =
   | "extraction_timeout"
@@ -27,6 +28,7 @@ export class TextExtractionError extends Error {
 
 export type ExtractProjectFromTextInput = {
   input: string;
+  timeZone?: string;
 };
 
 function tryParseJson(text: string): unknown | null {
@@ -51,7 +53,7 @@ function isOpenAiTimeoutOrAbort(error: unknown) {
   );
 }
 
-function buildTextExtractionPrompt(input: string) {
+function buildTextExtractionPrompt(input: string, model: string) {
   return `
 You are an expert AI extraction engine for Text2Task, a SaaS CRM that turns messy client messages into clean client projects with grouped subtasks.
 
@@ -786,6 +788,8 @@ Before returning JSON, verify:
 
 9. Is the output valid JSON only?
 
+${extractionScopeInstructions(model)}
+
 User input:
 ${input}
 `.trim();
@@ -793,6 +797,7 @@ ${input}
 
 export async function extractProjectFromText({
   input,
+  timeZone,
 }: ExtractProjectFromTextInput, provider?: AiProviderContext): Promise<TextExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new TextExtractionError(
@@ -801,14 +806,15 @@ export async function extractProjectFromText({
     );
   }
 
-  const prompt = buildTextExtractionPrompt(input);
+  const model = AI_MODELS.extract_text;
+  const prompt = buildTextExtractionPrompt(input, model);
   const signal = openAiCallSignal(provider);
 
   try {
     signal.throwIfAborted();
     const response = await openai.responses.create(
       {
-        model: TEXT_EXTRACTION_MODEL,
+        ...extractionModelOptions("extract_text", model),
         input: prompt,
       },
       {
@@ -816,7 +822,7 @@ export async function extractProjectFromText({
       }
     );
 
-    recordOpenAiResponseUsage(provider, TEXT_EXTRACTION_MODEL, response);
+    recordOpenAiResponseUsage(provider, model, response);
     signal.throwIfAborted();
 
     const outputText = response.output_text?.trim() ?? "";
@@ -838,7 +844,7 @@ export async function extractProjectFromText({
       );
     }
 
-    return parsedTasks.data;
+    return normalizeProjectExtraction(input, parsedTasks.data.project, parsedTasks.data.tasks, timeZone);
   } catch (error) {
     if (error instanceof TextExtractionError) {
       throw error;

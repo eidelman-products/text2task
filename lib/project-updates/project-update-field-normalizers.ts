@@ -11,6 +11,12 @@ const WEEKDAYS: Record<string, number> = {
   saturday: 6,
 };
 
+const MONTHS = "january february march april may june july august september october november december".split(" ");
+const NAMED_MONTH = MONTHS.map(month => month.length > 3 ? `${month.slice(0, 3)}(?:${month.slice(3)})?` : month).join("|");
+const END_OF_MONTH = new RegExp(`\\bend of (${NAMED_MONTH})(?:[ ,]+(\\d{4}))?\\b`, "iu");
+const MONTH_FIRST = new RegExp(`\\b(${NAMED_MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?[ ,]+(\\d{4})\\b`, "iu");
+const DAY_FIRST = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${NAMED_MONTH})[ ,]+(\\d{4})\\b`, "iu");
+
 export type NormalizedProjectUpdateBudget = {
   amount: string;
   amount_value: number;
@@ -168,6 +174,7 @@ function resolveFollowingWeekday(input: {
 export function resolveProjectUpdateDeadline(input: {
   deadlineText: string;
   currentDeadlineDate?: string | null;
+  timeZone?: string;
 }): NormalizedProjectUpdateDeadline {
   const deadlineText = input.deadlineText.trim();
   const contextualDate = resolveFollowingWeekday({
@@ -182,10 +189,65 @@ export function resolveProjectUpdateDeadline(input: {
     };
   }
 
-  const parsed = parseDeadline(deadlineText);
+  const translated = translateDeadline(deadlineText);
+  const now = referenceDateInZone(input.timeZone);
+  const statedDate = resolveStatedCalendarDate(translated, now);
+  const deadlineDate = statedDate === undefined ? parseDeadline(translated, now).deadlineDate : statedDate;
 
   return {
     deadline_text: deadlineText,
-    deadline_date: normalizeDateOnly(parsed.deadlineDate),
+    deadline_date: normalizeDateOnly(deadlineDate),
   };
+}
+
+function resolveStatedCalendarDate(text: string, now: Date) {
+  const ending = text.match(END_OF_MONTH);
+  const monthFirst = text.match(MONTH_FIRST);
+  const dayFirst = text.match(DAY_FIRST);
+  const namedMonth = ending?.[1] ?? monthFirst?.[1] ?? dayFirst?.[2];
+  if (!namedMonth) return undefined;
+
+  const monthIndex = MONTHS.findIndex(month => month.startsWith(namedMonth.toLowerCase()));
+  const yearText = ending?.[2] ?? monthFirst?.[3] ?? dayFirst?.[3];
+  const year = yearText ? Number(yearText) : now.getFullYear() + Number(monthIndex < now.getMonth());
+  if (ending) return formatDateOnly(new Date(year, monthIndex + 1, 0, 12));
+
+  const day = Number(monthFirst?.[2] ?? dayFirst?.[1]);
+  const date = new Date(year, monthIndex, day, 12);
+  return date.getDate() === day && date.getMonth() === monthIndex ? formatDateOnly(date) : null;
+}
+
+function referenceDateInZone(timeZone?: string) {
+  const now = new Date();
+  if (!timeZone) return now;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone, year: "numeric", month: "numeric", day: "numeric",
+    }).formatToParts(now);
+    const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(item => item.type === type)?.value);
+    return new Date(part("year"), part("month") - 1, part("day"), 12);
+  } catch {
+    return now;
+  }
+}
+
+function translateDeadline(text: string) {
+  const weekdays: Record<string, string> = {
+    ראשון: "Sunday", שני: "Monday", שלישי: "Tuesday", רביעי: "Wednesday",
+    חמישי: "Thursday", שישי: "Friday", שבת: "Saturday",
+  };
+  const months: Record<string, string> = {
+    ינואר: "January", פברואר: "February", מרץ: "March", אפריל: "April", מאי: "May", יוני: "June",
+    יולי: "July", אוגוסט: "August", ספטמבר: "September", אוקטובר: "October", נובמבר: "November", דצמבר: "December",
+  };
+  return text
+    .replace(/(\d{1,2})\s*(?:ב[־-]?)?(ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)(?!\p{L})/gu,
+      (_, day: string, month: string) => ` ${day} ${months[month]} `)
+    .replace(/\b(?:the\s+)?last\s+(?:calendar\s+)?day\s+of\s+(?:(?:the|this)\s+)?month\b/giu, "end of month")
+    .replace(/\b(?:the\s+)?last\s+(?:calendar\s+)?day\s+of\s+/giu, "end of ")
+    .replace(/(?:ב|ל)?סוף החודש/g, " end of month ")
+    .replace(/בעוד שבועיים/g, " in 2 weeks ")
+    .replace(/בעוד\s+(\d+)\s+שבועות/g, " in $1 weeks ")
+    .replace(/(?:ביום|ליום|יום)\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(\s+הבא)?/g,
+      (_, day: string, next: string | undefined) => ` ${next ? "next " : ""}${weekdays[day]} `);
 }

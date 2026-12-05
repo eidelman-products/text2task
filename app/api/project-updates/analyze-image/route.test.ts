@@ -176,7 +176,12 @@ describe("POST /api/project-updates/analyze-image", () => {
       projectId: PROJECT_ID,
       rawInput: "Add a review section.",
       sourceType: "image",
-    }, { provider });
+    }, {
+      context: { ok: true, userId: USER_ID },
+      evidenceInput: "Untrimmed transcription",
+      timeZone: undefined,
+      provider,
+    });
   });
 
   it.each([

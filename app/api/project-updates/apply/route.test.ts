@@ -28,6 +28,7 @@ function buildFakeSupabase(config: {
   projectUpdate: Record<string, unknown> | null;
   project?: Record<string, unknown> | null;
   items?: unknown[];
+  claimSucceeds?: boolean;
 }) {
   const projectUpdatesUpdateMock = vi.fn();
   const tasksMock = vi.fn();
@@ -61,14 +62,21 @@ function buildFakeSupabase(config: {
         }),
         update: (patch: unknown) => {
           projectUpdatesUpdateMock(patch);
+          const selected = {
+            select: () => ({
+              maybeSingle: () => Promise.resolve({
+                data: config.claimSucceeds && patch && typeof patch === "object"
+                  ? { ...config.projectUpdate, ...patch }
+                  : null,
+                error: null,
+              }),
+            }),
+          };
           return {
             eq: () => ({
               eq: () => ({
-                in: () => ({
-                  select: () => ({
-                    maybeSingle: () => Promise.resolve({ data: null, error: null }),
-                  }),
-                }),
+                in: () => selected,
+                eq: () => ({ eq: () => selected }),
               }),
             }),
           };
@@ -158,7 +166,7 @@ const USER_ID = "11111111-1111-4111-8111-111111111111";
 const UPDATE_ID = "22222222-2222-4222-8222-222222222222";
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 
-function buildRequest() {
+function buildRequest(editedItems: Array<{ itemId: string; newValue: Record<string, unknown> }> = []) {
   return new NextRequest("http://localhost/api/project-updates/apply", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -166,7 +174,7 @@ function buildRequest() {
       projectUpdateId: UPDATE_ID,
       acceptedItemIds: [ITEM_ID],
       rejectedItemIds: [],
-      editedItems: [],
+      editedItems,
     }),
   });
 }
@@ -192,8 +200,105 @@ beforeEach(() => {
   rpcMock.mockReset();
 });
 
+describe("reviewed budget conflicts", () => {
+  function setupBudgetOptions() {
+    currentFake = buildFakeSupabase({
+      projectUpdate: baseUpdate(), claimSucceeds: true,
+      project: {
+        id: "project-1", user_id: USER_ID, client_id: null, title: "Budget fixture",
+        amount: "950 USD", amount_value: 950, currency_code: "USD",
+      },
+      items: [{
+        id: ITEM_ID, type: "budget_change", status: "suggested",
+        old_value: { amount: "950 USD", amount_value: 950, currency_code: "USD" },
+        new_value: { budget_options: [
+          { budget_operation: "add", amount: "1085 USD", amount_value: 1085, currency_code: "USD", budget_operand: 135, budget_decrease: false },
+          { budget_operation: "set", amount: "135 USD", amount_value: 135, currency_code: "USD", budget_operand: 135, budget_decrease: true },
+        ] },
+      }],
+    });
+  }
+
+  it("requires a valid explicit selection before claiming the update", async () => {
+    setupBudgetOptions();
+    expect((await POST(buildRequest())).status).toBe(400);
+    expect((await POST(buildRequest([{ itemId: ITEM_ID, newValue: { budget_choice: "subtract" } }]))).status).toBe(400);
+    expect(currentFake.projectUpdatesUpdateMock).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it.each([["add", 1085], ["set", 135]])("uses the stored %s choice through the CAS RPC", async (budget_choice, total) => {
+    setupBudgetOptions();
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "PROJECT_UPDATE_BUDGET_CHANGED" } });
+    const response = await POST(buildRequest([{ itemId: ITEM_ID, newValue: { budget_choice, amount: "1 EUR" } }]));
+
+    expect(response.status).toBe(409);
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("apply_project_update_budget_transaction", expect.objectContaining({
+      p_apply_payload: [expect.objectContaining({
+        itemId: ITEM_ID,
+        mutation: { kind: "project_field", updates: { amount: `${total} USD`, amount_value: total, currency_code: "USD" } },
+      })],
+      p_edited_items: [expect.objectContaining({ newValue: expect.objectContaining({ budget_operation: budget_choice }) })],
+    }));
+  });
+
+  it.each([
+    ["P0001", "PROJECT_UPDATE_BUDGET_CHANGED", 409, "stale_project_budget", /budget changed.*re-review/i],
+    ["PGRST202", "RPC unavailable", 503, "budget_apply_unavailable", /budget changes.*unavailable/i],
+  ])("handles the guarded apply RPC result %s/%s", async (dbCode, dbMessage, status, code, message) => {
+    currentFake = buildFakeSupabase({
+      projectUpdate: baseUpdate(),
+      claimSucceeds: true,
+      project: {
+        id: "project-1", user_id: USER_ID, client_id: null, title: "Budget fixture",
+        amount: "100 USD", amount_value: 100, currency_code: "USD",
+      },
+      items: [{
+        id: ITEM_ID, type: "budget_change", status: "suggested",
+        old_value: { amount: "1800 USD", amount_value: 1800, currency_code: "USD" },
+        new_value: {
+          amount: "1600 USD", amount_value: 1600, currency_code: "USD",
+          budget_operation: "subtract", budget_operand: 200,
+        },
+      }],
+    });
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: dbCode, message: dbMessage } });
+
+    const response = await POST(buildRequest());
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ ok: false, code, error: expect.stringMatching(message) });
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("apply_project_update_budget_transaction", expect.objectContaining({
+      p_apply_payload: [expect.objectContaining({
+        itemId: ITEM_ID,
+        mutation: { kind: "project_field", updates: { amount: "1600 USD", amount_value: 1600, currency_code: "USD" } },
+      })],
+    }));
+    expect(currentFake.projectUpdatesUpdateMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: "failed", apply_error_code: code }),
+    );
+  });
+});
+
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+it("leaves a task title untouched when a deadline-only review or its override includes title text", async () => {
+  currentFake = buildFakeSupabase({
+    projectUpdate: baseUpdate(), claimSucceeds: true,
+    project: { id: "project-1", user_id: USER_ID, client_id: null, title: "Project fixture" },
+    items: [{ id: ITEM_ID, type: "update_subtask", target_task_id: 12, status: "suggested",
+      old_value: { existing_title: "Create 2-3 logo concepts" },
+      new_value: { task_title: "Logo concepts", deadline_text: "2032-04-05", deadline_date: "2032-04-05" } }],
+  });
+  rpcMock.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "Synthetic apply result" } });
+  await POST(buildRequest([{ itemId: ITEM_ID, newValue: {
+    task_title: "Logo concepts", rename_requested: true, deadline_text: "2032-04-05", deadline_date: "2032-04-05",
+  } }]));
+  expect(rpcMock).toHaveBeenCalledWith("apply_project_update_transaction", expect.objectContaining({
+    p_apply_payload: [expect.objectContaining({ mutation: { kind: "update_subtask", taskId: 12,
+      updates: { deadline_text: "2032-04-05", deadline_date: "2032-04-05" } } })],
+  }));
 });
 
 describe("POST /api/project-updates/apply - Phase 6C Apply re-enable (client_share, inverse of the retired Phase 6B guard)", () => {

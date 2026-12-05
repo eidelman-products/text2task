@@ -9,6 +9,16 @@ import {
 import { resolveSubtaskReference } from "@/lib/project-updates/v2/project-update-subtask-reference.server";
 import { parseDateOnly } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
+import {
+  calculateBudgetChange,
+  deadlineEvidence,
+  deadlineReschedule,
+  groundBudgetOperation,
+  matchDatedTask,
+  type BudgetOperation,
+} from "@/lib/project-updates/project-update-review-evidence";
+import { detectProjectUpdateSender, matchProjectUpdateSender, normalizeIdentity, type SenderMismatch } from "@/lib/project-updates/project-update-sender";
+import { getBudgetReviewTitle } from "@/lib/project-updates/budget-review-options";
 
 import type {
   ProjectUpdateExtractedFacts,
@@ -23,40 +33,139 @@ import type {
 type JudgeProjectUpdateInput = {
   facts: ProjectUpdateExtractedFacts;
   context: ExistingProjectUpdateContext;
+  sourceText?: string;
+  timeZone?: string;
+  senderMismatch?: SenderMismatch | null;
 };
 
 export function judgeProjectUpdateFacts({
   facts,
   context,
+  sourceText,
+  timeZone,
+  senderMismatch,
 }: JudgeProjectUpdateInput): ProjectUpdateV2JudgeResult {
   const decisions: ProjectUpdateJudgeDecision[] = [];
+  const dateOf = (deadlineText: string) => resolveProjectUpdateDeadline({ deadlineText, timeZone }).deadline_date;
+  const reviewDates = sourceText ? deadlineEvidence(sourceText, dateOf, facts.requestedSubtasks.length === 1) : null;
+  const reviewQuotes = reviewDates?.ambiguous.map(item => item.quote) ?? [];
+  const renames = sourceText ? explicitTaskRenames(sourceText, context) : new Map<number, string>();
+  const existingDates = new Map<number, Array<{ date: string; quote: string }>>();
+  const requestedDates = new Map<ProjectUpdateExtractedSubtaskFact, Array<{ date: string; quote: string }>>();
+  for (const entry of reviewDates?.taskCandidates ?? []) {
+    const known = matchDatedTask(context.subtasks, task => task.task_title ?? "", entry.quote);
+    if (known) {
+      existingDates.set(known.id, [...(existingDates.get(known.id) ?? []), entry]);
+      continue;
+    }
+    const requested = deadlineReschedule.test(entry.quote) ? undefined :
+      matchDatedTask(facts.requestedSubtasks, task => task.title, entry.quote, true);
+    if (requested) requestedDates.set(requested, [...(requestedDates.get(requested) ?? []), entry]);
+    else reviewQuotes.push(entry.quote);
+  }
+  const uniqueDate = (entries?: Array<{ date: string; quote: string }>) => {
+    if (!entries?.length) return null;
+    if (new Set(entries.map(entry => entry.date)).size === 1) return entries[0].date;
+    reviewQuotes.push(...entries.map(entry => entry.quote));
+    return null;
+  };
+
+  if (sourceText) {
+    const mismatch = senderMismatch === undefined
+      ? matchProjectUpdateSender(detectProjectUpdateSender(facts.sender, sourceText), context) : senderMismatch;
+    if (mismatch) {
+      const current = context.project.title ?? mismatch.expectedOrganization ?? "this project";
+      const identified = mismatch.matchedClient;
+      if (identified) {
+        const contact = mismatch.name ? `${mismatch.name} matches a contact at ` : "The sender matches ";
+        const project = identified.projectTitle ? `, linked to “${identified.projectTitle}”` : "";
+        decisions.push(reviewRequired("client-mismatch", "Client mismatch",
+          `${contact}${identified.name}${project}. You’re reviewing an update for “${current}”.`, "client_identity"));
+      } else {
+        const sender = [mismatch.name, mismatch.organization].filter(Boolean).join(" — ");
+        decisions.push(reviewRequired("client-mismatch", "Check the sender",
+          `We couldn’t verify that ${sender} belongs to “${current}”. Check the sender before saving.`, "client_identity"));
+      }
+    }
+  }
 
   facts.requestedSubtasks.forEach((subtask, index) => {
-    decisions.push(
-      judgeRequestedSubtask({
-        subtask,
-        context,
-        index,
-      })
-    );
+    if (sourceText && /\b(?:keep|leave)\b[^.!?]{0,100}\b(?:as[- ]is|as (?:it is|they are)|unchanged)\b|תשאירו[^.!?]{0,70}כמו/iu.test(subtask.title)) return;
+    if ([...renames.values()].some(title => normalizeIdentity(title) === normalizeIdentity(subtask.title))) return;
+    const taskDeadline = reviewDates ? uniqueDate(requestedDates.get(subtask)) : subtask.deadlineText;
+    const decision = judgeRequestedSubtask({
+      subtask: { ...subtask, deadlineText: taskDeadline },
+      context,
+      index,
+    });
+    const modelDate = reviewDates && subtask.deadlineText ? dateOf(subtask.deadlineText) : null;
+    const existingOnly = modelDate && reviewDates?.taskCandidates.some(item =>
+      item.date === modelDate && deadlineReschedule.test(item.quote));
+    if (!(existingOnly && decision.itemType === "new_subtask")) decisions.push(decision);
   });
 
+  for (const [taskId, entries] of existingDates) {
+    const date = uniqueDate(entries);
+    const task = findSubtaskById(context.subtasks, taskId);
+    if (!date || !task || task.deadline_date === date) continue;
+    const existing = decisions.find(decision => decision.targetTaskId === taskId && decision.kind === "apply");
+    if (existing) {
+      existing.newValue = { ...existing.newValue, deadline_text: date, deadline_date: date };
+    } else {
+      decisions.push({
+        ...reviewRequired(`milestone-deadline-${taskId}`, `Move ${task.task_title} to ${date}`, entries[0].quote, "deadline_text"),
+        kind: "apply", itemType: "update_subtask", reviewLabel: "Apply", targetTaskId: taskId,
+        oldValue: { existing_title: task.task_title, deadline_date: task.deadline_date },
+        newValue: { deadline_text: date, deadline_date: date },
+      });
+    }
+  }
+
+  for (const [taskId, title] of renames) {
+    const task = findSubtaskById(context.subtasks, taskId);
+    if (!task || task.task_title === title) continue;
+    const existing = decisions.find(decision => decision.targetTaskId === taskId && decision.kind === "apply");
+    const rename = { task_title: title, rename_requested: true };
+    if (existing) {
+      existing.title = `Rename ${task.task_title ?? "task"} to ${title}`;
+      existing.newValue = { ...existing.newValue, ...rename };
+      continue;
+    }
+    decisions.push({
+      ...reviewRequired(`rename-task-${taskId}`, `Rename ${task.task_title ?? "task"} to ${title}`, "", "task_title"),
+      kind: "apply", itemType: "update_subtask", reviewLabel: "Apply", targetTaskId: taskId,
+      oldValue: { existing_title: task.task_title }, newValue: rename,
+    });
+  }
+
   const deadlineDecision = judgeProjectDeadlineChange({
-    deadlineText: facts.projectChanges.deadlineText,
+    deadlineText: sourceText ? (reviewDates ? reviewDates.project?.date ?? null : null) : facts.projectChanges.deadlineText,
     context,
   });
 
   if (deadlineDecision) {
     decisions.push(deadlineDecision);
   }
+  const modelQuote = facts.deadlineReview?.sourceQuote;
+  if (sourceText && reviewDates && !reviewDates.project && !reviewDates.taskCandidates.length &&
+      modelQuote && sourceText.includes(modelQuote)) reviewQuotes.push(modelQuote);
+  if (reviewQuotes.length) {
+    decisions.push(reviewRequired("deadline-scope-review", "Please check the deadline",
+      [...new Set(reviewQuotes)].map(quote => `“${quote}”`).join("\n"), "deadline_text"));
+  }
 
-  const amountDecision = judgeProjectAmountChange({
+  const operation = sourceText ? groundBudgetOperation(sourceText) : null;
+  const modelOperation = facts.projectChanges.budgetOperation;
+  const amountDecision = sourceText ? operation && judgeBudgetOperation(operation, context, modelOperation) : judgeProjectAmountChange({
     amount: facts.projectChanges.amount,
     context,
   });
 
   if (amountDecision) {
     decisions.push(amountDecision);
+  } else if (sourceText && (operation || facts.projectChanges.budgetOperation || facts.projectChanges.amount)) {
+    decisions.push(reviewRequired("budget-review", "Please check the budget",
+      "Verify the amount, currency, and whether the client requested a change or a new total.", "amount"));
   }
 
   const priorityDecision = judgeProjectPriorityChange({
@@ -112,11 +221,70 @@ export function judgeProjectUpdateFacts({
   };
 }
 
+function reviewRequired(id: string, title: string, description: string, targetField: string): ProjectUpdateJudgeDecision {
+  return {
+    id, kind: "needs_review", itemType: "needs_review", title, description, targetField,
+    targetTaskId: null, oldValue: null, newValue: null, confidence: null,
+    reason: null, reviewLabel: "Needs review",
+  };
+}
+
+function judgeBudgetOperation(
+  operation: BudgetOperation,
+  context: ExistingProjectUpdateContext,
+  modelOperation?: BudgetOperation | null,
+): ProjectUpdateJudgeDecision | null {
+  const newValue = calculateBudgetChange(context.project, operation);
+  const alternative = modelOperation && modelOperation.operation !== operation.operation
+    ? calculateBudgetChange(context.project, { ...operation, operation: modelOperation.operation })
+    : null;
+  if (!newValue || (modelOperation && modelOperation.operation !== operation.operation && !alternative)) return null;
+  const oldValue = {
+    amount: context.project.amount,
+    amount_value: context.project.amount_value,
+    currency_code: context.project.currency_code,
+  };
+  if (alternative) {
+    return {
+      ...reviewRequired("project-budget", "Choose the intended budget change", operation.sourceQuote ?? "", "amount"),
+      kind: "apply", itemType: "budget_change", oldValue,
+      newValue: { budget_options: [newValue, alternative] },
+    };
+  }
+  const unchanged = newValue.amount_value === context.project.amount_value &&
+    newValue.currency_code === context.project.currency_code;
+  return {
+    id: "project-budget", kind: unchanged ? "no_change" : "apply",
+    itemType: unchanged ? "no_action" : "budget_change",
+    title: unchanged ? "Budget already matches this project" : getBudgetReviewTitle(oldValue, newValue),
+    description: operation.sourceQuote ?? null,
+    targetTaskId: null, targetField: "amount",
+    oldValue,
+    newValue,
+    confidence: 0.9, reason: null,
+    reviewLabel: unchanged ? "No change" : "Apply",
+  };
+}
+
 function findSubtaskById(
   subtasks: ExistingProjectUpdateContext["subtasks"],
   taskId: number
 ) {
   return subtasks.find((subtask) => Number(subtask.id) === taskId) ?? null;
+}
+
+function explicitTaskRenames(source: string, context: ExistingProjectUpdateContext) {
+  const renames = new Map<number, string>();
+  const pattern = /(?:^|[\n.!?;])\s*(?:please\s+)?(?:rename|change the (?:name|title) of)\s+(.{1,180}?)\s+to\s+([^\n.!?;]{1,240})(?=$|[\n.!?;])/giu;
+  const hebrew = /(?:^|[\n.!?;])\s*(?:בבקשה\s+)?(?:שנו|שנה|תשנו)\s+(?:את\s+)?שם\s+(.{1,180}?)\s+ל[־-]?\s*([^\n.!?;]{1,240})(?=$|[\n.!?;])/gu;
+  const unquote = (value: string) => value.trim().replace(/^["'“”׳״]+|["'“”׳״]+$/gu, "").trim();
+  for (const match of [...source.matchAll(pattern), ...source.matchAll(hebrew)]) {
+    const proposed = unquote(match[2]);
+    if (!proposed || /\b(?:and (?:move|mark|update)|or)\b| או /iu.test(proposed)) continue;
+    const reference = resolveSubtaskReference({ candidateTitle: unquote(match[1]), subtasks: context.subtasks });
+    if (reference.outcome === "confident_match") renames.set(reference.targetTaskId, proposed);
+  }
+  return renames;
 }
 
 /**
@@ -245,7 +413,6 @@ function judgeRequestedSubtask({
     }
 
     const newValue = compactRecord({
-      task_title: title,
       deadline_text: subtask.deadlineText,
       amount: subtask.amount,
       priority: subtask.priority,
@@ -277,12 +444,12 @@ function judgeRequestedSubtask({
       id: decisionId,
       kind: "apply",
       itemType: "update_subtask",
-      title,
+      title: existingTitle,
       description:
         subtask.description ||
         `Client requested an update to existing subtask: ${existingTitle}.`,
       targetTaskId: resolution.targetTaskId,
-      targetField: "task_title",
+      targetField: subtask.deadlineText ? "deadline_text" : subtask.status ? "status" : subtask.priority ? "priority" : "amount",
       oldValue: {
         existing_task_id: resolution.targetTaskId,
         existing_title: existingTitle,

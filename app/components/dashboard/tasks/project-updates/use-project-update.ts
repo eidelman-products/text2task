@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
+import { getDefaultSelectedItemIds as selectDefaultItems } from "./project-update-ui-types";
 import type {
   ClientEntity,
   ProjectEntity,
@@ -203,16 +204,7 @@ function buildEditedItemValues(result: AnalyzeProjectUpdateResult | null) {
 }
 
 function getDefaultSelectedItemIds(result: AnalyzeProjectUpdateResult | null) {
-  if (!result) return [];
-
-  return result.items
-    .filter(
-      (item) =>
-        item.type !== "duplicate_warning" &&
-        item.type !== "no_action" &&
-        item.type !== "needs_review"
-    )
-    .map((item) => item.id);
+  return selectDefaultItems(result?.items ?? []);
 }
 
 function isApplyableSuggestedItem(item: AnalyzeProjectUpdateResult["items"][number]) {
@@ -576,9 +568,13 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
       ...prev,
       form: {
         ...prev.form,
+        selectedItemIds: field === "budget_choice" ? [
+          ...prev.form.selectedItemIds.filter(id => id !== itemId),
+          ...(value ? [itemId] : []),
+        ] : prev.form.selectedItemIds,
         editedItemValues: {
           ...prev.form.editedItemValues,
-          [itemId]: {
+          [itemId]: field === "budget_choice" ? { budget_choice: value } : {
             ...(prev.form.editedItemValues[itemId] || {}),
             [field]: value,
           },
@@ -812,6 +808,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
           projectId,
           rawInput,
           sourceType: "text",
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
 
@@ -935,6 +932,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
       const body = new FormData();
       body.append("projectId", projectId);
       body.append("image", form.selectedImage.file);
+      body.append("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
 
       const response = await fetch("/api/project-updates/analyze-image", {
         method: "POST",

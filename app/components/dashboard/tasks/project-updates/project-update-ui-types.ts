@@ -53,12 +53,17 @@ export type ProjectUpdateInputV2Props = ProjectUpdateV2SharedProps & {
 
 export type EditableSuggestionValue = JsonRecord;
 
-export function isApplyableProjectUpdateItem(item: SuggestedProjectUpdateItem) {
+export function isApplyableProjectUpdateItem(item: Pick<SuggestedProjectUpdateItem, "type">) {
   return (
     item.type !== "duplicate_warning" &&
     item.type !== "no_action" &&
     item.type !== "needs_review"
   );
+}
+
+export function getDefaultSelectedItemIds(items: readonly Pick<SuggestedProjectUpdateItem, "id" | "type" | "target_field">[]) {
+  if (items.some(item => item.target_field === "client_identity")) return [];
+  return items.filter(item => isApplyableProjectUpdateItem(item) && item.type !== "budget_change").map(item => item.id);
 }
 
 export function isNeedsReviewProjectUpdateItem(
