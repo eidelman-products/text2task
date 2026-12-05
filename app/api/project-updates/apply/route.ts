@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 import { getBudgetReviewOptions } from "@/lib/project-updates/budget-review-options";
+import { hasExplicitTaskRename } from "@/lib/project-updates/project-update-types";
 import {
   findDuplicateSubtaskInNewTitles,
   findDuplicateSubtaskInProject,
@@ -184,8 +185,10 @@ function normalizeEditedNewValueForItem(item: ProjectUpdateItemRow, rawValue: Js
     }
 
     case "update_subtask": {
+      const renameRequested = hasExplicitTaskRename(item.new_value);
       const normalized = compactJsonRecord({
-        task_title: getOptionalString(rawValue, ["task_title", "title", "name"]),
+        task_title: renameRequested ? getOptionalString(rawValue, ["task_title", "title", "name"]) : undefined,
+        rename_requested: renameRequested || undefined,
         deadline_text: getOptionalString(rawValue, ["deadline_text", "deadline"]),
         deadline_date: getOptionalString(rawValue, ["deadline_date"]),
         amount: getOptionalString(rawValue, ["amount", "budget", "price", "cost"]),

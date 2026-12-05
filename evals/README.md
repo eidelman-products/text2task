@@ -1,6 +1,6 @@
 # Synthetic AI quality evaluation
 
-The 46 cases are fictional. The fixed clock is 10 December 2026 in Asia/Jerusalem. Fifteen image cases use committed PNGs rendered from the same synthetic source text. Windows owners can regenerate them with `powershell -NoProfile -File evals/render-screenshots.ps1`. Running the offline suite does not require a provider key.
+The 49 cases are fictional, including three regressions from the owner Preview test. The fixed clock is 10 December 2026 in Asia/Jerusalem. Fifteen image cases use committed PNGs rendered from the same synthetic source text. Windows owners can regenerate them with `powershell -NoProfile -File evals/render-screenshots.ps1`. Running the offline suite does not require a provider key.
 
 `npm run test` runs offline regression tests and excludes the live provider file. The live harness loads the real prompt builders, SDK calls, parsers, and review decisions. It substitutes an OpenAI client restricted to the standard public API and passes synthetic project contexts to the judge. The harness never connects to a database.
 

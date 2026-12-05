@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import ProjectUpdateReviewCard from "./project-update-review-card";
+import { getDefaultSelectedItemIds } from "./project-update-ui-types";
 import type {
   JsonRecord,
   ProjectUpdateFormState,
@@ -89,6 +90,21 @@ async function openDeadlineEditor(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByText("Edit saved details"));
   await user.click(screen.getByLabelText("Suggested deadline"));
 }
+
+it("shows the reviewed budget increase in the collapsed row", () => {
+  const item = buildDeadlineChangeItem({ type: "budget_change", title: "Review the project budget change",
+    old_value: { amount: "650 USD" }, new_value: { amount: "785 USD" } });
+  render(<ProjectUpdateReviewCard form={buildFormState(item)} isBusy={false}
+    onToggleSuggestedItem={vi.fn()} onUpdateSuggestedItemValue={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Budget: $650 → $785 (+$135)" })).toBeVisible();
+});
+
+it("preselects nothing when a different client or unverified sender is detected", () => {
+  const ready = buildDeadlineChangeItem();
+  const warning = buildDeadlineChangeItem({ id: "warning", type: "needs_review", target_field: "client_identity" });
+  expect(getDefaultSelectedItemIds([ready])).toEqual([ready.id]);
+  expect(getDefaultSelectedItemIds([ready, warning])).toEqual([]);
+});
 
 it("renders exclusive budget interpretations with a quote and no default", async () => {
   const quote = "Please add $135 to the project budget";

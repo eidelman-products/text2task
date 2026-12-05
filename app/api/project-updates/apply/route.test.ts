@@ -283,6 +283,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it("leaves a task title untouched when a deadline-only review or its override includes title text", async () => {
+  currentFake = buildFakeSupabase({
+    projectUpdate: baseUpdate(), claimSucceeds: true,
+    project: { id: "project-1", user_id: USER_ID, client_id: null, title: "Project fixture" },
+    items: [{ id: ITEM_ID, type: "update_subtask", target_task_id: 12, status: "suggested",
+      old_value: { existing_title: "Create 2-3 logo concepts" },
+      new_value: { task_title: "Logo concepts", deadline_text: "2032-04-05", deadline_date: "2032-04-05" } }],
+  });
+  rpcMock.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "Synthetic apply result" } });
+  await POST(buildRequest([{ itemId: ITEM_ID, newValue: {
+    task_title: "Logo concepts", rename_requested: true, deadline_text: "2032-04-05", deadline_date: "2032-04-05",
+  } }]));
+  expect(rpcMock).toHaveBeenCalledWith("apply_project_update_transaction", expect.objectContaining({
+    p_apply_payload: [expect.objectContaining({ mutation: { kind: "update_subtask", taskId: 12,
+      updates: { deadline_text: "2032-04-05", deadline_date: "2032-04-05" } } })],
+  }));
+});
+
 describe("POST /api/project-updates/apply - Phase 6C Apply re-enable (client_share, inverse of the retired Phase 6B guard)", () => {
   it("client_share no longer returns 409 project_update_source_not_appliable -- it reaches the same claim step as text/image", async () => {
     currentFake = buildFakeSupabase({

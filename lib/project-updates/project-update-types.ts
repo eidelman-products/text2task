@@ -66,6 +66,10 @@ export type ProjectTimelineEventType =
 
 export type JsonRecord = Record<string, unknown>;
 
+export function hasExplicitTaskRename(value: JsonRecord | null | undefined) {
+  return value?.rename_requested === true && typeof value.task_title === "string" && Boolean(value.task_title.trim());
+}
+
 export type ProjectPrioritySource =
   | "ai"
   | "user"
@@ -198,6 +202,7 @@ export type ExistingProjectUpdateContext = {
   client: {
     id: string;
     name: string | null;
+    contactName?: string | null;
     phone: string | null;
     email: string | null;
     notes: string | null;

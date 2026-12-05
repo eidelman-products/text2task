@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
+import { getDefaultSelectedItemIds as selectDefaultItems } from "./project-update-ui-types";
 import type {
   ClientEntity,
   ProjectEntity,
@@ -203,18 +204,7 @@ function buildEditedItemValues(result: AnalyzeProjectUpdateResult | null) {
 }
 
 function getDefaultSelectedItemIds(result: AnalyzeProjectUpdateResult | null) {
-  if (!result) return [];
-  if (result.items.some(item => item.target_field === "client_identity")) return [];
-
-  return result.items
-    .filter(
-      (item) =>
-        item.type !== "duplicate_warning" &&
-        item.type !== "no_action" &&
-        item.type !== "needs_review" &&
-        item.type !== "budget_change"
-    )
-    .map((item) => item.id);
+  return selectDefaultItems(result?.items ?? []);
 }
 
 function isApplyableSuggestedItem(item: AnalyzeProjectUpdateResult["items"][number]) {

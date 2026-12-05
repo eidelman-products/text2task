@@ -2,6 +2,7 @@ import {
   normalizeProjectUpdateBudget,
   resolveProjectUpdateDeadline,
 } from "@/lib/project-updates/project-update-field-normalizers";
+import { hasExplicitTaskRename } from "@/lib/project-updates/project-update-types";
 import type {
   JsonRecord,
   ProjectPrioritySource,
@@ -352,7 +353,7 @@ export function buildTransactionalApplyPayloadItem(input: {
     }
 
     const updates: JsonRecord = {};
-    const taskTitle = getStringValue(nextValue, ["task_title", "title", "name"]);
+    const taskTitle = hasExplicitTaskRename(nextValue) ? getStringValue(nextValue, ["task_title"]) : null;
     const amount = getStringValue(nextValue, ["amount", "budget", "price", "cost"]);
     const amountValue = getNumberValue(nextValue, ["amount_value", "budget_value"]);
     const currencyCode = getStringValue(nextValue, ["currency_code", "currency"]);

@@ -9,6 +9,8 @@ import { priceFor, providerCost } from "./pricing";
 import { budgetFrom, dateFrom, score, type Budget, type Expected, type Observed } from "./scoring";
 import type { AiProviderUsage } from "@/lib/ai/provider-usage.server";
 import type { ExistingProjectUpdateContext } from "@/lib/project-updates/project-update-types";
+import { detectProjectUpdateSender, matchProjectUpdateSender, type SenderDirectoryEntry } from "@/lib/project-updates/project-update-sender";
+import { getDefaultSelectedItemIds } from "@/app/components/dashboard/tasks/project-updates/project-update-ui-types";
 
 const mock = vi.hoisted(() => ({ api: undefined as OpenAI | undefined }));
 vi.mock("@/lib/openai", () => ({
@@ -123,25 +125,34 @@ function runProvider(ledger: string, phase: string, apiKey: string, budgetLimit:
 }
 
 function contextFor(fixture: Fixture): ExistingProjectUpdateContext {
-  const gym = "project" in fixture && fixture.project === "gym";
+  const projectKey = "project" in fixture ? fixture.project : null;
+  const gym = projectKey === "gym" || projectKey === "gym-preview";
+  const gymPreview = projectKey === "gym-preview";
   const client = gym ? "Urban Fit Gym" : "Sweet Crumbs";
   const project = {
     id: "synthetic-project", user_id: "synthetic-owner", client_id: "synthetic-client",
-    title: client + (gym ? " — Website" : " — Brand assets"), summary: null,
+    title: gymPreview ? client : client + (gym ? " — Website" : " — Brand assets"), summary: null,
     client_name: client, contact_name: gym ? "Mike" : "Dana",
-    amount: "1800 USD", amount_value: 1800, currency_code: "USD",
+    amount: gymPreview ? "650 USD" : "1800 USD", amount_value: gymPreview ? 650 : 1800, currency_code: "USD",
     deadline_text: "2026-12-29", deadline_date: "2026-12-29", priority: null,
     priority_source: "unknown" as const, status: "In Progress", created_at: null, updated_at: null,
   };
   return {
     project,
     client: { id: "synthetic-client", name: client, phone: null, email: null, notes: null },
-    subtasks: (gym ? ["Website homepage", "Instagram templates"] : ["Logo concepts", "First draft", "Cup sleeves"]).map((title, index) => ({
+    subtasks: (gym ? ["Website homepage", "Instagram templates"] :
+      [projectKey === "bakery-preview" ? "Create 2-3 logo concepts" : "Logo concepts", "First draft", "Cup sleeves"]).map((title, index) => ({
       id: index + 1, project_id: project.id, task_title: title, status: "New", priority: null,
       deadline_text: null, deadline_date: null, amount: null, subtask_order: index,
       created_at: null, updated_at: null,
     })),
   };
+}
+
+function senderDirectoryFor(fixture: Fixture): SenderDirectoryEntry[] {
+  if (fixture.id !== "preview-dana-here-wrong-project") return [];
+  return [{ clientId: "synthetic-bakery", organization: "Sweet Crumbs", contacts: ["Dana"],
+    projectId: "synthetic-bakery-project", projectTitle: "Sweet Crumbs — Brand assets" }];
 }
 
 test("explicit manual AI quality and cost evaluation", async () => {
@@ -220,8 +231,11 @@ test("explicit manual AI quality and cost evaluation", async () => {
     }, provider);
     if (!facts.ok) throw new Error("Invalid facts or provider failure");
     const context = contextFor(fixture);
+    const sourceText = image?.extraction.rawTranscription || facts.normalizedRawInput;
+    const senderMismatch = matchProjectUpdateSender(detectProjectUpdateSender(facts.facts.sender, sourceText), context,
+      senderDirectoryFor(fixture));
     const { decisions } = judgeProjectUpdateFacts({ facts: facts.facts, context,
-      sourceText: image?.extraction.rawTranscription || facts.normalizedRawInput, timeZone: corpus.timeZone });
+      sourceText, timeZone: corpus.timeZone, senderMismatch });
     const budgetItem = decisions.find(item => item.itemType === "budget_change" && item.kind === "apply");
     const budget = budgetItem?.newValue;
     const deadline = decisions.find(item => item.itemType === "deadline_change" && item.kind === "apply")?.newValue;
@@ -252,6 +266,9 @@ test("explicit manual AI quality and cost evaluation", async () => {
       })),
       mismatch: decisions.some(item => item.id === "client-mismatch"),
       needsCheck: decisions.some(item => item.kind === "needs_review"),
+      senderWarning: decisions.find(item => item.id === "client-mismatch")?.description ?? undefined,
+      noPreselection: getDefaultSelectedItemIds(decisions.map(item => ({ id: item.id, type: item.itemType, target_field: item.targetField }))).length === 0,
+      budgetTitle: budgetItem?.title,
     };
   }
 

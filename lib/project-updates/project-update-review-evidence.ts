@@ -1,5 +1,6 @@
 import { parseAmount } from "@/lib/tasks/parse-amount";
 import type { ExistingProjectUpdateContext } from "./project-update-types";
+import { normalizeIdentity } from "./project-update-sender";
 
 export type BudgetOperation = {
   operation: "set" | "add" | "subtract";
@@ -82,37 +83,6 @@ export function calculateBudgetChange(project: ExistingBudget, operation: Budget
     budget_operand: operation.amount,
     budget_decrease: current !== null && (currentCurrency === currency || !currentCurrency) && total < base,
   };
-}
-
-function normalizeIdentity(value: string) {
-  return value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
-}
-
-export function groundedSenderMismatch(
-  sender: { name: string | null; organization: string | null } | null | undefined,
-  source: string,
-  context: ExistingProjectUpdateContext,
-) {
-  const text = " " + normalizeIdentity(source) + " ";
-  const expectedOrg = context.client?.name ?? context.project.client_name;
-  const expectedContact = context.project.contact_name;
-  const declaration = source.match(/(?:^|[\n.!?])\s*(?:hi[!,]?\s*)?(?:it['’]s\s+|this is\s+|i['’]m\s+)?([\p{L}][\p{L}\p{M}'’-]{1,29})\s+(?:here\s+)?(?:from|at)\s+([^\n.!?,]{2,65})/iu)
-      ?? source.match(/^\s*(?:hi[,!]\s*)?([\p{L}][\p{L}\p{M}'’-]{1,29})\s*[|/]\s*([^\n.!?,]{2,65})/iu);
-  const signature = source.match(/(?:[—–]\s*|(?:thanks|regards|cheers),\s*)([\p{L}][\p{L}\p{M}'’-]{1,29})\s*[.!]?\s*$/iu);
-  const grounded = (value: string | null | undefined) => {
-    const normalized = normalizeIdentity(value ?? "");
-    return normalized.length > 1 && text.includes(" " + normalized + " ") ? value?.trim() ?? null : null;
-  };
-  const organization = grounded(sender?.organization) ?? grounded(declaration?.[2]);
-  const name = grounded(sender?.name) ?? grounded(declaration?.[1] ?? signature?.[1]);
-  const same = (a: string, b: string) => {
-    const left = normalizeIdentity(a);
-    const right = normalizeIdentity(b);
-    return left === right || (" " + left + " ").includes(" " + right + " ") || (" " + right + " ").includes(" " + left + " ");
-  };
-  if (organization && expectedOrg && !same(organization, expectedOrg)) return { name, organization, expectedOrg };
-  if (!organization && name && expectedContact && expectedOrg && !same(name, expectedContact)) return { name, organization, expectedOrg };
-  return null;
 }
 
 const wholeProject = /\b(?:(?:whole|entire|all(?: of the)?)\s+(?:package|job|project|work|deliverables|files|outputs)|everything|project[- ]wide|project\s+(?:deadline|due date|delivery|handoff)|(?:final|overall)\s+(?:project\s+)?(?:deadline|delivery|handoff|hand-off|date|files|submission)|(?:project|package)\s+(?:is\s+)?due|(?:complete|completed|full)\s+(?:project|commission|package|delivery))\b|כל\s+(?:הפרויקט|העבודה|התוצרים|הקבצים|החבילה)|(?:האתר|הפרויקט|החבילה|העבודה)\s+כול[וה]|תאריך סופי|מועד סופי|השלמת הפרויקט/iu;

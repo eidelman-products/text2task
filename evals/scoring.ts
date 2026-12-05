@@ -11,6 +11,10 @@ export type Expected = {
   tasks?: string[];
   mismatch?: boolean;
   needsCheck?: boolean;
+  senderWarningContains?: string[];
+  noPreselection?: boolean;
+  taskTitle?: string;
+  budgetTitle?: string;
   bug?: string;
   suggestionTasks?: string[];
 };
@@ -23,6 +27,9 @@ export type Observed = {
   tasks?: Array<{ title: string; due: string | null }>;
   mismatch?: boolean;
   needsCheck?: boolean;
+  senderWarning?: string;
+  noPreselection?: boolean;
+  budgetTitle?: string;
   suggestionTasks?: string[];
 };
 export type Fields = Record<string, number>;
@@ -87,6 +94,10 @@ export function score(expected: Expected, actual: Observed): Fields {
   if (expected.projectDeadline !== undefined) fields.projectDeadline = Number(expected.projectDeadline === (actual.projectDeadline ?? null));
   if (expected.mismatch !== undefined) fields.mismatch = Number(expected.mismatch === Boolean(actual.mismatch));
   if (expected.needsCheck !== undefined) fields.needsCheck = Number(expected.needsCheck === Boolean(actual.needsCheck));
+  if (expected.senderWarningContains) fields.senderWarning = Number(expected.senderWarningContains.every(text => actual.senderWarning?.includes(text)));
+  if (expected.noPreselection !== undefined) fields.noPreselection = Number(expected.noPreselection === actual.noPreselection);
+  if (expected.taskTitle !== undefined) fields.taskTitle = Number(actual.tasks?.some(task => task.title === expected.taskTitle));
+  if (expected.budgetTitle !== undefined) fields.budgetTitle = Number(actual.budgetTitle === expected.budgetTitle);
   if (expected.tasks !== undefined) {
     const found = actual.tasks ?? [];
     const remaining = [...found];

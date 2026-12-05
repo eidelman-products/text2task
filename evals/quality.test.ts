@@ -39,9 +39,9 @@ afterEach(() => {
 });
 
 describe("synthetic AI evaluation fixtures", () => {
-  it("includes 46 stable cases and 15 local PNGs", () => {
-    expect(cases.cases).toHaveLength(46);
-    expect(new Set(cases.cases.map(row => row.id)).size).toBe(46);
+  it("includes 49 stable cases and 15 local PNGs", () => {
+    expect(cases.cases).toHaveLength(49);
+    expect(new Set(cases.cases.map(row => row.id)).size).toBe(49);
     const shots = cases.cases.filter(row => row.action.endsWith("_image"));
     expect(shots).toHaveLength(15);
     for (const row of shots) {

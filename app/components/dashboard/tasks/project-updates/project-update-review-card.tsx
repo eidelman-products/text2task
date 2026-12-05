@@ -5,7 +5,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { parseDateOnly, formatDateOnlyForDisplay } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import { parseAmount } from "@/lib/tasks/parse-amount";
-import { getBudgetReviewOptions } from "@/lib/project-updates/budget-review-options";
+import { getBudgetReviewOptions, getBudgetReviewTitle } from "@/lib/project-updates/budget-review-options";
+import { hasExplicitTaskRename } from "@/lib/project-updates/project-update-types";
 import { DeadlineField } from "../deadline-field";
 import type {
   JsonRecord,
@@ -322,6 +323,7 @@ function ReadyUpdateRow({
     );
   }
 
+  const title = item.type === "budget_change" ? getBudgetReviewTitle(item.old_value, editedValue) : item.title;
   return (
     <article style={{ ...readyItemStyle, opacity: isSelected ? 1 : 0.58 }}>
       <div
@@ -331,7 +333,7 @@ function ReadyUpdateRow({
         <div style={readyItemMainStyle}>
           <span style={typeChipStyle}>{itemTypeLabel}</span>
 
-          <h5 style={readyItemTitleStyle}>{item.title}</h5>
+          <h5 style={readyItemTitleStyle}>{title}</h5>
         </div>
 
         <label
@@ -379,8 +381,9 @@ function EditableFields({
   onUpdate: (field: string, value: string) => void;
 }) {
   if (item.type === "new_subtask" || item.type === "update_subtask") {
+    const editableTitle = item.type === "new_subtask" || hasExplicitTaskRename(item.new_value);
     const title =
-      getStringValue(editedValue, ["task_title", "title", "name"]) ||
+      (editableTitle && getStringValue(editedValue, ["task_title", "title", "name"])) ||
       getStringValue(item.old_value, ["existing_title"]) || item.title;
     const due = parseDateOnly(getStringValue(editedValue, ["deadline_date", "deadline_text"]));
 
@@ -390,12 +393,8 @@ function EditableFields({
     return (
       <div style={inlineEditStyle}>
         {due ? <ReadOnlyField label="Due date" value={formatDateOnlyForDisplay(due)} /> : null}
-        <TextField
-          label="Saved title"
-          value={title}
-          disabled={disabled}
-          onChange={(value) => onUpdate("task_title", value)}
-        />
+        {editableTitle ? <TextField label="Saved title" value={title} disabled={disabled}
+          onChange={(value) => onUpdate("task_title", value)} /> : <ReadOnlyField label="Saved title" value={title} />}
 
         <div className={ui.responsiveClassNames.reviewFields} style={twoColumnStyle}>
           <SelectField

@@ -811,6 +811,44 @@
           "Logo concepts"
         ]
       }
+    },
+    {
+      "id": "preview-dana-here-wrong-project",
+      "action": "analyze_text",
+      "style": "email",
+      "project": "gym-preview",
+      "message": "Hi! Dana here. Please add $135 to the budget for extra packaging stickers. Thanks!",
+      "expected": {
+        "mismatch": true,
+        "senderWarningContains": ["Dana", "Sweet Crumbs", "Sweet Crumbs — Brand assets"],
+        "noPreselection": true
+      }
+    },
+    {
+      "id": "preview-date-keeps-title",
+      "action": "analyze_text",
+      "style": "email",
+      "project": "bakery-preview",
+      "message": "move the logo concepts to Monday",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "tasks": ["logo concepts"],
+        "taskDeadlines": {"logo concepts": "2026-12-14"},
+        "taskTitle": "Create 2-3 logo concepts"
+      }
+    },
+    {
+      "id": "preview-budget-visible-total",
+      "action": "analyze_text",
+      "style": "email",
+      "project": "gym-preview",
+      "message": "Mike here. Please add $135 to the project budget.",
+      "expected": {
+        "mismatch": false,
+        "budget": {"operation": "add", "amount": 135, "currency": "USD", "total": 785},
+        "budgetTitle": "Budget: $650 → $785 (+$135)"
+      }
     }
   ]
 }
