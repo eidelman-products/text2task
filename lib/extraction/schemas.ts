@@ -18,6 +18,7 @@ const ExtractedTaskBaseSchema = {
 export const TextExtractedProjectMetadataSchema = z
   .object({
     title: z.string().optional(),
+    primary_deliverable: z.string().trim().max(160).optional(),
     client_name: z.string().optional(),
     contact_name: z.string().optional(),
     client_phone: z.string().optional(),
@@ -49,6 +50,7 @@ export const TextExtractedTasksResponseSchema = z
   .strict();
 
 export const ImageExtractedTasksResponseSchema = z.object({
+  project: TextExtractedProjectMetadataSchema.optional(),
   raw_input: z.string().optional().default(""),
   tasks: z.array(ImageExtractedTaskSchema),
 });

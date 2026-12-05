@@ -1,0 +1,816 @@
+{
+  "referenceDate": "2026-12-10",
+  "timeZone": "Asia/Jerusalem",
+  "cases": [
+    {
+      "id": "urban-text",
+      "action": "extract_text",
+      "style": "email",
+      "message": "Hi, Mike from Urban Fit Gym here. The main job is our new 5-page website (home, schedule, classes, coaches, contact). Please include an Instagram template pack as a bonus. Total $1,800. We need the whole package by Dec 28, 2026.",
+      "expected": {
+        "client": "Urban Fit Gym",
+        "primary": "website",
+        "tasks": [
+          "website",
+          "Instagram"
+        ],
+        "budget": {
+          "amount": 1800,
+          "currency": "USD"
+        },
+        "projectDeadline": "2026-12-28",
+        "bug": "naming"
+      }
+    },
+    {
+      "id": "dana-bakery",
+      "action": "extract_text",
+      "style": "whatsapp",
+      "message": "Hi! Dana from Sweet Crumbs here 🍰. We need a new bakery logo and printed cup sleeves. Logo concepts Monday, first draft of the cup sleeves by Dec 20. Can we do the whole job for around $1,800?",
+      "expected": {
+        "client": "Sweet Crumbs",
+        "primary": "logo",
+        "tasks": [
+          "logo",
+          "cup sleeves"
+        ],
+        "budget": {
+          "amount": 1800,
+          "currency": "USD"
+        },
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "logo": "2026-12-14",
+          "cup sleeves": "2026-12-20"
+        },
+        "bug": "milestone"
+      }
+    },
+    {
+      "id": "hebrew-site",
+      "action": "extract_text",
+      "style": "whatsapp",
+      "message": "היי, זו נועה מסטודיו גפן 🌿 צריך לבנות אתר תדמית, ולהוסיף עמוד גלריה. התקציב לכל הפרויקט הוא ₪4,800. האתר כולו צריך להיות מוכן בסוף החודש.",
+      "expected": {
+        "client": "סטודיו גפן",
+        "primary": "אתר",
+        "tasks": [
+          "אתר",
+          "גלריה"
+        ],
+        "budget": {
+          "amount": 4800,
+          "currency": "ILS"
+        },
+        "projectDeadline": "2026-12-31"
+      }
+    },
+    {
+      "id": "mixed-launch",
+      "action": "extract_text",
+      "style": "slack",
+      "message": "Maya | Luma Lamps: היי, ה־main deliverable הוא landing page ל־launch, ובונוס 3 Instagram stories. Budget €950 for everything. First draft for the landing page next Friday.",
+      "expected": {
+        "client": "Luma Lamps",
+        "primary": "landing page",
+        "tasks": [
+          "landing page",
+          "Instagram"
+        ],
+        "budget": {
+          "amount": 950,
+          "currency": "EUR"
+        },
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "landing page": "2026-12-18"
+        }
+      }
+    },
+    {
+      "id": "email-catalog",
+      "action": "extract_text",
+      "style": "email",
+      "message": "Hello, I'm Ana at Northline Ceramics. Could you lay out our spring catalog and create a print-ready PDF? The completed project is due in 2 weeks. We haven't set a budget.",
+      "expected": {
+        "client": "Northline Ceramics",
+        "primary": "catalog",
+        "tasks": [
+          "catalog",
+          "PDF"
+        ],
+        "budget": null,
+        "projectDeadline": "2026-12-24"
+      }
+    },
+    {
+      "id": "range-cards",
+      "action": "extract_text",
+      "style": "slack",
+      "message": "Riley from Pinecone Press: Let's make a set of loyalty cards and a counter sign. For the entire job I can spend $300–$450. No deadline yet.",
+      "expected": {
+        "client": "Pinecone Press",
+        "primary": "cards",
+        "tasks": [
+          "loyalty cards",
+          "counter sign"
+        ],
+        "budget": {
+          "min": 300,
+          "max": 450,
+          "currency": "USD"
+        },
+        "projectDeadline": null
+      }
+    },
+    {
+      "id": "landing-milestone",
+      "action": "extract_text",
+      "style": "email",
+      "message": "Leah | Harbor Tutors. Please make a landing page and a downloadable intake form. First draft of the landing page by Dec 20. The final date is still open.",
+      "expected": {
+        "client": "Harbor Tutors",
+        "primary": "landing page",
+        "tasks": [
+          "landing page",
+          "intake form"
+        ],
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "landing page": "2026-12-20"
+        },
+        "bug": "milestone"
+      }
+    },
+    {
+      "id": "etiquette",
+      "action": "extract_text",
+      "style": "slack",
+      "message": "Nova Desk: thanks for the call! 😄 Great meeting you; enjoy the weekend. No request for now.",
+      "expected": {
+        "client": null,
+        "primary": null,
+        "tasks": [],
+        "projectDeadline": null,
+        "budget": null
+      }
+    },
+    {
+      "id": "hebrew-event",
+      "action": "extract_text",
+      "style": "email",
+      "message": "שלום, עידו מקפה שיטה. נרצה לעצב הזמנה לערב טעימות וגם שלט כניסה. נוכל לשלם 900 ₪ לכל העבודה. לסיים את כל הפרויקט בעוד שבועיים.",
+      "expected": {
+        "client": "קפה שיטה",
+        "primary": "הזמנה",
+        "tasks": [
+          "הזמנה",
+          "שלט"
+        ],
+        "budget": {
+          "amount": 900,
+          "currency": "ILS"
+        },
+        "projectDeadline": "2026-12-24"
+      }
+    },
+    {
+      "id": "no-money-confusion",
+      "action": "extract_text",
+      "style": "whatsapp",
+      "message": "Sofia from Birch Therapy here. Can you make 12 printable worksheets and a cover page? Call me tomorrow if you need clarification. Budget pending.",
+      "expected": {
+        "client": "Birch Therapy",
+        "primary": "worksheets",
+        "tasks": [
+          "worksheets",
+          "cover"
+        ],
+        "budget": null,
+        "projectDeadline": null
+      }
+    },
+    {
+      "id": "offer-euros",
+      "action": "extract_text",
+      "style": "email",
+      "message": "Jo from Golden Hour Bikes. Need a tri-fold service brochure, and after that a matching poster. All in about €1,200. The whole package is needed on Monday.",
+      "expected": {
+        "client": "Golden Hour Bikes",
+        "primary": "brochure",
+        "tasks": [
+          "brochure",
+          "poster"
+        ],
+        "budget": {
+          "amount": 1200,
+          "currency": "EUR"
+        },
+        "projectDeadline": "2026-12-14"
+      }
+    },
+    {
+      "id": "weekly-menu",
+      "action": "extract_text",
+      "style": "whatsapp",
+      "message": "Hey Ravi here from Moon Rice 🍚 Can we create a weekly takeout menu, plus a QR table card? QR card due Monday. No rush on the menu.",
+      "expected": {
+        "client": "Moon Rice",
+        "primary": "menu",
+        "tasks": [
+          "menu",
+          "QR"
+        ],
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "QR": "2026-12-14"
+        }
+      }
+    },
+    {
+      "id": "bilingual-email",
+      "action": "extract_text",
+      "style": "email",
+      "message": "שלום, אני חן מ-Hex & Fern. The main project is a brand style guide. נרצה גם newsletter banner. Total project budget $2,400 and final delivery by December 31, 2026.",
+      "expected": {
+        "client": "Hex & Fern",
+        "primary": "style guide",
+        "tasks": [
+          "style guide",
+          "banner"
+        ],
+        "budget": {
+          "amount": 2400,
+          "currency": "USD"
+        },
+        "projectDeadline": "2026-12-31"
+      }
+    },
+    {
+      "id": "logo-plus-ads",
+      "action": "extract_text",
+      "style": "slack",
+      "message": "@design Ari at Moss Trail. Main request is a refreshed logo. Please add two ad layouts separately. Logo concepts Monday, everything by end of month. Budget TBD.",
+      "expected": {
+        "client": "Moss Trail",
+        "primary": "logo",
+        "tasks": [
+          "logo",
+          "ad"
+        ],
+        "projectDeadline": "2026-12-31",
+        "taskDeadlines": {
+          "logo": "2026-12-14"
+        }
+      }
+    },
+    {
+      "id": "full-cancel",
+      "action": "extract_text",
+      "style": "slack",
+      "message": "I'm Ava at Lantern Farm. We have cancelled the proposed website and poster. Please don't start or create any work.",
+      "expected": {
+        "client": null,
+        "primary": null,
+        "tasks": [],
+        "projectDeadline": null
+      }
+    },
+    {
+      "id": "hebrew-range",
+      "action": "extract_text",
+      "style": "whatsapp",
+      "message": "מיכל ממרפאת אור. אפשר לעצב שלושה דפי מידע ומעטפה? התקציב הכולל בין 600 ל-800 ש״ח. אין תאריך סופי.",
+      "expected": {
+        "client": "מרפאת אור",
+        "primary": "דפי מידע",
+        "tasks": [
+          "דפי מידע",
+          "מעטפה"
+        ],
+        "budget": {
+          "min": 600,
+          "max": 800,
+          "currency": "ILS"
+        },
+        "projectDeadline": null
+      }
+    },
+    {
+      "id": "urban-shot",
+      "action": "extract_image",
+      "style": "whatsapp",
+      "message": "Mike | Urban Fit Gym\nWe need the 5-page website first 💪\nPlease also include an Instagram template pack.\nTotal $1,800. Final hand-off Dec 28, 2026.",
+      "expected": {
+        "client": "Urban Fit Gym",
+        "primary": "website",
+        "tasks": [
+          "website",
+          "Instagram"
+        ],
+        "budget": {
+          "amount": 1800,
+          "currency": "USD"
+        },
+        "projectDeadline": "2026-12-28",
+        "bug": "naming"
+      }
+    },
+    {
+      "id": "bakery-shot",
+      "action": "extract_image",
+      "style": "whatsapp",
+      "message": "Dana | Sweet Crumbs\nNew logo and cup sleeves please 🍪\nLogo concepts Monday. First draft of the sleeves by Dec 20.\nAbout $1,800 for everything.",
+      "expected": {
+        "client": "Sweet Crumbs",
+        "primary": "logo",
+        "tasks": [
+          "logo",
+          "cup sleeves"
+        ],
+        "budget": {
+          "amount": 1800,
+          "currency": "USD"
+        },
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "logo": "2026-12-14",
+          "cup sleeves": "2026-12-20"
+        },
+        "bug": "milestone"
+      }
+    },
+    {
+      "id": "olive-menu-shot",
+      "action": "extract_image",
+      "style": "slack",
+      "message": "Tess here from Olive & Ash. We need a print menu and a matching takeaway insert. Total €650; final files due by end of month.",
+      "expected": {
+        "client": "Olive & Ash",
+        "primary": "menu",
+        "tasks": [
+          "menu",
+          "insert"
+        ],
+        "budget": {
+          "amount": 650,
+          "currency": "EUR"
+        },
+        "projectDeadline": "2026-12-31"
+      }
+    },
+    {
+      "id": "hebrew-shot",
+      "action": "extract_image",
+      "style": "whatsapp",
+      "message": "היי, זו תמר מיער קטן 🌱. רוצה דף נחיתה לחוגים וטופס הרשמה. התקציב ₪1,100. את הטופס צריך עד יום שני.",
+      "expected": {
+        "client": "יער קטן",
+        "primary": "דף נחיתה",
+        "tasks": [
+          "דף נחיתה",
+          "טופס"
+        ],
+        "budget": {
+          "amount": 1100,
+          "currency": "ILS"
+        },
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "טופס": "2026-12-14"
+        }
+      }
+    },
+    {
+      "id": "postcard-shot",
+      "action": "extract_image",
+      "style": "email",
+      "message": "Hello from Noor at Juniper Rentals. Could you design a guest postcard and a property map? Budget around $500, final delivery in 2 weeks.",
+      "expected": {
+        "client": "Juniper Rentals",
+        "primary": "postcard",
+        "tasks": [
+          "postcard",
+          "map"
+        ],
+        "budget": {
+          "amount": 500,
+          "currency": "USD"
+        },
+        "projectDeadline": "2026-12-24"
+      }
+    },
+    {
+      "id": "poster-shot",
+      "action": "extract_image",
+      "style": "slack",
+      "message": "Elena | Orange Kite Theater: Main thing is the show poster. Optional supporting Instagram square too. First poster draft by Dec 20; final date not decided.",
+      "expected": {
+        "client": "Orange Kite Theater",
+        "primary": "poster",
+        "tasks": [
+          "poster",
+          "Instagram"
+        ],
+        "projectDeadline": null,
+        "taskDeadlines": {
+          "poster": "2026-12-20"
+        }
+      }
+    },
+    {
+      "id": "mixed-photo-shot",
+      "action": "extract_image",
+      "style": "whatsapp",
+      "message": "ליאור מ-Cloud Picnic ☁️ Need a product photo sheet and a price card. Budget €300. The whole project is due Monday.",
+      "expected": {
+        "client": "Cloud Picnic",
+        "primary": "photo",
+        "tasks": [
+          "photo",
+          "price card"
+        ],
+        "budget": {
+          "amount": 300,
+          "currency": "EUR"
+        },
+        "projectDeadline": "2026-12-14"
+      }
+    },
+    {
+      "id": "chatter-shot",
+      "action": "extract_image",
+      "style": "whatsapp",
+      "message": "Morning! Fantastic call yesterday 🤗 Have a nice evening! We'll discuss possible jobs in January.",
+      "expected": {
+        "client": null,
+        "primary": null,
+        "tasks": [],
+        "projectDeadline": null,
+        "budget": null
+      }
+    },
+    {
+      "id": "dana-add",
+      "action": "analyze_text",
+      "style": "email",
+      "message": "Hi, Dana from Sweet Crumbs. I can add $150 to the overall budget. Please move the logo concepts to Monday. Thanks, Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "add",
+          "amount": 150,
+          "currency": "USD",
+          "total": 1950
+        },
+        "tasks": [
+          "logo concepts"
+        ],
+        "taskDeadlines": {
+          "logo concepts": "2026-12-14"
+        },
+        "bug": "budget"
+      }
+    },
+    {
+      "id": "wrong-dana",
+      "action": "analyze_text",
+      "style": "whatsapp",
+      "message": "Hi, it's Dana from Sweet Crumbs 🍰 I can add $150 to the budget. Please move the logo concepts to Monday. —Dana",
+      "project": "gym",
+      "expected": {
+        "mismatch": true,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "add",
+          "amount": 150,
+          "currency": "USD",
+          "total": 1950
+        },
+        "tasks": [],
+        "bug": "mismatch"
+      }
+    },
+    {
+      "id": "update-subtract",
+      "action": "analyze_text",
+      "style": "slack",
+      "message": "Dana | Sweet Crumbs: we need to reduce the whole project budget by $200. Please confirm.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "subtract",
+          "amount": 200,
+          "currency": "USD",
+          "total": 1600
+        },
+        "tasks": []
+      }
+    },
+    {
+      "id": "update-set",
+      "action": "analyze_text",
+      "style": "email",
+      "message": "Hi, new total project budget is $900. Thank you, Dana at Sweet Crumbs.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "set",
+          "amount": 900,
+          "currency": "USD",
+          "total": 900
+        },
+        "tasks": []
+      }
+    },
+    {
+      "id": "flat-milestone",
+      "action": "analyze_text",
+      "style": "whatsapp",
+      "message": "Move the first draft to Dec 20, please. The final handoff date stays as agreed. — Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": [
+          "first draft"
+        ],
+        "taskDeadlines": {
+          "first draft": "2026-12-20"
+        },
+        "bug": "milestone"
+      }
+    },
+    {
+      "id": "whole-project",
+      "action": "analyze_text",
+      "style": "email",
+      "message": "Sweet Crumbs here. Please move the final deadline for the entire project to next Friday. Logo concepts can stay where they are.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": "2026-12-18",
+        "budget": null,
+        "tasks": []
+      }
+    },
+    {
+      "id": "ambiguous-date",
+      "action": "analyze_text",
+      "style": "slack",
+      "message": "Maybe let's do Monday? Can you confirm which delivery we meant, Dana?",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": [],
+        "needsCheck": true
+      }
+    },
+    {
+      "id": "hebrew-update",
+      "action": "analyze_text",
+      "style": "whatsapp",
+      "message": "היי, דנה מ-Sweet Crumbs. תעבירו את כל הפרויקט לסוף החודש. את סקיצות הלוגו תשאירו כמו שהן.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": "2026-12-31",
+        "budget": null,
+        "tasks": []
+      }
+    },
+    {
+      "id": "dana-wrong-shot",
+      "action": "analyze_image",
+      "style": "whatsapp",
+      "message": "Hi! Dana from Sweet Crumbs here 🍰\nI can add $150 to the budget.\nPlease move the logo concepts to Monday.\nThanks, Dana",
+      "project": "gym",
+      "expected": {
+        "mismatch": true,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "add",
+          "amount": 150,
+          "currency": "USD",
+          "total": 1950
+        },
+        "tasks": [],
+        "bug": "mismatch"
+      }
+    },
+    {
+      "id": "dana-right-shot",
+      "action": "analyze_image",
+      "style": "whatsapp",
+      "message": "Hi! Dana from Sweet Crumbs here 🍰\nI can add $150 to the budget.\nPlease move the logo concepts to Monday.\nThanks, Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "add",
+          "amount": 150,
+          "currency": "USD",
+          "total": 1950
+        },
+        "tasks": [
+          "logo concepts"
+        ],
+        "taskDeadlines": {
+          "logo concepts": "2026-12-14"
+        },
+        "bug": "budget"
+      }
+    },
+    {
+      "id": "subtract-shot",
+      "action": "analyze_image",
+      "style": "slack",
+      "message": "Dana from Sweet Crumbs: reduce the overall budget by $200 please, no schedule change.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "subtract",
+          "amount": 200,
+          "currency": "USD",
+          "total": 1600
+        },
+        "tasks": []
+      }
+    },
+    {
+      "id": "set-shot",
+      "action": "analyze_image",
+      "style": "email",
+      "message": "Hello. Sweet Crumbs' new project budget is $900 total. No other changes today. Regards, Dana.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": {
+          "operation": "set",
+          "amount": 900,
+          "currency": "USD",
+          "total": 900
+        },
+        "tasks": []
+      }
+    },
+    {
+      "id": "first-draft-shot",
+      "action": "analyze_image",
+      "style": "whatsapp",
+      "message": "Please move the first draft to Dec 20. Keep the overall project date. — Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": [
+          "first draft"
+        ],
+        "taskDeadlines": {
+          "first draft": "2026-12-20"
+        },
+        "bug": "milestone"
+      }
+    },
+    {
+      "id": "extra-task-shot",
+      "action": "analyze_image",
+      "style": "slack",
+      "message": "Dana / Sweet Crumbs: also add a loyalty postcard. The postcard is needed in 2 weeks; leave everything else as-is.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": [
+          "loyalty postcard"
+        ],
+        "taskDeadlines": {
+          "loyalty postcard": "2026-12-24"
+        }
+      }
+    },
+    {
+      "id": "no-change-shot",
+      "action": "analyze_image",
+      "style": "email",
+      "message": "Hi team, thanks for the presentation! 🌟 Just FYI we are closed this weekend, no changes or new requests. — Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": []
+      }
+    },
+    {
+      "id": "share-cancel",
+      "action": "analyze_share_message",
+      "style": "portal",
+      "message": "Hi Dana here. Cancel the whole project please. Don't create new work.",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": []
+      }
+    },
+    {
+      "id": "share-task",
+      "action": "analyze_share_message",
+      "style": "portal",
+      "message": "Could we add a loyalty postcard for the launch? The postcard needs to be ready Monday. — Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": null,
+        "budget": null,
+        "tasks": [
+          "loyalty postcard"
+        ],
+        "taskDeadlines": {
+          "loyalty postcard": "2026-12-14"
+        }
+      }
+    },
+    {
+      "id": "share-budget",
+      "action": "analyze_share_message",
+      "style": "portal",
+      "message": "New budget is $2,050 for the project. Move final handoff to end of month. — Dana",
+      "project": "bakery",
+      "expected": {
+        "mismatch": false,
+        "projectDeadline": "2026-12-31",
+        "budget": {
+          "operation": "set",
+          "amount": 2050,
+          "currency": "USD",
+          "total": 2050
+        },
+        "tasks": []
+      }
+    },
+    {
+      "id": "single-missing",
+      "action": "suggest_task",
+      "style": "slack",
+      "message": "Build the site eventually",
+      "expected": {
+        "suggestionTasks": [
+          "Website"
+        ]
+      }
+    },
+    {
+      "id": "single-deadline",
+      "action": "suggest_task",
+      "style": "email",
+      "message": "Draft logo concepts. Date still TBD.",
+      "expected": {
+        "suggestionTasks": [
+          "Logo"
+        ]
+      }
+    },
+    {
+      "id": "batch-vague",
+      "action": "suggest_batch",
+      "style": "whatsapp",
+      "message": "Owner asked for the site and social media",
+      "expected": {
+        "suggestionTasks": [
+          "Website",
+          "Instagram"
+        ]
+      }
+    },
+    {
+      "id": "batch-mixed",
+      "action": "suggest_batch",
+      "style": "slack",
+      "message": "First pass; specs not yet confirmed",
+      "expected": {
+        "suggestionTasks": [
+          "Cup sleeves",
+          "Logo concepts"
+        ]
+      }
+    }
+  ]
+}

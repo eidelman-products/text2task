@@ -168,6 +168,7 @@ function resolveFollowingWeekday(input: {
 export function resolveProjectUpdateDeadline(input: {
   deadlineText: string;
   currentDeadlineDate?: string | null;
+  timeZone?: string;
 }): NormalizedProjectUpdateDeadline {
   const deadlineText = input.deadlineText.trim();
   const contextualDate = resolveFollowingWeekday({
@@ -182,10 +183,37 @@ export function resolveProjectUpdateDeadline(input: {
     };
   }
 
-  const parsed = parseDeadline(deadlineText);
+  const parsed = parseDeadline(translateDeadline(deadlineText), referenceDateInZone(input.timeZone));
 
   return {
     deadline_text: deadlineText,
     deadline_date: normalizeDateOnly(parsed.deadlineDate),
   };
+}
+
+function referenceDateInZone(timeZone?: string) {
+  const now = new Date();
+  if (!timeZone) return now;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone, year: "numeric", month: "numeric", day: "numeric",
+    }).formatToParts(now);
+    const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(item => item.type === type)?.value);
+    return new Date(part("year"), part("month") - 1, part("day"), 12);
+  } catch {
+    return now;
+  }
+}
+
+function translateDeadline(text: string) {
+  const weekdays: Record<string, string> = {
+    ראשון: "Sunday", שני: "Monday", שלישי: "Tuesday", רביעי: "Wednesday",
+    חמישי: "Thursday", שישי: "Friday", שבת: "Saturday",
+  };
+  return text
+    .replace(/(?:ב|ל)?סוף החודש/g, " end of month ")
+    .replace(/בעוד שבועיים/g, " in 2 weeks ")
+    .replace(/בעוד\s+(\d+)\s+שבועות/g, " in $1 weeks ")
+    .replace(/(?:ביום|ליום|יום)\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(\s+הבא)?/g,
+      (_, day: string, next: string | undefined) => ` ${next ? "next " : ""}${weekdays[day]} `);
 }

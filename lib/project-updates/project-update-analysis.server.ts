@@ -14,7 +14,9 @@ import type {
   ProjectUpdateSourceType,
 } from "@/lib/project-updates/project-update-types";
 
-const PROJECT_UPDATE_MODEL = "gpt-4.1-mini";
+import { AI_MODELS, promptCacheKey } from "@/lib/ai/model-config.server";
+
+const PROJECT_UPDATE_MODEL = AI_MODELS.legacy_project_update;
 
 const ProjectUpdateItemTypeSchema = z.enum([
   "new_subtask",
@@ -1450,6 +1452,7 @@ export async function analyzeProjectUpdate(
   try {
     const completion = await openai.chat.completions.create({
       model: PROJECT_UPDATE_MODEL,
+      ...promptCacheKey("legacy_project_update"),
       temperature: 0.1,
       response_format: { type: "json_object" },
       messages: [

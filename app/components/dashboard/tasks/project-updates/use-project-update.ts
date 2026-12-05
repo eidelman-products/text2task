@@ -204,13 +204,15 @@ function buildEditedItemValues(result: AnalyzeProjectUpdateResult | null) {
 
 function getDefaultSelectedItemIds(result: AnalyzeProjectUpdateResult | null) {
   if (!result) return [];
+  if (result.items.some(item => item.target_field === "client_identity")) return [];
 
   return result.items
     .filter(
       (item) =>
         item.type !== "duplicate_warning" &&
         item.type !== "no_action" &&
-        item.type !== "needs_review"
+        item.type !== "needs_review" &&
+        item.type !== "budget_change"
     )
     .map((item) => item.id);
 }
@@ -812,6 +814,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
           projectId,
           rawInput,
           sourceType: "text",
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
 
@@ -935,6 +938,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
       const body = new FormData();
       body.append("projectId", projectId);
       body.append("image", form.selectedImage.file);
+      body.append("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
 
       const response = await fetch("/api/project-updates/analyze-image", {
         method: "POST",

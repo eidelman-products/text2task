@@ -281,6 +281,7 @@ async function analyzeIntoReservedSlot(
     const judgeResult = judgeProjectUpdateFacts({
       facts: factsResult.facts,
       context: contextResult.context,
+      sourceText: factsResult.normalizedRawInput,
     });
 
     const auditSummary = buildProjectUpdateV2AuditSummary({

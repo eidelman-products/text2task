@@ -9,6 +9,12 @@ import {
 import { resolveSubtaskReference } from "@/lib/project-updates/v2/project-update-subtask-reference.server";
 import { parseDateOnly } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
+import {
+  calculateBudgetChange,
+  deadlineEvidence,
+  groundBudgetOperation,
+  groundedSenderMismatch,
+} from "@/lib/project-updates/project-update-review-evidence";
 
 import type {
   ProjectUpdateExtractedFacts,
@@ -23,40 +29,108 @@ import type {
 type JudgeProjectUpdateInput = {
   facts: ProjectUpdateExtractedFacts;
   context: ExistingProjectUpdateContext;
+  sourceText?: string;
+  timeZone?: string;
 };
 
 export function judgeProjectUpdateFacts({
   facts,
   context,
+  sourceText,
+  timeZone,
 }: JudgeProjectUpdateInput): ProjectUpdateV2JudgeResult {
   const decisions: ProjectUpdateJudgeDecision[] = [];
+  const dateOf = (deadlineText: string) => resolveProjectUpdateDeadline({ deadlineText, timeZone }).deadline_date;
+  const reviewDates = sourceText && deadlineEvidence(sourceText,
+    facts.projectChanges.deadlineText ? dateOf(facts.projectChanges.deadlineText) : null, dateOf);
+
+  if (sourceText) {
+    const mismatch = groundedSenderMismatch(facts.sender, sourceText, context);
+    if (mismatch) {
+      const sender = [mismatch.name, mismatch.organization].filter(Boolean).join(" — ");
+      decisions.push(reviewRequired("client-mismatch", "Client mismatch",
+        `This message looks like it's from ${sender}. Continue with ${mismatch.expectedOrg}?`, "client_identity"));
+    }
+  }
 
   facts.requestedSubtasks.forEach((subtask, index) => {
-    decisions.push(
-      judgeRequestedSubtask({
-        subtask,
-        context,
-        index,
-      })
-    );
+    if (sourceText && /\b(?:keep|leave)\b[^.!?]{0,100}\b(?:as[- ]is|as (?:it is|they are)|unchanged)\b|תשאירו[^.!?]{0,70}כמו/iu.test(subtask.title)) return;
+    const taskDeadline = sourceText && subtask.deadlineText ? dateOf(subtask.deadlineText) : null;
+    const decision = judgeRequestedSubtask({
+      subtask: taskDeadline ? { ...subtask, deadlineText: taskDeadline } : subtask,
+      context,
+      index,
+    });
+    const existingOnly = taskDeadline && reviewDates && reviewDates.milestone.some(item =>
+      item.date === taskDeadline &&
+      /\b(?:move|reschedule|postpone|bring forward|push back)\b|תעבירו|לדחות|להקדים/iu.test(item.quote));
+    if (existingOnly && decision.itemType === "new_subtask") {
+      decisions.push(reviewRequired(`unmatched-milestone-${index + 1}`, "Please check the deadline",
+        "The requested milestone could not be matched to an existing task.", "deadline_text"));
+    } else {
+      decisions.push(decision);
+    }
   });
 
+  if (reviewDates) {
+    for (const milestone of reviewDates.milestone) {
+      const text = ` ${normalizeComparableText(milestone.quote)} `;
+      const matches = context.subtasks.filter(task => {
+        const title = normalizeComparableText(task.task_title);
+        return title && text.includes(` ${title} `);
+      });
+      if (matches.length !== 1) continue;
+      const task = matches[0];
+      const existing = decisions.findIndex(decision =>
+        decision.targetTaskId === task.id && decision.kind === "apply");
+      if (existing >= 0) {
+        const item = decisions[existing];
+        const { task_title: proposedTitle, ...changes } = item.newValue ?? {};
+        void proposedTitle;
+        item.newValue = { ...changes, deadline_text: milestone.date, deadline_date: milestone.date };
+      } else if (task.deadline_date !== milestone.date) {
+        decisions.push({
+          ...reviewRequired(`milestone-deadline-${task.id}`, `Move ${task.task_title} to ${milestone.date}`, milestone.quote, "deadline_text"),
+          kind: "apply", itemType: "update_subtask", reviewLabel: "Apply", targetTaskId: task.id,
+          oldValue: { existing_title: task.task_title, deadline_date: task.deadline_date },
+          newValue: { deadline_text: milestone.date, deadline_date: milestone.date },
+        });
+      }
+    }
+  }
+
   const deadlineDecision = judgeProjectDeadlineChange({
-    deadlineText: facts.projectChanges.deadlineText,
+    deadlineText: sourceText ? (reviewDates ? reviewDates.project?.date ?? null : null) : facts.projectChanges.deadlineText,
     context,
   });
 
   if (deadlineDecision) {
     decisions.push(deadlineDecision);
   }
+  if (sourceText && reviewDates && !reviewDates.project) {
+    const modelQuote = facts.deadlineReview?.sourceQuote;
+    const quote = modelQuote && sourceText.includes(modelQuote) ? modelQuote : reviewDates.ambiguous?.quote;
+    const unmatched = reviewDates.milestone.find(milestone => !decisions.some(decision =>
+      decision.kind === "apply" && decision.itemType === "update_subtask" &&
+      decision.newValue?.deadline_text === milestone.date));
+    if (quote || unmatched || (facts.projectChanges.deadlineText && !reviewDates.milestone.length)) {
+      const detail = quote ?? unmatched?.quote ?? facts.projectChanges.deadlineText;
+      decisions.push(reviewRequired("deadline-scope-review", "Please check the deadline",
+        detail && sourceText.includes(detail) ? `Which deliverable is due? “${detail}”` : "Which deliverable is due?", "deadline_text"));
+    }
+  }
 
-  const amountDecision = judgeProjectAmountChange({
+  const operation = sourceText ? groundBudgetOperation(sourceText, facts.projectChanges.budgetOperation) : null;
+  const amountDecision = sourceText ? operation && judgeBudgetOperation(operation, context) : judgeProjectAmountChange({
     amount: facts.projectChanges.amount,
     context,
   });
 
   if (amountDecision) {
     decisions.push(amountDecision);
+  } else if (sourceText && (operation || facts.projectChanges.budgetOperation || facts.projectChanges.amount)) {
+    decisions.push(reviewRequired("budget-review", "Please check the budget",
+      "Verify the amount, currency, and whether the client requested a change or a new total.", "amount"));
   }
 
   const priorityDecision = judgeProjectPriorityChange({
@@ -109,6 +183,39 @@ export function judgeProjectUpdateFacts({
   return {
     summary: buildJudgeSummary(decisions),
     decisions,
+  };
+}
+
+function reviewRequired(id: string, title: string, description: string, targetField: string): ProjectUpdateJudgeDecision {
+  return {
+    id, kind: "needs_review", itemType: "needs_review", title, description, targetField,
+    targetTaskId: null, oldValue: null, newValue: null, confidence: null,
+    reason: null, reviewLabel: "Needs review",
+  };
+}
+
+function judgeBudgetOperation(
+  operation: NonNullable<ReturnType<typeof groundBudgetOperation>>,
+  context: ExistingProjectUpdateContext,
+): ProjectUpdateJudgeDecision | null {
+  const newValue = calculateBudgetChange(context.project, operation);
+  if (!newValue) return null;
+  const unchanged = newValue.amount_value === context.project.amount_value &&
+    newValue.currency_code === context.project.currency_code;
+  return {
+    id: "project-budget", kind: unchanged ? "no_change" : "apply",
+    itemType: unchanged ? "no_action" : "budget_change",
+    title: unchanged ? "Budget already matches this project" : "Review the project budget change",
+    description: operation.sourceQuote ?? null,
+    targetTaskId: null, targetField: "amount",
+    oldValue: {
+      amount: context.project.amount,
+      amount_value: context.project.amount_value,
+      currency_code: context.project.currency_code,
+    },
+    newValue,
+    confidence: 0.9, reason: null,
+    reviewLabel: unchanged ? "No change" : "Apply",
   };
 }
 

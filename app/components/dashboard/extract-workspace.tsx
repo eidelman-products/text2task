@@ -724,7 +724,7 @@ export default function ExtractWorkspace({
           "Content-Type": "application/json",
           "Idempotency-Key": globalThis.crypto.randomUUID(),
         },
-        body: JSON.stringify({ input: text }),
+        body: JSON.stringify({ input: text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
 
       const data: unknown = await res.json();
@@ -774,6 +774,7 @@ export default function ExtractWorkspace({
 
       const formData = new FormData();
       formData.append("image", selectedImage.file);
+      formData.append("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
 
       setImageProgress(35);
 
@@ -795,7 +796,7 @@ export default function ExtractWorkspace({
         }
       }
 
-      const extractedTasks = Array.isArray(data.tasks) ? data.tasks : [];
+      const extractedTasks = getExtractResponseTasks(data);
       const hybridResult = await buildHybridPreviewsFromTasks(
         extractedTasks,
         "Image extraction"
@@ -804,6 +805,7 @@ export default function ExtractWorkspace({
       setPreviewItems(hybridResult.previewItems);
       setPreviewAiMeta(hybridResult.aiMetaByPreviewId);
       setInputText("");
+      setPreviewProjectMetadata(getExtractResponseProjectMetadata(data));
       setImageProgress(100);
 
       setTimeout(() => {

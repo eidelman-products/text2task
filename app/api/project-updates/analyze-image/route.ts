@@ -45,6 +45,8 @@ export async function POST(request: NextRequest) {
     const projectField = formData.get("projectId");
     const projectId = typeof projectField === "string" ? projectField.trim() : "";
     const image = formData.get("image");
+    const timeZoneField = formData.get("timeZone");
+    const timeZone = typeof timeZoneField === "string" && timeZoneField.length <= 100 ? timeZoneField : undefined;
 
     if (!projectId) {
       return analysisError(400, "INVALID_REQUEST", "Project id is required.");
@@ -97,7 +99,7 @@ export async function POST(request: NextRequest) {
         projectId,
         rawInput: unifiedRawInput,
         sourceType: "image",
-      }, { provider });
+      }, { provider, context: ownership, timeZone, evidenceInput: imageResult.extraction?.rawTranscription });
       if (!analysis.response.ok) console.error("project_update_image_analysis_failed");
       return analysis;
     }, (result) => result.response.ok);

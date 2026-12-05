@@ -16,6 +16,7 @@ const AnalyzeProjectUpdateRequestSchema = z.object({
   projectId: z.string().min(1, "Project id is required."),
   rawInput: z.string().min(1, "Client update message is required.").max(20000),
   sourceType: ProjectUpdateSourceTypeSchema.optional().default("text"),
+  timeZone: z.string().trim().min(1).max(100).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { projectId, rawInput, sourceType } = parsedBody.data;
+    const { projectId, rawInput, sourceType, timeZone } = parsedBody.data;
     const context = await loadProjectUpdateContext(projectId);
     if (!context.ok) {
       if (context.status >= 500) console.error("project_update_text_context_failed");
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
       projectId,
       rawInput,
       sourceType: sourceType === "image" ? "image" : "text",
-    }, { context, provider }), (result) => result.response.ok);
+    }, { context, provider, timeZone }), (result) => result.response.ok);
 
     if (!result.response.ok) {
       console.error("project_update_text_analysis_failed", { status: result.status });

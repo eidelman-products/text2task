@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { calculateBudgetChange } from "@/lib/project-updates/project-update-review-evidence";
 import {
   findDuplicateSubtaskInNewTitles,
   findDuplicateSubtaskInProject,
@@ -307,6 +308,8 @@ function applyEditedOverridesToItems(input: {
     const override = input.overrides.get(item.id);
 
     if (!override) return item;
+    if (item.type === "budget_change" && item.new_value?.budget_operation &&
+        item.new_value.amount === override.amount) return item;
 
     return {
       ...item,
@@ -314,6 +317,8 @@ function applyEditedOverridesToItems(input: {
     };
   });
 }
+
+class StaleBudgetReviewError extends Error {}
 
 function normalizeProjectFieldItemForApply(input: {
   project: ProjectRow;
@@ -355,11 +360,17 @@ function normalizeProjectFieldItemForApply(input: {
       throw new Error("Budget edits require a suggested amount.");
     }
 
-    const normalizedBudget = normalizeProjectUpdateBudget({
-      amountText,
-      existingCurrencyCode: project.currency_code,
-      existingAmountText: project.amount,
-    });
+    const operation = nextValue?.budget_operation;
+    const operand = nextValue?.budget_operand;
+    const currency = nextValue?.currency_code;
+    const normalizedBudget = (operation === "add" || operation === "subtract" || operation === "set") &&
+      typeof operand === "number"
+      ? calculateBudgetChange(project, {
+          operation, amount: operand, currency: typeof currency === "string" ? currency : null,
+        })
+      : normalizeProjectUpdateBudget({
+          amountText, existingCurrencyCode: project.currency_code, existingAmountText: project.amount,
+        });
 
     if (!normalizedBudget) {
       throw new Error("Budget edits require a numeric suggested amount.");
@@ -382,6 +393,12 @@ function normalizeAcceptedProjectFieldItemsForApply(input: {
   return input.items.map((item) => {
     if (!input.acceptedItemIds.has(item.id)) {
       return item;
+    }
+    if (item.type === "budget_change" && item.old_value &&
+        (("amount_value" in item.old_value && item.old_value.amount_value !== input.project.amount_value) ||
+         ("currency_code" in item.old_value && item.old_value.currency_code !== input.project.currency_code) ||
+         ("amount" in item.old_value && item.old_value.amount !== input.project.amount))) {
+      throw new StaleBudgetReviewError("The project budget changed since review.");
     }
 
     return normalizeProjectFieldItemForApply({
@@ -1139,7 +1156,13 @@ export async function POST(request: NextRequest) {
     preflightAcceptedItems = preflightItemsForApply.filter((item) =>
       uniqueAcceptedIds.includes(item.id)
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof StaleBudgetReviewError) {
+      return NextResponse.json<ApplyProjectUpdateResponse>(
+        { ok: false, code: "stale_project_budget", error: "The project budget changed. Analyze the message again before applying it." },
+        { status: 409, headers: dashboardTasksNoStoreHeaders }
+      );
+    }
     return NextResponse.json<ApplyProjectUpdateResponse>(
       {
         ok: false,

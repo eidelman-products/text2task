@@ -2,7 +2,7 @@ import { openAiCallSignal, recordOpenAiResponseUsage, type AiProviderContext } f
 import { openai } from "@/lib/openai";
 import { z } from "zod";
 
-const PROJECT_UPDATE_IMAGE_MODEL = "gpt-5.4";
+import { AI_MODELS, promptCacheKey } from "@/lib/ai/model-config.server";
 export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -212,7 +212,7 @@ export async function extractProjectUpdateImageInstructions(file: File, provider
     "}",
     "",
     "Extraction rules:",
-    "- rawTranscription: concise faithful visible text summary/transcription.",
+    "- rawTranscription: transcribe the visible client text verbatim, preserving line breaks, sender names, business names, signatures, exact amounts, currency signs, and relative date phrases. Preserve the context words around money such as add, reduce, and new total. Keep any named milestone together with its date. Ignore interface chrome and placeholder labels.",
     "- requestedTasks: each visible requested deliverable, section, task, or work item.",
     "- Treat each requested deliverable/section as a requested task.",
     "- Preserve action wording like add, create, build, update, prepare, include.",
@@ -226,6 +226,10 @@ export async function extractProjectUpdateImageInstructions(file: File, provider
     "- For text like contact form should send messages to X, requestedTasks should include: Update contact form to send messages to X, and clientNotes should be empty.",
     "- If there are no requested tasks but there are deadline/priority/budget/client detail changes, still return those fields.",
     "- If no useful client update text is visible, return empty strings/arrays.",
+    "- Read sender labels attached to the current message and retain the client's self-identification, including business and person names. Do not merge text from adjacent senders into the message or guess names obscured by the image. A client sign-off can appear before or after the body.",
+    "- Capture 'add $150', 'cut by $200', and 'new budget is $900' as different quoted instructions. Do not rewrite the first two as totals. Keep a currency sign with its amount, and leave any ambiguous currency as visible.",
+    "- For deadline phrases, retain the requested target in the raw text. 'Logo concepts Monday' is distinct from 'the whole project Monday.' A final delivery and an intermediate milestone may both appear. Keep source dates, relative expressions, and the original language so the next step can resolve them.",
+    "- Keep links, emoji, and punctuation only where visible. Preserve paragraph separation when it helps identify distinct requests and their senders. A calendar label or chat time is incidental unless the sender refers to it as a deadline.",
     "",
     "Example visible text:",
     "Can you please add a customer reviews section to the homepage, update the service area section with our new locations, and move the project deadline to next Friday? Also mark this as high priority.",
@@ -250,7 +254,8 @@ export async function extractProjectUpdateImageInstructions(file: File, provider
   const signal = openAiCallSignal(provider);
   signal.throwIfAborted();
   const response = await openai.responses.create({
-    model: PROJECT_UPDATE_IMAGE_MODEL,
+    model: AI_MODELS.analyze_image_ocr,
+    ...promptCacheKey("analyze_image_ocr"),
     input: [
       {
         role: "user",
@@ -265,7 +270,7 @@ export async function extractProjectUpdateImageInstructions(file: File, provider
       },
     ],
   }, { signal });
-  recordOpenAiResponseUsage(provider, PROJECT_UPDATE_IMAGE_MODEL, response);
+  recordOpenAiResponseUsage(provider, AI_MODELS.analyze_image_ocr, response);
   signal.throwIfAborted();
 
   const text = response.output_text?.trim() ?? "";

@@ -61,6 +61,8 @@ export async function analyzeProjectUpdateV2(
   options?: {
     context?: Extract<Awaited<ReturnType<typeof loadProjectUpdateContext>>, { ok: true }>;
     provider?: AiProviderContext;
+    timeZone?: string;
+    evidenceInput?: string;
   }
 ): Promise<AnalyzeProjectUpdateV2ServiceResult> {
   const { projectId, rawInput, sourceType } = input;
@@ -96,6 +98,8 @@ export async function analyzeProjectUpdateV2(
   const judgeResult = judgeProjectUpdateFacts({
     facts: factsResult.facts,
     context: contextResult.context,
+    sourceText: options?.evidenceInput || factsResult.normalizedRawInput,
+    timeZone: options?.timeZone,
   });
 
   const auditSummary = buildProjectUpdateV2AuditSummary({

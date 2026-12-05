@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { parseDateOnly, formatDateOnlyForDisplay } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
+import { parseAmount } from "@/lib/tasks/parse-amount";
 import { DeadlineField } from "../deadline-field";
 import type {
   JsonRecord,
@@ -63,6 +64,7 @@ export default function ProjectUpdateReviewCard({
 }: ProjectUpdateReviewV2Props) {
   const reviewModel = buildProjectUpdateReviewModel(form);
   const selectedItemIds = new Set(form.selectedItemIds);
+  const mismatch = reviewModel.needsReviewItems.find(item => item.target_field === "client_identity");
 
   const handledCount =
     reviewModel.alreadyExistsItems.length + reviewModel.alreadyMatchesItems.length;
@@ -100,6 +102,7 @@ export default function ProjectUpdateReviewCard({
 
       {!form.isAnalyzing && !form.analysisError && form.analysisResult ? (
         <div style={reviewBodyStyle}>
+          {mismatch ? <div role="alert" style={ui.errorBox}>{mismatch.description || mismatch.title}</div> : null}
           <CompactSummary
             readyItems={reviewModel.readyItems}
             selectedItemIds={selectedItemIds}
@@ -345,13 +348,16 @@ function EditableFields({
 }) {
   if (item.type === "new_subtask" || item.type === "update_subtask") {
     const title =
-      getStringValue(editedValue, ["task_title", "title", "name"]) || item.title;
+      getStringValue(editedValue, ["task_title", "title", "name"]) ||
+      getStringValue(item.old_value, ["existing_title"]) || item.title;
+    const due = parseDateOnly(getStringValue(editedValue, ["deadline_date", "deadline_text"]));
 
     const status = getStringValue(editedValue, ["status"]) || "New";
     const priority = getStringValue(editedValue, ["priority"]) || "Medium";
 
     return (
       <div style={inlineEditStyle}>
+        {due ? <ReadOnlyField label="Due date" value={formatDateOnlyForDisplay(due)} /> : null}
         <TextField
           label="Saved title"
           value={title}
@@ -497,9 +503,26 @@ function EditableFields({
 
     const next =
       getStringValue(editedValue, ["amount", "budget", "price", "value"]) || "";
+    const previous = item.old_value?.amount_value;
+    const parsed = parseAmount(next);
+    const currency = parsed.currencyCode || (typeof item.new_value?.currency_code === "string" ? item.new_value.currency_code : null);
+    const proposed = parsed.amountValue;
+    const formatter = currency && /^[A-Z]{3}$/.test(currency)
+      ? new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 })
+      : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+    const comparable = typeof previous === "number" && proposed !== null &&
+      (!item.old_value?.currency_code || item.old_value.currency_code === currency);
+    const difference = comparable ? proposed - previous : null;
 
     return (
       <div style={inlineEditStyle}>
+        {difference !== null && proposed !== null && typeof previous === "number" ? (
+          <p>
+            {formatter.format(previous)} → {formatter.format(proposed)}
+            {" (" + (difference >= 0 ? "+" : "−") + formatter.format(Math.abs(difference)) + ")"}
+            {difference < 0 ? " · Select this change to confirm the decrease." : ""}
+          </p>
+        ) : null}
         <div className={ui.responsiveClassNames.reviewFields} style={twoColumnStyle}>
           <ReadOnlyField label="Current budget" value={current} />
 
