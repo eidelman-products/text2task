@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 
-import nextConfig from "./next.config";
+import configureNext from "./next.config";
+
+const nextConfig = configureNext(PHASE_PRODUCTION_BUILD);
 
 /*
   2026-08-26 -- Google Search Console reported a 404 for the legacy,
@@ -108,4 +111,91 @@ describe("next.config.ts security headers", () => {
       expect(headers.has("X-Content-Type-Options")).toBe(false);
     }
   );
+});
+
+describe("next.config.ts local development startup guard", () => {
+  const productionSupabaseUrl = "https://yvtomzcjifjlnjwgeutf.supabase.co";
+  const liveCreemUrl = "https://api.creem.io/v1";
+
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL", undefined);
+    vi.stubEnv("VERCEL_ENV", undefined);
+    vi.stubEnv("CI", undefined);
+    vi.stubEnv("ALLOW_PRODUCTION_IN_DEV", undefined);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://lbznpuxfwgwjaprdnljv.supabase.co");
+    vi.stubEnv("CREEM_API_BASE_URL", "https://test-api.creem.io/v1");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it.each([productionSupabaseUrl, "https://YVTOMZCJIFJLNJWGEUTF.supabase.co./rest/v1"])(
+    "blocks the production Supabase host in %s",
+    (url) => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
+      expect(() => configureNext(PHASE_DEVELOPMENT_SERVER)).toThrow(/NEXT_PUBLIC_SUPABASE_URL points to production/);
+    }
+  );
+
+  it("allows staging Supabase and the Creem test API", () => {
+    expect(configureNext(PHASE_DEVELOPMENT_SERVER)).toBe(nextConfig);
+  });
+
+  it("allows a trailing slash on the Creem test API URL", () => {
+    vi.stubEnv("CREEM_API_BASE_URL", "https://test-api.creem.io/v1/");
+    expect(configureNext(PHASE_DEVELOPMENT_SERVER)).toBe(nextConfig);
+  });
+
+  it.each([
+    ["live Creem", liveCreemUrl],
+    ["a missing URL", undefined],
+    ["a misleading URL", "https://test-api.creem.io@api.creem.io/v1"],
+  ])("blocks %s", (_, url) => {
+    vi.stubEnv("CREEM_API_BASE_URL", url);
+    expect(() => configureNext(PHASE_DEVELOPMENT_SERVER)).toThrow(/Set CREEM_API_BASE_URL to https:\/\/test-api\.creem\.io\/v1/);
+  });
+
+  it("allows the exact override and warns about both unsafe settings", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", productionSupabaseUrl);
+    vi.stubEnv("CREEM_API_BASE_URL", liveCreemUrl);
+    vi.stubEnv("ALLOW_PRODUCTION_IN_DEV", "1");
+
+    expect(configureNext(PHASE_DEVELOPMENT_SERVER)).toBe(nextConfig);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/DEV SAFETY WARNING.*ALLOW_PRODUCTION_IN_DEV=1.*NEXT_PUBLIC_SUPABASE_URL.*CREEM_API_BASE_URL/)
+    );
+  });
+
+  it("rejects a truthy override other than 1", () => {
+    vi.stubEnv("CREEM_API_BASE_URL", liveCreemUrl);
+    vi.stubEnv("ALLOW_PRODUCTION_IN_DEV", "true");
+    expect(() => configureNext(PHASE_DEVELOPMENT_SERVER)).toThrow(/Local development startup blocked/);
+  });
+
+  it.each([
+    ["VERCEL", "1"],
+    ["VERCEL_ENV", "production"],
+    ["VERCEL_ENV", "preview"],
+    ["CI", "true"],
+    ["CI", "1"],
+    ["NODE_ENV", "production"],
+  ])("skips the guard with %s=%s", (name, value) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv(name, value);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", productionSupabaseUrl);
+    vi.stubEnv("CREEM_API_BASE_URL", undefined);
+
+    expect(configureNext(PHASE_DEVELOPMENT_SERVER)).toBe(nextConfig);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("skips the guard during the production build phase", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", productionSupabaseUrl);
+    vi.stubEnv("CREEM_API_BASE_URL", undefined);
+    expect(configureNext(PHASE_PRODUCTION_BUILD)).toBe(nextConfig);
+  });
 });
