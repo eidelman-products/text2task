@@ -55,9 +55,17 @@ describe("synthetic AI evaluation fixtures", () => {
     expect(providerCost("gpt-5.4-2026-03-05", 1000, 400, 200)).toBeCloseTo(0.0046, 9);
   });
 
+  it("scores a correct budget option only when the review leaves the two interpretations unselected", () => {
+    const add = { amount: 150, operation: "add", currency: "USD", total: 1950 };
+    const set = { ...add, operation: "set", total: 150 };
+    expect(score({ budget: add }, { unselectedBudgetOptions: [add, set] })).toEqual({ budget: 1, operation: 1 });
+    expect(score({ budget: add }, { budget: set, unselectedBudgetOptions: [add, set] })).toEqual({ budget: 0, operation: 0 });
+    expect(score({ budget: add }, { unselectedBudgetOptions: [set] })).toEqual({ budget: 0, operation: 0 });
+  });
+
   it("applies the grounded operation to the current amount and rejects a currency mismatch", () => {
     const { project } = projectContext();
-    const operation = groundBudgetOperation("I can add $150", { operation: "set", amount: 150, currency: "USD" });
+    const operation = groundBudgetOperation("I can add $150");
     expect(operation?.operation).toBe("add");
     expect(operation && calculateBudgetChange(project, operation)?.amount_value).toBe(1950);
     expect(calculateBudgetChange(project, { operation: "subtract", amount: 200, currency: null }))

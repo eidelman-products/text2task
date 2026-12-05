@@ -12,8 +12,11 @@ import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import {
   calculateBudgetChange,
   deadlineEvidence,
+  deadlineReschedule,
   groundBudgetOperation,
   groundedSenderMismatch,
+  matchDatedTask,
+  type BudgetOperation,
 } from "@/lib/project-updates/project-update-review-evidence";
 
 import type {
@@ -41,8 +44,27 @@ export function judgeProjectUpdateFacts({
 }: JudgeProjectUpdateInput): ProjectUpdateV2JudgeResult {
   const decisions: ProjectUpdateJudgeDecision[] = [];
   const dateOf = (deadlineText: string) => resolveProjectUpdateDeadline({ deadlineText, timeZone }).deadline_date;
-  const reviewDates = sourceText && deadlineEvidence(sourceText,
-    facts.projectChanges.deadlineText ? dateOf(facts.projectChanges.deadlineText) : null, dateOf);
+  const reviewDates = sourceText ? deadlineEvidence(sourceText, dateOf, facts.requestedSubtasks.length === 1) : null;
+  const reviewQuotes = reviewDates?.ambiguous.map(item => item.quote) ?? [];
+  const existingDates = new Map<number, Array<{ date: string; quote: string }>>();
+  const requestedDates = new Map<ProjectUpdateExtractedSubtaskFact, Array<{ date: string; quote: string }>>();
+  for (const entry of reviewDates?.taskCandidates ?? []) {
+    const known = matchDatedTask(context.subtasks, task => task.task_title ?? "", entry.quote);
+    if (known) {
+      existingDates.set(known.id, [...(existingDates.get(known.id) ?? []), entry]);
+      continue;
+    }
+    const requested = deadlineReschedule.test(entry.quote) ? undefined :
+      matchDatedTask(facts.requestedSubtasks, task => task.title, entry.quote, true);
+    if (requested) requestedDates.set(requested, [...(requestedDates.get(requested) ?? []), entry]);
+    else reviewQuotes.push(entry.quote);
+  }
+  const uniqueDate = (entries?: Array<{ date: string; quote: string }>) => {
+    if (!entries?.length) return null;
+    if (new Set(entries.map(entry => entry.date)).size === 1) return entries[0].date;
+    reviewQuotes.push(...entries.map(entry => entry.quote));
+    return null;
+  };
 
   if (sourceText) {
     const mismatch = groundedSenderMismatch(facts.sender, sourceText, context);
@@ -55,47 +77,32 @@ export function judgeProjectUpdateFacts({
 
   facts.requestedSubtasks.forEach((subtask, index) => {
     if (sourceText && /\b(?:keep|leave)\b[^.!?]{0,100}\b(?:as[- ]is|as (?:it is|they are)|unchanged)\b|תשאירו[^.!?]{0,70}כמו/iu.test(subtask.title)) return;
-    const taskDeadline = sourceText && subtask.deadlineText ? dateOf(subtask.deadlineText) : null;
+    const taskDeadline = reviewDates ? uniqueDate(requestedDates.get(subtask)) : subtask.deadlineText;
     const decision = judgeRequestedSubtask({
-      subtask: taskDeadline ? { ...subtask, deadlineText: taskDeadline } : subtask,
+      subtask: { ...subtask, deadlineText: taskDeadline },
       context,
       index,
     });
-    const existingOnly = taskDeadline && reviewDates && reviewDates.milestone.some(item =>
-      item.date === taskDeadline &&
-      /\b(?:move|reschedule|postpone|bring forward|push back)\b|תעבירו|לדחות|להקדים/iu.test(item.quote));
-    if (existingOnly && decision.itemType === "new_subtask") {
-      decisions.push(reviewRequired(`unmatched-milestone-${index + 1}`, "Please check the deadline",
-        "The requested milestone could not be matched to an existing task.", "deadline_text"));
-    } else {
-      decisions.push(decision);
-    }
+    const modelDate = reviewDates && subtask.deadlineText ? dateOf(subtask.deadlineText) : null;
+    const existingOnly = modelDate && reviewDates?.taskCandidates.some(item =>
+      item.date === modelDate && deadlineReschedule.test(item.quote));
+    if (!(existingOnly && decision.itemType === "new_subtask")) decisions.push(decision);
   });
 
-  if (reviewDates) {
-    for (const milestone of reviewDates.milestone) {
-      const text = ` ${normalizeComparableText(milestone.quote)} `;
-      const matches = context.subtasks.filter(task => {
-        const title = normalizeComparableText(task.task_title);
-        return title && text.includes(` ${title} `);
+  for (const [taskId, entries] of existingDates) {
+    const date = uniqueDate(entries);
+    const task = findSubtaskById(context.subtasks, taskId);
+    if (!date || !task || task.deadline_date === date) continue;
+    const existing = decisions.find(decision => decision.targetTaskId === taskId && decision.kind === "apply");
+    if (existing) {
+      existing.newValue = { ...existing.newValue, deadline_text: date, deadline_date: date };
+    } else {
+      decisions.push({
+        ...reviewRequired(`milestone-deadline-${taskId}`, `Move ${task.task_title} to ${date}`, entries[0].quote, "deadline_text"),
+        kind: "apply", itemType: "update_subtask", reviewLabel: "Apply", targetTaskId: taskId,
+        oldValue: { existing_title: task.task_title, deadline_date: task.deadline_date },
+        newValue: { deadline_text: date, deadline_date: date },
       });
-      if (matches.length !== 1) continue;
-      const task = matches[0];
-      const existing = decisions.findIndex(decision =>
-        decision.targetTaskId === task.id && decision.kind === "apply");
-      if (existing >= 0) {
-        const item = decisions[existing];
-        const { task_title: proposedTitle, ...changes } = item.newValue ?? {};
-        void proposedTitle;
-        item.newValue = { ...changes, deadline_text: milestone.date, deadline_date: milestone.date };
-      } else if (task.deadline_date !== milestone.date) {
-        decisions.push({
-          ...reviewRequired(`milestone-deadline-${task.id}`, `Move ${task.task_title} to ${milestone.date}`, milestone.quote, "deadline_text"),
-          kind: "apply", itemType: "update_subtask", reviewLabel: "Apply", targetTaskId: task.id,
-          oldValue: { existing_title: task.task_title, deadline_date: task.deadline_date },
-          newValue: { deadline_text: milestone.date, deadline_date: milestone.date },
-        });
-      }
     }
   }
 
@@ -107,21 +114,17 @@ export function judgeProjectUpdateFacts({
   if (deadlineDecision) {
     decisions.push(deadlineDecision);
   }
-  if (sourceText && reviewDates && !reviewDates.project) {
-    const modelQuote = facts.deadlineReview?.sourceQuote;
-    const quote = modelQuote && sourceText.includes(modelQuote) ? modelQuote : reviewDates.ambiguous?.quote;
-    const unmatched = reviewDates.milestone.find(milestone => !decisions.some(decision =>
-      decision.kind === "apply" && decision.itemType === "update_subtask" &&
-      decision.newValue?.deadline_text === milestone.date));
-    if (quote || unmatched || (facts.projectChanges.deadlineText && !reviewDates.milestone.length)) {
-      const detail = quote ?? unmatched?.quote ?? facts.projectChanges.deadlineText;
-      decisions.push(reviewRequired("deadline-scope-review", "Please check the deadline",
-        detail && sourceText.includes(detail) ? `Which deliverable is due? “${detail}”` : "Which deliverable is due?", "deadline_text"));
-    }
+  const modelQuote = facts.deadlineReview?.sourceQuote;
+  if (sourceText && reviewDates && !reviewDates.project && !reviewDates.taskCandidates.length &&
+      modelQuote && sourceText.includes(modelQuote)) reviewQuotes.push(modelQuote);
+  if (reviewQuotes.length) {
+    decisions.push(reviewRequired("deadline-scope-review", "Please check the deadline",
+      [...new Set(reviewQuotes)].map(quote => `“${quote}”`).join("\n"), "deadline_text"));
   }
 
-  const operation = sourceText ? groundBudgetOperation(sourceText, facts.projectChanges.budgetOperation) : null;
-  const amountDecision = sourceText ? operation && judgeBudgetOperation(operation, context) : judgeProjectAmountChange({
+  const operation = sourceText ? groundBudgetOperation(sourceText) : null;
+  const modelOperation = facts.projectChanges.budgetOperation;
+  const amountDecision = sourceText ? operation && judgeBudgetOperation(operation, context, modelOperation) : judgeProjectAmountChange({
     amount: facts.projectChanges.amount,
     context,
   });
@@ -195,11 +198,27 @@ function reviewRequired(id: string, title: string, description: string, targetFi
 }
 
 function judgeBudgetOperation(
-  operation: NonNullable<ReturnType<typeof groundBudgetOperation>>,
+  operation: BudgetOperation,
   context: ExistingProjectUpdateContext,
+  modelOperation?: BudgetOperation | null,
 ): ProjectUpdateJudgeDecision | null {
   const newValue = calculateBudgetChange(context.project, operation);
-  if (!newValue) return null;
+  const alternative = modelOperation && modelOperation.operation !== operation.operation
+    ? calculateBudgetChange(context.project, { ...operation, operation: modelOperation.operation })
+    : null;
+  if (!newValue || (modelOperation && modelOperation.operation !== operation.operation && !alternative)) return null;
+  const oldValue = {
+    amount: context.project.amount,
+    amount_value: context.project.amount_value,
+    currency_code: context.project.currency_code,
+  };
+  if (alternative) {
+    return {
+      ...reviewRequired("project-budget", "Choose the intended budget change", operation.sourceQuote ?? "", "amount"),
+      kind: "apply", itemType: "budget_change", oldValue,
+      newValue: { budget_options: [newValue, alternative] },
+    };
+  }
   const unchanged = newValue.amount_value === context.project.amount_value &&
     newValue.currency_code === context.project.currency_code;
   return {
@@ -208,11 +227,7 @@ function judgeBudgetOperation(
     title: unchanged ? "Budget already matches this project" : "Review the project budget change",
     description: operation.sourceQuote ?? null,
     targetTaskId: null, targetField: "amount",
-    oldValue: {
-      amount: context.project.amount,
-      amount_value: context.project.amount_value,
-      currency_code: context.project.currency_code,
-    },
+    oldValue,
     newValue,
     confidence: 0.9, reason: null,
     reviewLabel: unchanged ? "No change" : "Apply",

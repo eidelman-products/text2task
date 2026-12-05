@@ -18,6 +18,7 @@ export type Observed = {
   client?: string | null;
   title?: string | null;
   budget?: Budget | null;
+  unselectedBudgetOptions?: Budget[];
   projectDeadline?: string | null;
   tasks?: Array<{ title: string; due: string | null }>;
   mismatch?: boolean;
@@ -75,9 +76,13 @@ export function score(expected: Expected, actual: Observed): Fields {
   if (expected.budget !== undefined) {
     const want = expected.budget;
     const found = actual.budget;
-    fields.budget = Number(want ? Boolean(found && want.amount === found.amount && want.min === found.min &&
-      want.max === found.max && want.currency === found.currency && (want.total === undefined || want.total === found.total)) : !found);
-    if (want?.operation) fields.operation = Number(want.operation === found?.operation);
+    const valuesMatch = (have: Budget) => want && want.amount === have.amount && want.min === have.min &&
+      want.max === have.max && want.currency === have.currency && (want.total === undefined || want.total === have.total);
+    const options = actual.unselectedBudgetOptions;
+    const validAlternative = !found && options?.length === 2 && options[0].operation !== options[1].operation &&
+      options.some(have => have.operation === want?.operation && valuesMatch(have));
+    fields.budget = Number(want ? Boolean((found && valuesMatch(found)) || validAlternative) : !found && !options?.length);
+    if (want?.operation) fields.operation = Number(want.operation === found?.operation || Boolean(validAlternative));
   }
   if (expected.projectDeadline !== undefined) fields.projectDeadline = Number(expected.projectDeadline === (actual.projectDeadline ?? null));
   if (expected.mismatch !== undefined) fields.mismatch = Number(expected.mismatch === Boolean(actual.mismatch));

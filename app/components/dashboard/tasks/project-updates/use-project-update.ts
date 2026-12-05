@@ -578,9 +578,13 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
       ...prev,
       form: {
         ...prev.form,
+        selectedItemIds: field === "budget_choice" ? [
+          ...prev.form.selectedItemIds.filter(id => id !== itemId),
+          ...(value ? [itemId] : []),
+        ] : prev.form.selectedItemIds,
         editedItemValues: {
           ...prev.form.editedItemValues,
-          [itemId]: {
+          [itemId]: field === "budget_choice" ? { budget_choice: value } : {
             ...(prev.form.editedItemValues[itemId] || {}),
             [field]: value,
           },

@@ -6,7 +6,7 @@ import OpenAI from "openai";
 import { expect, test, vi } from "vitest";
 import corpus from "./cases.json";
 import { priceFor, providerCost } from "./pricing";
-import { budgetFrom, dateFrom, score, type Expected, type Observed } from "./scoring";
+import { budgetFrom, dateFrom, score, type Budget, type Expected, type Observed } from "./scoring";
 import type { AiProviderUsage } from "@/lib/ai/provider-usage.server";
 import type { ExistingProjectUpdateContext } from "@/lib/project-updates/project-update-types";
 
@@ -222,15 +222,27 @@ test("explicit manual AI quality and cost evaluation", async () => {
     const context = contextFor(fixture);
     const { decisions } = judgeProjectUpdateFacts({ facts: facts.facts, context,
       sourceText: image?.extraction.rawTranscription || facts.normalizedRawInput, timeZone: corpus.timeZone });
-    const budget = decisions.find(item => item.itemType === "budget_change" && item.kind === "apply")?.newValue;
+    const budgetItem = decisions.find(item => item.itemType === "budget_change" && item.kind === "apply");
+    const budget = budgetItem?.newValue;
     const deadline = decisions.find(item => item.itemType === "deadline_change" && item.kind === "apply")?.newValue;
     const amount = typeof budget?.amount_value === "number" ? budget.amount_value : undefined;
     const operation = typeof budget?.budget_operation === "string" ? budget.budget_operation : budget ? "set" : undefined;
+    const options: unknown[] | undefined = Array.isArray(budget?.budget_options) ? budget.budget_options : undefined;
+    const unselectedBudgetOptions = options && !budget?.budget_choice && amount === undefined && budgetItem?.description &&
+      (image?.extraction.rawTranscription || facts.normalizedRawInput).replace(/\s+/g, " ").includes(budgetItem.description.replace(/\s+/g, " "))
+      ? options.flatMap((option): Budget[] => {
+        if (!option || typeof option !== "object" || !("budget_operand" in option) || !("amount_value" in option) ||
+            !("budget_operation" in option) || !("currency_code" in option) || typeof option.budget_operand !== "number" ||
+            typeof option.amount_value !== "number" || typeof option.budget_operation !== "string") return [];
+        return [{ amount: option.budget_operand, total: option.amount_value, operation: option.budget_operation,
+          currency: typeof option.currency_code === "string" ? option.currency_code : undefined }];
+      }) : undefined;
     return {
-      budget: budget ? {
+      budget: budget && !options ? {
         amount: typeof budget.budget_operand === "number" ? budget.budget_operand : amount,
         total: amount, operation, currency: typeof budget.currency_code === "string" ? budget.currency_code : undefined,
       } : null,
+      unselectedBudgetOptions,
       projectDeadline: typeof deadline?.deadline_date === "string" ? deadline.deadline_date : null,
       tasks: decisions.filter(item => item.kind === "apply" && ["new_subtask", "update_subtask"].includes(item.itemType)).map(item => ({
         title: typeof item.newValue?.task_title === "string" ? item.newValue.task_title :

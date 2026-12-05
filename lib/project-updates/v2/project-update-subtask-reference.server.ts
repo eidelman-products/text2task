@@ -153,8 +153,8 @@ function tokenizeReferenceTitle(value: string): ReferenceTokens {
   const normalized = String(value || "")
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[^\x00-\x7f]/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
   const distinctive = new Set<string>();

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
+import { getBudgetReviewOptions } from "@/lib/project-updates/budget-review-options";
 import {
   findDuplicateSubtaskInNewTitles,
   findDuplicateSubtaskInProject,
@@ -224,6 +225,12 @@ function normalizeEditedNewValueForItem(item: ProjectUpdateItemRow, rawValue: Js
     }
 
     case "budget_change": {
+      const options = getBudgetReviewOptions(item.new_value);
+      if (options) {
+        const choice = options.find(option => option.budget_operation === rawValue.budget_choice);
+        if (!choice) throw new Error("Choose a budget option from the review.");
+        return choice;
+      }
       const amount = getOptionalString(rawValue, ["amount", "budget", "price", "cost", "value"]);
 
       if (!amount) {
@@ -345,6 +352,7 @@ function normalizeProjectFieldItemForApply(input: {
   }
 
   if (item.type === "budget_change") {
+    if (getBudgetReviewOptions(nextValue)) throw new Error("Choose a budget option from the review.");
     const amountText = getStringValue(nextValue, [
       "amount",
       "budget",

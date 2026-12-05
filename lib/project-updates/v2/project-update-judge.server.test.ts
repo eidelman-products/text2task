@@ -93,6 +93,60 @@ function buildFacts(
   };
 }
 
+describe("source-grounded budget and deadline decisions", () => {
+  it("offers the additive and absolute interpretations with the same source quote", () => {
+    const context = buildContext([]);
+    Object.assign(context.project, { amount: "950 USD", amount_value: 950, currency_code: "USD" });
+    const facts = buildFacts([]);
+    facts.projectChanges.budgetOperation = { operation: "set", amount: 135, currency: "USD" };
+    const sourceText = "add $135";
+
+    const result = judgeProjectUpdateFacts({ facts, context, sourceText });
+
+    expect(result.decisions).toMatchObject([{
+      itemType: "budget_change", description: sourceText,
+      oldValue: { amount_value: 950 },
+      newValue: { budget_options: [
+        { budget_operation: "add", budget_operand: 135, amount_value: 1085 },
+        { budget_operation: "set", budget_operand: 135, amount_value: 135 },
+      ] },
+    }]);
+    expect(result.decisions[0].newValue).not.toHaveProperty("budget_choice");
+  });
+
+  it("applies source-grounded intent when the model omits or agrees with the operation", () => {
+    const context = buildContext([]);
+    Object.assign(context.project, { amount: "950 USD", amount_value: 950, currency_code: "USD" });
+    const facts = buildFacts([]);
+    const sourceText = "The project budget can increase by $50";
+    const judge = () => judgeProjectUpdateFacts({ facts, context, sourceText }).decisions[0];
+    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000 });
+    facts.projectChanges.budgetOperation = { operation: "add", amount: 50, currency: "USD" };
+    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000 });
+  });
+
+  it("moves a named Hebrew task with a source date and preserves a different project deadline", () => {
+    const context = buildContext([buildSubtask({ id: 8, task_title: "בדיקת מסגרת" })]);
+    const facts = buildFacts([buildSubtaskFact({ title: "בדיקת מסגרת", deadlineText: "2032-04-05" })]);
+    facts.projectChanges.deadlineText = "2032-04-05";
+    const result = judgeProjectUpdateFacts({ facts, context,
+      sourceText: "תעבירו את בדיקת מסגרת ל־5 באפריל 2032. כל העבודה צריכה להסתיים ב־9 באפריל 2032." });
+    expect(result.decisions.filter(item => item.kind === "apply")).toMatchObject([
+      { itemType: "update_subtask", targetTaskId: 8, newValue: { deadline_date: "2032-04-05" } },
+      { itemType: "deadline_change", newValue: { deadline_date: "2032-04-09" } },
+    ]);
+  });
+
+  it("asks for review with the quote when a date cannot be assigned to one task", () => {
+    const context = buildContext([buildSubtask({ id: 8, task_title: "Board layout" }),
+      buildSubtask({ id: 9, task_title: "Board materials" })]);
+    const result = judgeProjectUpdateFacts({ facts: buildFacts([]), context, sourceText: "Move the board work to April 5, 2032." });
+    expect(result.decisions).toMatchObject([{
+      kind: "needs_review", title: "Please check the deadline", description: "“Move the board work to April 5, 2032”",
+    }]);
+  });
+});
+
 describe("judgeProjectUpdateFacts - existing subtask matching", () => {
   it("exact completion: updates the existing subtask to Done", () => {
     const context = buildContext([

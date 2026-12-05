@@ -2,7 +2,7 @@ import "server-only";
 import {
   resolveProjectUpdateDeadline,
 } from "@/lib/project-updates/project-update-field-normalizers";
-import { deadlineEvidence } from "@/lib/project-updates/project-update-review-evidence";
+import { deadlineEvidence, matchDatedTask } from "@/lib/project-updates/project-update-review-evidence";
 import type { TextExtractedProjectMetadata } from "./schemas";
 
 export const PROJECT_SCOPE_INSTRUCTIONS = `
@@ -33,15 +33,6 @@ function significant(value: string) {
 
 const firstDraft = /\b(?:first|initial)\s+(?:[\p{L}]+\s+){0,2}draft\b|טיוטה ראשונה/iu;
 
-function matchingWork<T extends { task_title: string }>(tasks: T[], quote: string) {
-  const words = significant(quote).split(" ");
-  const irrelevant = new Set(["the", "by", "and", "for", "first", "provide", "draft", "create", "build",
-    "design", "make", "new", "send", "of", "prepare", "concepts", "please", "update"]);
-  const matches = tasks.filter(task => significant(task.task_title).split(" ")
-    .some(word => word.length >= 3 && !irrelevant.has(word) && words.includes(word)));
-  return matches.length === 1 ? matches[0] : null;
-}
-
 export function normalizeProjectExtraction<T extends { client_name: string; task_title: string; deadline_text: string }>(
   source: string,
   project: TextExtractedProjectMetadata | undefined,
@@ -58,31 +49,43 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     (" " + sourceKey + " ").includes(" " + primaryKey + " ") ||
     tasks.some(task => (" " + significant(task.task_title) + " ").includes(" " + primaryKey + " "))
   );
-  const dates = deadlineEvidence(source, project?.deadline_text ? dateOf(project.deadline_text) : null, dateOf);
-  const deadline = dates.project?.date;
-  const normalizedTasks = tasks.map(task => ({
-    ...task,
-    deadline_text: task.deadline_text ? dateOf(task.deadline_text) ?? task.deadline_text : "",
-  }));
+  const dates = deadlineEvidence(source, dateOf, tasks.length === 1);
+  const reviewQuotes = dates.ambiguous.map(item => item.quote);
+  const assignments = new Map<T, Array<{ date: string; quote: string }>>();
   const draftsToMerge = new Set<T>();
-  for (const entry of dates.milestone) {
-    if (!entry.date || !firstDraft.test(entry.quote)) continue;
-    const match = matchingWork(normalizedTasks.filter(task => !firstDraft.test(task.task_title)), entry.quote);
-    if (!match) continue;
-    match.deadline_text = entry.date;
-    for (const draft of normalizedTasks) {
-      if (firstDraft.test(draft.task_title) && draft.deadline_text === entry.date &&
-          matchingWork([draft], entry.quote)) draftsToMerge.add(draft);
+  const titleOf = (task: T) => task.task_title;
+  for (const entry of dates.taskCandidates) {
+    const primaryDraft = firstDraft.test(entry.quote)
+      ? matchDatedTask(tasks.filter(task => !firstDraft.test(task.task_title)), titleOf, entry.quote, true)
+      : undefined;
+    const task = primaryDraft ?? matchDatedTask(tasks, titleOf, entry.quote, true);
+    if (!task) {
+      reviewQuotes.push(entry.quote);
+      continue;
+    }
+    assignments.set(task, [...(assignments.get(task) ?? []), entry]);
+    if (primaryDraft) {
+      for (const draft of tasks) {
+        if (firstDraft.test(draft.task_title) && dateOf(draft.deadline_text) === entry.date &&
+            matchDatedTask([draft], titleOf, entry.quote, true)) draftsToMerge.add(draft);
+      }
     }
   }
+  const normalizedTasks = tasks.filter(task => !draftsToMerge.has(task)).map(task => {
+    const entries = assignments.get(task) ?? [];
+    const dates = new Set(entries.map(entry => entry.date));
+    if (dates.size > 1) reviewQuotes.push(...entries.map(entry => entry.quote));
+    return { ...task, deadline_text: dates.size === 1 ? entries[0].date : "" };
+  });
   const result = {
     ...project,
     client_name: client,
     title: grounded && primary ? (client ? `${client} — ${primary}` : primary) : project?.title,
-    deadline_text: deadline ?? "",
+    deadline_text: dates.project?.date ?? "",
+    deadline_review_quote: reviewQuotes[0]?.slice(0, 400),
   };
   return {
-    tasks: normalizedTasks.filter(task => !draftsToMerge.has(task)),
+    tasks: normalizedTasks,
     project: result,
   };
 }

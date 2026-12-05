@@ -101,6 +101,12 @@ export default function EditablePreviewList({
         gap: 14,
       }}
     >
+      {projectMetadata?.deadline_review_quote ? (
+        <div role="note">
+          <strong>Please check the deadline.</strong>
+          <blockquote dir="auto">{projectMetadata.deadline_review_quote}</blockquote>
+        </div>
+      ) : null}
       {previewGroups.map((group, groupIndex) => (
         <AiProjectReviewPanel
           key={group.key}

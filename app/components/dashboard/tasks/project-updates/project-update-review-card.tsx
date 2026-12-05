@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { parseDateOnly, formatDateOnlyForDisplay } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import { parseAmount } from "@/lib/tasks/parse-amount";
+import { getBudgetReviewOptions } from "@/lib/project-updates/budget-review-options";
 import { DeadlineField } from "../deadline-field";
 import type {
   JsonRecord,
@@ -289,6 +290,37 @@ function ReadyUpdateRow({
 }) {
   const disabled = !isSelected || isBusy;
   const itemTypeLabel = getReadyItemTypeLabel(item);
+  const budgetOptions = item.type === "budget_change" ? getBudgetReviewOptions(item.new_value) : null;
+
+  if (budgetOptions) {
+    const choice = editedValue.budget_choice;
+    return (
+      <article style={readyItemStyle}>
+        <fieldset disabled={isBusy}>
+          <legend>{item.title}</legend>
+          {item.description ? <blockquote dir="auto">{item.description}</blockquote> : null}
+          {budgetOptions.map(option => {
+            const formatter = new Intl.NumberFormat("en-US", option.currency_code
+              ? { style: "currency", currency: option.currency_code, minimumFractionDigits: 0, maximumFractionDigits: 2 }
+              : { maximumFractionDigits: 2 });
+            const operand = formatter.format(option.budget_operand);
+            const total = formatter.format(option.amount_value);
+            const operation = option.budget_operation;
+            const label = operation === "set" ? `Set to ${total}` :
+              `${operation === "add" ? "Add" : "Subtract"} ${operand} → ${total}`;
+            return (
+              <label key={operation} style={{ display: "block" }}>
+                <input type="radio" name={`budget-${item.id}`} checked={choice === operation}
+                  onChange={() => onUpdateSuggestedItemValue(item.id, "budget_choice", operation)} />
+                {label}
+              </label>
+            );
+          })}
+          {choice ? <button type="button" onClick={() => onUpdateSuggestedItemValue(item.id, "budget_choice", "")}>Clear choice</button> : null}
+        </fieldset>
+      </article>
+    );
+  }
 
   return (
     <article style={{ ...readyItemStyle, opacity: isSelected ? 1 : 0.58 }}>

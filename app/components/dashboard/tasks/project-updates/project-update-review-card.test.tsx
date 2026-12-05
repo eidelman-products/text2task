@@ -90,6 +90,27 @@ async function openDeadlineEditor(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Suggested deadline"));
 }
 
+it("renders exclusive budget interpretations with a quote and no default", async () => {
+  const quote = "Please add $135 to the project budget";
+  const item = buildDeadlineChangeItem({
+    type: "budget_change", title: "Choose the intended budget change", description: quote,
+    new_value: { budget_options: [
+      { budget_operation: "add", amount: "1085 USD", amount_value: 1085, currency_code: "USD", budget_operand: 135, budget_decrease: false },
+      { budget_operation: "set", amount: "135 USD", amount_value: 135, currency_code: "USD", budget_operand: 135, budget_decrease: true },
+    ] },
+  });
+  const update = vi.fn();
+  render(<ProjectUpdateReviewCard form={buildFormState(item, { selectedItemIds: [] })}
+    isBusy={false} onToggleSuggestedItem={vi.fn()} onUpdateSuggestedItemValue={update} />);
+
+  const add = screen.getByRole("radio", { name: "Add $135 → $1,085" });
+  expect(add).not.toBeChecked();
+  expect(screen.getByRole("radio", { name: "Set to $135" })).not.toBeChecked();
+  expect(screen.getByText(quote)).toBeVisible();
+  await userEvent.click(add);
+  expect(update).toHaveBeenCalledWith(item.id, "budget_choice", "add");
+});
+
 describe("ProjectUpdateReviewCard deadline_change integration", () => {
   it("displays the current deadline from a canonical deadline_date", async () => {
     const user = userEvent.setup();
