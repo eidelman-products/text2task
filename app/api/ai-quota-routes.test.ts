@@ -462,7 +462,10 @@ it("enforces the optional Pro calendar month across days and resets at the UTC m
   expect((await routes[0].send(randomUUID())).status).toBe(200);
 });
 
-it("settles screenshot OCR and analysis measurements as separate model calls in one action", async () => {
+it.each([
+  { success: true, status: 200, reservation: "confirmed" },
+  { success: false, status: 502, reservation: "released" },
+])("settles both screenshot provider calls with reservation $reservation", async ({ success, status, reservation }) => {
   const rows = ledger();
   const ocr = { model: "gpt-5.4-fixture", input_tokens: 500, cached_input_tokens: 0, output_tokens: 50 };
   const analysis = { model: "gpt-4.1-mini-fixture", input_tokens: 1100, cached_input_tokens: 1024, output_tokens: 70 };
@@ -472,11 +475,19 @@ it("settles screenshot OCR and analysis measurements as separate model calls in 
   });
   mocks.analyze.mockImplementationOnce(async (_input: unknown, { provider }: { provider: AiProviderContext }) => {
     provider.recordUsage(analysis);
-    return { status: 200, response: { ok: true } };
+    return { status, response: success ? { ok: true } : { ok: false, error: "invalid facts" } };
   });
-  expect((await routes[3].send(randomUUID())).status).toBe(200);
-  expect(rows).toMatchObject([{ status: "confirmed", units: 1 }]);
+  const response = await routes[3].send(randomUUID());
+  expect(response.status).toBe(status);
+  if (!success) {
+    expect(await response.json()).toEqual({
+      ok: false,
+      code: "PROJECT_UPDATE_ANALYSIS_FAILED",
+      error: "Could not analyze the project update image.",
+    });
+  }
+  expect(rows).toMatchObject([{ status: reservation, units: 1 }]);
   expect(mocks.rpc).toHaveBeenLastCalledWith("finish_ai_action", expect.objectContaining({
-    p_success: true, p_provider_calls: [ocr, analysis],
+    p_success: success, p_provider_calls: [ocr, analysis],
   }));
 });

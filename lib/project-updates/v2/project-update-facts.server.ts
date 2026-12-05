@@ -36,7 +36,10 @@ const ExtractedSubtaskFactSchema = z.object({
 
 const ExtractedProjectChangesSchema = z.object({
   deadlineText: NullableStringSchema,
-  amount: NullableStringSchema.default(null),
+  amount: z.union([
+    NullableStringSchema,
+    z.number().finite().nonnegative().transform(amount => String(amount)),
+  ]).default(null),
   budgetOperation: z.object({
     operation: z.enum(["set", "add", "subtract"]),
     amount: z.number().finite().nonnegative(),
