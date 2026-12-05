@@ -104,13 +104,18 @@ export function groundedSenderMismatch(
   return null;
 }
 
-const wholeProject = /\b(?:(?:whole|entire|all of the)\s+(?:package|job|project|work)|(?:everything|all work)\s+(?:is due|by|ready by)|project[- ]wide|project\s+(?:deadline|due date|delivery|handoff)|(?:final|overall)\s+(?:project\s+)?(?:deadline|delivery|handoff|hand-off|date|files)|(?:project|package)\s+(?:is\s+)?due|completed project)\b|כל הפרויקט|תאריך סופי|השלמת הפרויקט/iu;
+const wholeProject = /\b(?:(?:whole|entire|all of the)\s+(?:package|job|project|work)|(?:everything|all work)\s+(?:is due|by|ready by)|project[- ]wide|project\s+(?:deadline|due date|delivery|handoff)|(?:final|overall)\s+(?:project\s+)?(?:deadline|delivery|handoff|hand-off|date|files)|(?:project|package)\s+(?:is\s+)?due|completed project)\b|כל הפרויקט|(?:האתר|הפרויקט|החבילה)\s+כול[וה]|תאריך סופי|השלמת הפרויקט/iu;
 const unchanged = /\b(?:keep|unchanged|stay(?:s)?|same|leave|still open|not decided|still undecided|no changes?)\b|להשאיר|תשאירו|ללא שינוי/iu;
 const milestone = /\b(?:concepts?|mockups?|preview|milestone|draft|prototype|first pass)\b|סקיצות|טיוטה/iu;
 const reschedule = /\b(?:move|reschedule|postpone|bring forward|push back)\b|תעבירו|לדחות|להקדים/iu;
 
 export function deadlineEvidence(raw: string, projectDate: string | null | undefined, resolveDate: (text: string) => string | null) {
-  const candidates = clauses(raw).map(quote => ({ quote, date: resolveDate(quote) }))
+  // OCR line breaks can split a deadline-scope phrase within the same clause.
+  const source = raw.replace(
+    /\b(final|overall|whole|entire|project)[ \t]*\r?\n[ \t]*(?=(?:files|deadline|due date|delivery|handoff|hand-off|date|project|package|job|work)\b)/giu,
+    "$1 ",
+  );
+  const candidates = clauses(source).map(quote => ({ quote, date: resolveDate(quote) }))
     .filter(item => item.date && !unchanged.test(item.quote));
   const project = candidates.find(item => wholeProject.test(item.quote) && (!projectDate || item.date === projectDate));
   return {

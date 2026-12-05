@@ -95,4 +95,15 @@ describe("synthetic AI evaluation fixtures", () => {
     expect(result.project).toMatchObject({ title: "Urban Fit Gym — Website", deadline_text: "" });
     expect(result.tasks[0].deadline_text).toBe("2026-12-20");
   });
+
+  it("uses the project-wide date when an OCR wrap splits the scope phrase", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T10:00:00Z"));
+    const tasks = [{ task_title: "Create the menu", client_name: "Example cafe", deadline_text: "" }];
+    const metadata = { deadline_text: "end of month" };
+    expect(normalizeProjectExtraction("Total €650; final\nfiles due by end of month.", metadata, tasks, cases.timeZone).project?.deadline_text)
+      .toBe("2026-12-31");
+    expect(normalizeProjectExtraction("האתר כולו צריך להיות מוכן בסוף החודש.", metadata, tasks, cases.timeZone).project?.deadline_text)
+      .toBe("2026-12-31");
+  });
 });

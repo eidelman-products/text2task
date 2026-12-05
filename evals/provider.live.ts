@@ -17,13 +17,20 @@ vi.mock("@/lib/openai", () => ({
     return mock.api;
   },
 }));
+vi.mock("@/lib/ai/model-config.server", async (loadOriginal) => {
+  const actual = await loadOriginal<typeof import("@/lib/ai/model-config.server")>();
+  const model = process.env.AI_EVAL_EXTRACTION_MODEL;
+  if (!model) return actual;
+  priceFor(model);
+  return { ...actual, AI_MODELS: { ...actual.AI_MODELS, extract_text: model, extract_image: model } };
+});
 
 type LedgerEvent = { id: string; phase: string; caseId: string; amount: number };
 type Fixture = (typeof corpus.cases)[number];
 const currentCase = new AsyncLocalStorage<string>();
 const apiHost = "https://api.openai.com";
 const maxOutput = 1400;
-const budgetLimit = 5.8;
+const maxBudgetLimit = 5.8;
 const endpoint = new Set(["/v1/responses", "/v1/chat/completions"]);
 const safeStatus = new Set([400, 401, 403, 404, 405, 413, 422, 429]);
 let admissionFailure: string | undefined;
@@ -41,7 +48,7 @@ function existingCharges(file: string): Map<string, number> {
   return charges;
 }
 
-function runProvider(ledger: string, phase: string, apiKey: string, candidate?: string) {
+function runProvider(ledger: string, phase: string, apiKey: string, budgetLimit: number, candidate?: string) {
   const charges = existingCharges(ledger);
   const nativeFetch = globalThis.fetch;
   return new OpenAI({
@@ -142,8 +149,12 @@ test("explicit manual AI quality and cost evaluation", async () => {
   const ledger = process.env.AI_EVAL_LEDGER;
   const results = process.env.AI_EVAL_RESULTS;
   const candidate = process.env.AI_EVAL_MODEL;
+  const budgetLimit = Number(process.env.AI_EVAL_CAP_USD ?? maxBudgetLimit);
   if (!phase || process.env.CI || !ledger || !results || !path.isAbsolute(ledger) || !path.isAbsolute(results)) {
     throw new Error("Run the live evaluation explicitly outside CI with an absolute ledger and results file");
+  }
+  if (!Number.isFinite(budgetLimit) || budgetLimit <= 0 || budgetLimit > maxBudgetLimit) {
+    throw new Error("Invalid evaluation spend cap");
   }
   const envFile = path.resolve("../..", ".env.local");
   const { OPENAI_API_KEY: apiKey } = parseEnv(readFileSync(envFile, "utf8"));
@@ -152,7 +163,7 @@ test("explicit manual AI quality and cost evaluation", async () => {
   process.env.TZ = corpus.timeZone;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(corpus.referenceDate + "T10:00:00Z"));
-  mock.api = runProvider(ledger, phase, apiKey, candidate);
+  mock.api = runProvider(ledger, phase, apiKey, budgetLimit, candidate);
   const [
     { extractProjectFromText }, { extractProjectFromImage }, { extractProjectUpdateImageInstructions },
     { extractProjectUpdateFacts }, { judgeProjectUpdateFacts }, { suggestTaskImprovements, suggestBatchTaskImprovements },

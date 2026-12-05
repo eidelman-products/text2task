@@ -195,6 +195,75 @@ describe("authenticated access after the ownership correction", () => {
     });
   });
 
+  it("compares the reviewed budget inside Apply and rolls back earlier items on a stale snapshot", async () => {
+    const budgetProject = crypto.randomUUID();
+    const updateId = crypto.randomUUID();
+    const noteId = crypto.randomUUID();
+    const budgetId = crypto.randomUUID();
+    const attemptId = crypto.randomUUID();
+    const oldBudget = { amount: "1800 USD", amount_value: 1800, currency_code: "USD" };
+    const newBudget = { amount: "1950 USD", amount_value: 1950, currency_code: "USD" };
+    const payload = JSON.stringify([
+      { itemId: noteId, itemType: "project_note", mutation: { kind: "timeline_only" },
+        event: { eventType: "note_added", title: "Reviewed note" } },
+      { itemId: budgetId, itemType: "budget_change", newValue: newBudget,
+        mutation: { kind: "project_field", updates: newBudget },
+        event: { eventType: "budget_updated", title: "Reviewed budget" } },
+    ]);
+
+    await asOwner(async (tx) => {
+      await tx.query(
+        "insert into public.projects (id,user_id,client_id,title,amount,amount_value,currency_code) values ($1,$2,$3,'Budget fixture',$4,$5,$6)",
+        [budgetProject, owner, client, oldBudget.amount, oldBudget.amount_value, oldBudget.currency_code]
+      );
+      await tx.query("insert into public.project_updates (id,user_id,project_id,client_id,raw_input,status) values ($1,$2,$3,$4,'Fixture budget','analyzed')",
+        [updateId, owner, budgetProject, client]);
+      await tx.query(`
+        insert into public.project_update_items (id,project_update_id,user_id,project_id,type,title,old_value,new_value)
+        values ($1,$2,$3,$4,'project_note','Reviewed note',null,null),
+               ($5,$2,$3,$4,'budget_change','Reviewed budget',$6::jsonb,$7::jsonb)`,
+        [noteId, updateId, owner, budgetProject, budgetId, JSON.stringify(oldBudget), JSON.stringify(newBudget)]);
+      await tx.query("update public.project_updates set status='applying', apply_attempt_id=$1 where id=$2", [attemptId, updateId]);
+      const { rows } = await tx.query(`
+        select p.prosecdef as elevated,
+          has_function_privilege('anon', p.oid, 'execute') as anonymous,
+          has_function_privilege('authenticated', p.oid, 'execute') as owner_access
+        from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+        where n.nspname='public' and p.proname='apply_project_update_budget_transaction'`);
+      expect(rows).toEqual([{ elevated: false, anonymous: false, owner_access: true }]);
+    });
+
+    await asOwner((tx) => tx.query(
+      "update public.projects set amount='2100 USD', amount_value=2100 where id=$1", [budgetProject]
+    ));
+    const parameters = [updateId, attemptId, noteId, budgetId, payload];
+    const apply = (entry: "guarded-budget" | "existing") => asOwner((tx) => tx.query(
+      entry === "guarded-budget"
+        ? "select public.apply_project_update_budget_transaction($1,$2,array[$3::uuid,$4::uuid],array[]::uuid[],'[]'::jsonb,$5::jsonb)"
+        : "select public.apply_project_update_transaction($1,$2,array[$3::uuid,$4::uuid],array[]::uuid[],'[]'::jsonb,$5::jsonb)",
+      parameters,
+    ));
+    await expect(apply("guarded-budget")).rejects.toMatchObject({ code: "P0001", message: "PROJECT_UPDATE_BUDGET_CHANGED" });
+    await expect(apply("existing")).rejects.toMatchObject({ code: "P0001", message: "PROJECT_UPDATE_BUDGET_CHANGED" });
+
+    await asOwner(async (tx) => {
+      expect((await tx.query("select amount from public.projects where id=$1", [budgetProject])).rows).toEqual([{ amount: "2100 USD" }]);
+      expect((await tx.query("select event_type from public.project_timeline_events where source_update_id=$1", [updateId])).rows).toEqual([]);
+      expect((await tx.query("select status from public.project_update_items where project_update_id=$1 order by type", [updateId])).rows)
+        .toEqual([{ status: "suggested" }, { status: "suggested" }]);
+      await tx.query("update public.projects set amount=$1, amount_value=$2 where id=$3",
+        [oldBudget.amount, oldBudget.amount_value, budgetProject]);
+    });
+
+    await apply("guarded-budget");
+    await asOwner(async (tx) => {
+      expect((await tx.query("select amount from public.projects where id=$1", [budgetProject])).rows).toEqual([{ amount: "1950 USD" }]);
+      expect((await tx.query("select status from public.project_updates where id=$1", [updateId])).rows).toEqual([{ status: "applied" }]);
+      expect((await tx.query("select event_type from public.project_timeline_events where source_update_id=$1 order by event_type", [updateId])).rows)
+        .toEqual([{ event_type: "budget_updated" }, { event_type: "note_added" }]);
+    });
+  });
+
   it("uploads and deletes the storage metadata and file resource as the owner", async () => {
     await asOwner(async (transaction) => {
       const objectPath = `${owner}/fixture.pdf`;

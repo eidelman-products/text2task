@@ -28,6 +28,7 @@ function buildFakeSupabase(config: {
   projectUpdate: Record<string, unknown> | null;
   project?: Record<string, unknown> | null;
   items?: unknown[];
+  claimSucceeds?: boolean;
 }) {
   const projectUpdatesUpdateMock = vi.fn();
   const tasksMock = vi.fn();
@@ -61,14 +62,21 @@ function buildFakeSupabase(config: {
         }),
         update: (patch: unknown) => {
           projectUpdatesUpdateMock(patch);
+          const selected = {
+            select: () => ({
+              maybeSingle: () => Promise.resolve({
+                data: config.claimSucceeds && patch && typeof patch === "object"
+                  ? { ...config.projectUpdate, ...patch }
+                  : null,
+                error: null,
+              }),
+            }),
+          };
           return {
             eq: () => ({
               eq: () => ({
-                in: () => ({
-                  select: () => ({
-                    maybeSingle: () => Promise.resolve({ data: null, error: null }),
-                  }),
-                }),
+                in: () => selected,
+                eq: () => ({ eq: () => selected }),
               }),
             }),
           };
@@ -190,6 +198,44 @@ function baseUpdate(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   getUserMock.mockReset().mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
   rpcMock.mockReset();
+});
+
+describe("reviewed budget conflicts", () => {
+  it.each([
+    ["P0001", "PROJECT_UPDATE_BUDGET_CHANGED", 409, "stale_project_budget", /budget changed.*re-review/i],
+    ["PGRST202", "RPC unavailable", 503, "budget_apply_unavailable", /budget changes.*unavailable/i],
+  ])("handles the guarded apply RPC result %s/%s", async (dbCode, dbMessage, status, code, message) => {
+    currentFake = buildFakeSupabase({
+      projectUpdate: baseUpdate(),
+      claimSucceeds: true,
+      project: {
+        id: "project-1", user_id: USER_ID, client_id: null, title: "Budget fixture",
+        amount: "100 USD", amount_value: 100, currency_code: "USD",
+      },
+      items: [{
+        id: ITEM_ID, type: "budget_change", status: "suggested",
+        old_value: { amount: "1800 USD", amount_value: 1800, currency_code: "USD" },
+        new_value: {
+          amount: "1600 USD", amount_value: 1600, currency_code: "USD",
+          budget_operation: "subtract", budget_operand: 200,
+        },
+      }],
+    });
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: dbCode, message: dbMessage } });
+
+    const response = await POST(buildRequest());
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ ok: false, code, error: expect.stringMatching(message) });
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("apply_project_update_budget_transaction", expect.objectContaining({
+      p_apply_payload: [expect.objectContaining({
+        itemId: ITEM_ID,
+        mutation: { kind: "project_field", updates: { amount: "1600 USD", amount_value: 1600, currency_code: "USD" } },
+      })],
+    }));
+    expect(currentFake.projectUpdatesUpdateMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: "failed", apply_error_code: code }),
+    );
+  });
 });
 
 afterEach(() => {

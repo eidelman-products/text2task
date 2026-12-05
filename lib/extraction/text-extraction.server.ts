@@ -7,8 +7,8 @@ import {
   type TextExtractionResult,
 } from "@/lib/extraction/schemas";
 
-import { AI_MODELS, promptCacheKey } from "@/lib/ai/model-config.server";
-import { normalizeProjectExtraction, PROJECT_SCOPE_INSTRUCTIONS } from "./project-extraction-review.server";
+import { AI_MODELS, extractionModelOptions } from "@/lib/ai/model-config.server";
+import { extractionScopeInstructions, normalizeProjectExtraction } from "./project-extraction-review.server";
 
 export type TextExtractionErrorCode =
   | "extraction_timeout"
@@ -53,7 +53,7 @@ function isOpenAiTimeoutOrAbort(error: unknown) {
   );
 }
 
-function buildTextExtractionPrompt(input: string) {
+function buildTextExtractionPrompt(input: string, model: string) {
   return `
 You are an expert AI extraction engine for Text2Task, a SaaS CRM that turns messy client messages into clean client projects with grouped subtasks.
 
@@ -788,7 +788,7 @@ Before returning JSON, verify:
 
 9. Is the output valid JSON only?
 
-${PROJECT_SCOPE_INSTRUCTIONS}
+${extractionScopeInstructions(model)}
 
 User input:
 ${input}
@@ -806,15 +806,15 @@ export async function extractProjectFromText({
     );
   }
 
-  const prompt = buildTextExtractionPrompt(input);
+  const model = AI_MODELS.extract_text;
+  const prompt = buildTextExtractionPrompt(input, model);
   const signal = openAiCallSignal(provider);
 
   try {
     signal.throwIfAborted();
     const response = await openai.responses.create(
       {
-        model: AI_MODELS.extract_text,
-        ...promptCacheKey("extract_text"),
+        ...extractionModelOptions("extract_text", model),
         input: prompt,
       },
       {
@@ -822,7 +822,7 @@ export async function extractProjectFromText({
       }
     );
 
-    recordOpenAiResponseUsage(provider, AI_MODELS.extract_text, response);
+    recordOpenAiResponseUsage(provider, model, response);
     signal.throwIfAborted();
 
     const outputText = response.output_text?.trim() ?? "";

@@ -7,8 +7,8 @@ import {
   type ImageExtractionResult,
 } from "@/lib/extraction/schemas";
 
-import { AI_MODELS, promptCacheKey } from "@/lib/ai/model-config.server";
-import { normalizeProjectExtraction, PROJECT_SCOPE_INSTRUCTIONS } from "./project-extraction-review.server";
+import { AI_MODELS, extractionModelOptions } from "@/lib/ai/model-config.server";
+import { extractionScopeInstructions, normalizeProjectExtraction } from "./project-extraction-review.server";
 
 export type ImageExtractionErrorCode =
   | "image_extraction_timeout"
@@ -625,15 +625,15 @@ export async function extractProjectFromImage({
     );
   }
 
-  const prompt = buildImageExtractionPrompt() + "\n\n" + PROJECT_SCOPE_INSTRUCTIONS;
+  const model = AI_MODELS.extract_image;
+  const prompt = buildImageExtractionPrompt() + "\n\n" + extractionScopeInstructions(model);
   const signal = openAiCallSignal(provider);
 
   try {
     signal.throwIfAborted();
     const response = await openai.responses.create(
       {
-        model: AI_MODELS.extract_image,
-        ...promptCacheKey("extract_image"),
+        ...extractionModelOptions("extract_image", model),
         input: [
           {
             role: "user",
@@ -653,7 +653,7 @@ export async function extractProjectFromImage({
       }
     );
 
-    recordOpenAiResponseUsage(provider, AI_MODELS.extract_image, response);
+    recordOpenAiResponseUsage(provider, model, response);
     signal.throwIfAborted();
 
     const outputText = response.output_text?.trim() ?? "";

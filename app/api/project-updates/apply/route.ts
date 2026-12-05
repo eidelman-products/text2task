@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
-import { calculateBudgetChange } from "@/lib/project-updates/project-update-review-evidence";
 import {
   findDuplicateSubtaskInNewTitles,
   findDuplicateSubtaskInProject,
@@ -318,8 +317,6 @@ function applyEditedOverridesToItems(input: {
   });
 }
 
-class StaleBudgetReviewError extends Error {}
-
 function normalizeProjectFieldItemForApply(input: {
   project: ProjectRow;
   item: ProjectUpdateItemRow;
@@ -360,17 +357,14 @@ function normalizeProjectFieldItemForApply(input: {
       throw new Error("Budget edits require a suggested amount.");
     }
 
-    const operation = nextValue?.budget_operation;
-    const operand = nextValue?.budget_operand;
-    const currency = nextValue?.currency_code;
-    const normalizedBudget = (operation === "add" || operation === "subtract" || operation === "set") &&
-      typeof operand === "number"
-      ? calculateBudgetChange(project, {
-          operation, amount: operand, currency: typeof currency === "string" ? currency : null,
-        })
-      : normalizeProjectUpdateBudget({
-          amountText, existingCurrencyCode: project.currency_code, existingAmountText: project.amount,
-        });
+    // Use the absolute total from the review. The database compares that
+    // review's persisted old value under lock before writing this total.
+    const reviewedBudget = asJsonRecord(item.old_value);
+    const normalizedBudget = normalizeProjectUpdateBudget({
+      amountText,
+      existingCurrencyCode: getStringValue(reviewedBudget, ["currency_code"]),
+      existingAmountText: getStringValue(reviewedBudget, ["amount"]),
+    });
 
     if (!normalizedBudget) {
       throw new Error("Budget edits require a numeric suggested amount.");
@@ -378,7 +372,7 @@ function normalizeProjectFieldItemForApply(input: {
 
     return {
       ...item,
-      new_value: normalizedBudget,
+      new_value: { ...nextValue, ...normalizedBudget },
     };
   }
 
@@ -393,12 +387,6 @@ function normalizeAcceptedProjectFieldItemsForApply(input: {
   return input.items.map((item) => {
     if (!input.acceptedItemIds.has(item.id)) {
       return item;
-    }
-    if (item.type === "budget_change" && item.old_value &&
-        (("amount_value" in item.old_value && item.old_value.amount_value !== input.project.amount_value) ||
-         ("currency_code" in item.old_value && item.old_value.currency_code !== input.project.currency_code) ||
-         ("amount" in item.old_value && item.old_value.amount !== input.project.amount))) {
-      throw new StaleBudgetReviewError("The project budget changed since review.");
     }
 
     return normalizeProjectFieldItemForApply({
@@ -1156,13 +1144,7 @@ export async function POST(request: NextRequest) {
     preflightAcceptedItems = preflightItemsForApply.filter((item) =>
       uniqueAcceptedIds.includes(item.id)
     );
-  } catch (error) {
-    if (error instanceof StaleBudgetReviewError) {
-      return NextResponse.json<ApplyProjectUpdateResponse>(
-        { ok: false, code: "stale_project_budget", error: "The project budget changed. Analyze the message again before applying it." },
-        { status: 409, headers: dashboardTasksNoStoreHeaders }
-      );
-    }
+  } catch {
     return NextResponse.json<ApplyProjectUpdateResponse>(
       {
         ok: false,
@@ -1257,10 +1239,25 @@ export async function POST(request: NextRequest) {
       p_apply_payload: normalizedApplyPayload,
     };
 
+    const appliesBudget = acceptedItemsForApply.some((item) => item.type === "budget_change");
     const { data: rpcData, error: rpcError } = await supabase.rpc(
-      "apply_project_update_transaction",
+      appliesBudget ? "apply_project_update_budget_transaction" : "apply_project_update_transaction",
       rpcArgs
     );
+
+    const staleBudget = rpcError?.code === "P0001" && rpcError.message === "PROJECT_UPDATE_BUDGET_CHANGED";
+    const budgetMigrationMissing = appliesBudget && rpcError?.code === "PGRST202";
+    if (staleBudget || budgetMigrationMissing) {
+      const code = staleBudget ? "stale_project_budget" : "budget_apply_unavailable";
+      await markProjectUpdateApplyFailed({ supabase, userId: user.id, updateId, attemptId: applyAttemptId, errorCode: code });
+      return NextResponse.json<ApplyProjectUpdateResponse>({
+        ok: false,
+        code,
+        error: staleBudget
+          ? "The project budget changed. Please re-review the update before applying it."
+          : "Budget changes are temporarily unavailable. Please try again later.",
+      }, { status: staleBudget ? 409 : 503, headers: dashboardTasksNoStoreHeaders });
+    }
 
     let transactionalResult = parseTransactionalApplyResult(rpcData);
 
