@@ -19,6 +19,7 @@ import { useTaskDerivedData } from "./tasks/use-task-derived-data";
 import { useTaskHighlight } from "./tasks/use-task-highlight";
 import ProjectUpdateModal from "./tasks/project-updates/project-update-modal";
 import UpgradeModal from "../upgrade-modal";
+import { getAiQuotaNotice, type AiQuotaNotice } from "@/lib/ai/usage-summary";
 import ProjectUpdateHistoryModal from "./tasks/project-updates/project-update-history-modal";
 import { useProjectUpdate } from "./tasks/project-updates/use-project-update";
 import { useProjectUpdateHistory } from "./tasks/project-updates/use-project-update-history";
@@ -237,8 +238,8 @@ export default function TasksView({
     useState<ProjectDeleteTarget | null>(null);
   const pendingProjectActionRef = useRef<PendingProjectAction | null>(null);
 
-  const [upgradeMessage, setUpgradeMessage] = useState<string | null>(null);
-  const projectUpdateState = useProjectUpdate(setUpgradeMessage);
+  const [quotaNotice, setQuotaNotice] = useState<AiQuotaNotice | null>(null);
+  const projectUpdateState = useProjectUpdate(setQuotaNotice);
   const projectUpdateHistoryState = useProjectUpdateHistory();
   const shareLink = useShareLink();
 
@@ -510,9 +511,7 @@ export default function TasksView({
           payload && !payload.ok
             ? payload.message || payload.error
             : "Text2Task could not analyze this message. Please try again.";
-        if (response.status === 402 && payload && !payload.ok && payload.upgrade_required) {
-          setUpgradeMessage(message);
-        }
+        if (response.status === 402) setQuotaNotice(getAiQuotaNotice(payload));
         return { ok: false, error: message };
       }
 
@@ -838,9 +837,8 @@ export default function TasksView({
       />
 
       <UpgradeModal
-        isOpen={upgradeMessage !== null}
-        message={upgradeMessage ?? undefined}
-        onClose={() => setUpgradeMessage(null)}
+        notice={quotaNotice}
+        onClose={() => setQuotaNotice(null)}
       />
 
       <ShareLinkPanel

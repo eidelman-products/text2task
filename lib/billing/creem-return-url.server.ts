@@ -2,6 +2,6 @@ import "server-only";
 
 import { getCanonicalAppOrigin } from "@/lib/http/app-origin.server";
 
-export function getCreemReturnUrl(requestOrigin: string): string {
-  return new URL("/dashboard?checkout=success", getCanonicalAppOrigin(requestOrigin)).href;
+export function getCreemReturnUrl(requestOrigin: string, destination = "/dashboard?checkout=success"): string {
+  return new URL(destination, getCanonicalAppOrigin(requestOrigin)).href;
 }

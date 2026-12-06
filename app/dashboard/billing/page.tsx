@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import CreditPackButtons from "@/app/components/credit-pack-buttons";
+import { useAiUsageSummary } from "@/lib/ai/use-ai-usage-summary";
 import DashboardUserMenu from "@/app/components/dashboard/dashboard-user-menu";
 import { trackBeginCheckout } from "@/lib/analytics/events";
 
@@ -17,6 +19,10 @@ type BillingRecoveryNotice = {
 
 function getBillingRecoveryNotice(search: string): BillingRecoveryNotice | null {
   const params = new URLSearchParams(search);
+
+  if (params.get("credits") === "success") {
+    return { kind: "status", message: "Checkout complete. Your balance updates as soon as payment is confirmed." };
+  }
 
   switch (params.get("checkout_error")) {
     case "checkout_unavailable":
@@ -45,6 +51,7 @@ function getBillingRecoveryNotice(search: string): BillingRecoveryNotice | null 
 }
 
 export default function BillingPage() {
+  const { summary, refresh } = useAiUsageSummary();
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
@@ -87,7 +94,10 @@ export default function BillingPage() {
 
   useEffect(() => {
     setRecoveryNotice(getBillingRecoveryNotice(window.location.search));
-  }, []);
+    if (new URLSearchParams(window.location.search).get("credits") !== "success") return;
+    const timers = [2000, 5000, 10000].map((delay) => window.setTimeout(() => void refresh(), delay));
+    return () => timers.forEach(window.clearTimeout);
+  }, [refresh]);
 
   async function startCheckout() {
     if (isCheckoutLoading) return;
@@ -196,8 +206,8 @@ export default function BillingPage() {
 
             <div style={styles.planDescription}>
               {isPro
-                ? "Unlimited AI extracts, image extraction, CSV export, archive workflow, and dashboard analytics are unlocked."
-                : "Free users can use the workspace with limited access. Upgrade to unlock unlimited extracts and CSV export."}
+                ? "300 AI actions per billing period, plus CSV export."
+                : "30 AI actions over the lifetime of your account. Upgrade for 300 actions per billing period and CSV export."}
             </div>
           </div>
 
@@ -206,6 +216,24 @@ export default function BillingPage() {
             <div style={styles.priceNote}>{isPro ? "/ month" : "Free plan"}</div>
           </div>
         </div>
+
+        <section aria-labelledby="ai-usage-title" style={{ margin: "20px 0" }}>
+          <h2 id="ai-usage-title">AI usage</h2>
+          {summary ? (
+            <div aria-live="polite">
+              <p>{summary.used} of {summary.allowance} included actions used {summary.plan === "pro" ? "this billing period" : "over the life of your account"}.</p>
+              <p>{summary.resetAt ? `Renews ${formatBillingDate(summary.resetAt)}.` : "Your Free allowance is a one-time total."}</p>
+              <p>
+                {summary.creditBalance} purchased {summary.creditBalance === 1 ? "action" : "actions"} available.
+                {summary.nearestExpiry && ` Next expiry ${formatBillingDate(summary.nearestExpiry)}.`}
+              </p>
+            </div>
+          ) : (
+            <button type="button" onClick={() => void refresh()}>Refresh AI usage</button>
+          )}
+          <p>Credit packs are available on both plans, last 12 months, and are used after your plan allowance. Failed AI actions are free.</p>
+          <CreditPackButtons />
+        </section>
 
         <div style={styles.featureGrid}>
           <Feature title="AI text extraction" enabled />
@@ -285,6 +313,10 @@ export default function BillingPage() {
       </section>
     </main>
   );
+}
+
+function formatBillingDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
 }
 
 function Feature({ title, enabled }: { title: string; enabled: boolean }) {

@@ -2,15 +2,16 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
+import CreditPackButtons from "@/app/components/credit-pack-buttons";
+import type { AiQuotaNotice } from "@/lib/ai/usage-summary";
 import { trackBeginCheckout } from "@/lib/analytics/events";
 
 type Props = {
-  isOpen: boolean;
+  notice: AiQuotaNotice | null;
   onClose: () => void;
-  message?: string;
 };
 
-export default function UpgradeModal({ isOpen, onClose, message }: Props) {
+export default function UpgradeModal({ notice, onClose }: Props) {
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -52,7 +53,7 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
     onClose();
   }
 
-  if (!isOpen) return null;
+  if (!notice) return null;
 
   return (
     <AnimatePresence>
@@ -70,6 +71,9 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
         }}
       >
         <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ai-quota-title"
           initial={{ scale: 0.94, opacity: 0, y: 8 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.94, opacity: 0, y: 8 }}
@@ -103,6 +107,7 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
             </div>
 
             <h2
+              id="ai-quota-title"
               style={{
                 fontSize: 22,
                 fontWeight: 950,
@@ -111,7 +116,7 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
                 letterSpacing: "-0.04em",
               }}
             >
-              You&apos;ve reached your free limit
+              {notice.canBuyCredits ? "You’re out of AI actions" : "You’ve reached today’s suggestion limit"}
             </h2>
 
             <p
@@ -122,51 +127,13 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
                 margin: 0,
               }}
             >
-              {message ?? "You’ve used all 30 free AI actions. Upgrade to Pro for up to 100 AI actions per UTC day, CSV export, and full task management."}
+              {notice.message}
             </p>
 
-            <div
-              style={{
-                border: "1px solid rgba(99,102,241,0.14)",
-                background: "rgba(99,102,241,0.06)",
-                borderRadius: 16,
-                padding: 14,
-                display: "grid",
-                gap: 6,
-                marginTop: 4,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 900,
-                  color: "#312e81",
-                }}
-              >
-                Text2Task Pro
-              </div>
-
-              <div
-                style={{
-                  fontSize: 24,
-                  fontWeight: 950,
-                  color: "#0f172a",
-                  letterSpacing: "-0.04em",
-                }}
-              >
-                $12.90
-                <span
-                  style={{
-                    fontSize: 13,
-                    color: "#64748b",
-                    fontWeight: 700,
-                    marginLeft: 4,
-                  }}
-                >
-                  / month
-                </span>
-              </div>
-            </div>
+            {notice.canBuyCredits && <CreditPackButtons />}
+            {notice.canUpgrade && <p style={{ margin: 0, color: "#475569" }}>
+              Pro includes 300 AI actions per billing period for $12.90/month.
+            </p>}
           </div>
 
           {errorMessage ? (
@@ -216,7 +183,7 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
               Close
             </button>
 
-            <button
+            {notice.canUpgrade && <button
               type="button"
               onClick={handleUpgrade}
               disabled={isCheckoutLoading}
@@ -235,7 +202,7 @@ export default function UpgradeModal({ isOpen, onClose, message }: Props) {
               }}
             >
               {isCheckoutLoading ? "Opening checkout..." : "Upgrade to Pro"}
-            </button>
+            </button>}
           </div>
         </motion.div>
       </div>

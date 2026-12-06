@@ -177,7 +177,7 @@ describe("HomepageDemoReviewClient - demo_account_cta_clicked (Phase 1B)", () =>
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "30 total AI extracts included. No credit card required."
+        "30 lifetime AI actions included. No credit card required."
       )
     ).toBeInTheDocument();
     expect(screen.getByText("Website refresh")).toBeInTheDocument();

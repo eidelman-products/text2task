@@ -64,22 +64,31 @@ export function aiQuotaErrorResponse(error: unknown, headers?: HeadersInit) {
   if (!(error instanceof AiQuotaLimitError)) return null;
 
   const { plan, bucket, used, limit, remaining } = error.quota;
+  if (bucket === "pro_daily") {
+    return NextResponse.json({
+      success: false,
+      error: "AI_DAILY_LIMIT_REACHED",
+      message: "AI is temporarily unavailable for your account. Please try again tomorrow.",
+      plan,
+      upgrade_required: false,
+    }, { status: 402, headers });
+  }
+
   const messages = {
-    free_lifetime: `You have used your ${limit} free AI actions. Upgrade to Pro to continue.`,
-    free_suggestions_daily: `Free allows ${limit} task suggestions per UTC day. Try fewer tasks, wait until 00:00 UTC, or upgrade to Pro.`,
-    pro_daily: `Pro allows ${limit} AI actions per UTC day. Try a smaller suggestions batch or wait until 00:00 UTC.`,
-    pro_monthly: `Pro allows ${limit} AI actions per UTC calendar month. Try a smaller suggestions batch or wait until next month.`,
+    free_lifetime: "You’ve used your Free AI allowance. Add a credit pack or upgrade to Pro to continue.",
+    free_suggestions_daily: "You’ve reached today’s Free task suggestion limit. Try again tomorrow or upgrade to Pro.",
+    pro_monthly: "You’ve used your AI allowance for this billing period. Add a credit pack to continue, or wait for it to renew.",
   };
   return NextResponse.json({
     success: false,
-    error: plan === "free" ? "FREE_EXTRACT_LIMIT_REACHED"
-      : bucket === "pro_monthly" ? "AI_MONTHLY_LIMIT_REACHED" : "AI_DAILY_LIMIT_REACHED",
+    error: plan === "free" ? "FREE_EXTRACT_LIMIT_REACHED" : "AI_MONTHLY_LIMIT_REACHED",
     message: messages[bucket],
     plan,
     extract_count: used,
     extract_limit: limit,
     remaining_extracts: remaining,
     upgrade_required: plan === "free",
+    credit_packs_available: bucket !== "free_suggestions_daily",
   }, { status: 402, headers });
 }
 

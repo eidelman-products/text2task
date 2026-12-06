@@ -21,7 +21,7 @@ export default function HomepageFinalCtaSection({
           retyping.
         </h2>
         <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-slate-600">
-          Start free with 30 AI extracts included. Review and edit every
+          Start free with 30 lifetime AI actions included. Review and edit every
           project before saving.
         </p>
 
@@ -51,7 +51,7 @@ export default function HomepageFinalCtaSection({
         </div>
 
         <p className="mt-4 text-sm font-semibold text-slate-500">
-          30 free AI extracts. No credit card required.
+          30 lifetime AI actions. No credit card required.
         </p>
       </div>
     </section>

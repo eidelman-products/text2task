@@ -14,7 +14,7 @@ import { AI_TIMING_MS } from "@/lib/ai/quota-config.server";
 import type { AiProviderContext, AiProviderUsage } from "@/lib/ai/provider-usage.server";
 
 const mocks = vi.hoisted(() => {
-  const config: { monthly: number | null } = { monthly: null };
+  const config: { monthly: number | null } = { monthly: 300 };
   return {
   config,
   rpc: vi.fn(),
@@ -243,7 +243,7 @@ function chatResult(output: unknown) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.config.monthly = null;
+  mocks.config.monthly = 300;
   vi.stubEnv("OPENAI_API_KEY", "synthetic-test-key");
   vi.stubEnv("TEXT2TASK_CLIENT_SHARE_ENABLED", "true");
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -274,7 +274,7 @@ describe.each(routes)("$action", ({ send, provider, action, units }) => {
     expect(mocks.rpc).toHaveBeenNthCalledWith(1, "reserve_ai_action", {
       p_user_id: USER_ID, p_action: action, p_request_id: key, p_units: units,
       p_free_lifetime_limit: 30, p_free_suggestions_daily_limit: 20, p_pro_daily_limit: 100,
-      p_pro_monthly_limit: null, p_lease_ms: AI_TIMING_MS.reservationLease,
+      p_pro_monthly_limit: 300, p_lease_ms: AI_TIMING_MS.reservationLease,
     });
     expect(mocks.rpc.mock.invocationCallOrder[0]).toBeLessThan(provider.mock.invocationCallOrder[0]);
     expect(mocks.rpc.mock.invocationCallOrder[1]).toBeGreaterThan(provider.mock.invocationCallOrder[0]);
@@ -289,7 +289,7 @@ describe.each(routes)("$action", ({ send, provider, action, units }) => {
     expect(await response.json()).toEqual({
       success: false, error: "FREE_EXTRACT_LIMIT_REACHED", message: expect.stringMatching(/upgrade to Pro/i),
       plan: "free", extract_count: limit === 20 ? 20 : 31, extract_limit: limit,
-      remaining_extracts: 0, upgrade_required: true,
+      remaining_extracts: 0, upgrade_required: true, credit_packs_available: !suggestion(action),
     });
     expect(rows).toHaveLength(0);
     expect(provider).not.toHaveBeenCalled();
@@ -299,8 +299,9 @@ describe.each(routes)("$action", ({ send, provider, action, units }) => {
     ledger({ plan: "pro", actionsToday: 101 - units });
     const response = await send(randomUUID());
     expect(response.status).toBe(402);
-    expect(await response.json()).toMatchObject({
-      error: "AI_DAILY_LIMIT_REACHED", plan: "pro", extract_limit: 100, upgrade_required: false,
+    expect(await response.json()).toEqual({
+      success: false, error: "AI_DAILY_LIMIT_REACHED", plan: "pro", upgrade_required: false,
+      message: "AI is temporarily unavailable for your account. Please try again tomorrow.",
     });
     expect(provider).not.toHaveBeenCalled();
   });
@@ -445,7 +446,7 @@ it("retries an ambiguous confirmation for the same reservation", async () => {
   expect(mocks.extractText).toHaveBeenCalledTimes(1);
 });
 
-it("enforces the optional Pro calendar month across days and resets at the UTC month boundary", async () => {
+it("enforces the Pro calendar-month fallback across days and resets at the UTC month boundary", async () => {
   mocks.config.monthly = 2;
   let time = Date.parse("2026-01-30T23:59:59Z");
   ledger({ plan: "pro", now: () => time });
@@ -455,7 +456,7 @@ it("enforces the optional Pro calendar month across days and resets at the UTC m
   const rejection = await routes[0].send(randomUUID());
   expect(rejection.status).toBe(402);
   expect(await rejection.json()).toMatchObject({
-    error: "AI_MONTHLY_LIMIT_REACHED", extract_limit: 2, remaining_extracts: 0,
+    error: "AI_MONTHLY_LIMIT_REACHED", extract_limit: 2, remaining_extracts: 0, credit_packs_available: true,
   });
   expect(mocks.extractText).toHaveBeenCalledTimes(2);
   time = Date.parse("2026-02-01T00:00:00Z");

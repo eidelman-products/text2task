@@ -301,7 +301,7 @@ export default function ProfilePage() {
                   </h2>
                   <p style={styles.sideText}>
                     {isPro
-                      ? "Your unlimited workspace is active."
+                      ? "Your Pro workspace is active."
                       : "Upgrade when you are ready for the full workspace."}
                   </p>
                 </div>

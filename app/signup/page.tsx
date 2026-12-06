@@ -272,7 +272,10 @@ function SignupPageContent() {
           </div>
           <p style={noteTextStyle}>
             Use Google to open your workspace faster, or sign up with email and
-            confirm your address. You can start free with 30 AI extracts.
+            confirm your address. Free includes 30 lifetime AI actions. Pro includes
+            300 per billing period for $12.90/month. Either plan can add
+            100 actions for $5 or 300 for $12, valid for 12 months.
+            Failed AI actions do not use your balance.
           </p>
         </div>
 

@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { getAiQuotaNotice, type AiQuotaNotice } from "@/lib/ai/usage-summary";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
 import { getDefaultSelectedItemIds as selectDefaultItems } from "./project-update-ui-types";
 import type {
@@ -126,13 +127,14 @@ function getAnalyzeErrorMessage(status: number, fallback?: string) {
 function getAnalyzeResponseMessage(
   status: number,
   payload: AnalyzeProjectUpdateApiResponse | null,
-  onUpgradeRequired?: (message: string) => void,
+  onQuotaNotice?: (notice: AiQuotaNotice) => void,
 ) {
   const fallback = payload && !payload.ok
     ? ("message" in payload ? payload.message ?? payload.error : payload.error)
     : undefined;
-  if (status === 402 && payload && "upgrade_required" in payload && payload.upgrade_required && fallback) {
-    onUpgradeRequired?.(fallback);
+  if (status === 402) {
+    const notice = getAiQuotaNotice(payload);
+    if (notice) onQuotaNotice?.(notice);
   }
   return getAnalyzeErrorMessage(status, fallback);
 }
@@ -256,7 +258,7 @@ function getApplyFocusTaskId(payload: ApplyProjectUpdateResult) {
   return null;
 }
 
-export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) {
+export function useProjectUpdate(onQuotaNotice?: (notice: AiQuotaNotice) => void) {
   const [uiState, setUIState] = useState<ProjectUpdateUIState>({
     modal: {
       isOpen: false,
@@ -817,7 +819,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
         | null;
 
       if (!response.ok || !payload?.ok) {
-        throw new Error(getAnalyzeResponseMessage(response.status, payload, onUpgradeRequired));
+        throw new Error(getAnalyzeResponseMessage(response.status, payload, onQuotaNotice));
       }
 
       setUIState((prev) => ({
@@ -874,7 +876,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
         },
       }));
     }
-  }, [uiState, setAnalysisError, onUpgradeRequired]);
+  }, [uiState, setAnalysisError, onQuotaNotice]);
 
   const analyzeImageUpdate = useCallback(async () => {
     const { modal, form } = uiState;
@@ -945,7 +947,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
         | null;
 
       if (!response.ok || !payload?.ok) {
-        throw new Error(getAnalyzeResponseMessage(response.status, payload, onUpgradeRequired));
+        throw new Error(getAnalyzeResponseMessage(response.status, payload, onQuotaNotice));
       }
 
       const result = {
@@ -996,7 +998,7 @@ export function useProjectUpdate(onUpgradeRequired?: (message: string) => void) 
         },
       }));
     }
-  }, [uiState, setAnalysisError, onUpgradeRequired]);
+  }, [uiState, setAnalysisError, onQuotaNotice]);
 
   const analyzeCurrentUpdate = useCallback(async () => {
     if (uiState.form.inputMethod === "image") {
