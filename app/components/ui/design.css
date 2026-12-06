@@ -208,9 +208,17 @@ html:has(.tt-dialog[open]) { overflow: hidden; }
 .tt-meter { display: grid; gap: 7px; font-size: 12px; }
 .tt-meter[data-variant="compact"] { padding: 12px; border-radius: var(--tt-radius-button); }
 .tt-meter[data-variant="expanded"] { font-size: 14px; gap: 10px; }
-.tt-meter-heading, .tt-meter dd, .tt-meter dt { margin: 0; }
-.tt-meter-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-weight: 600; }
-.tt-meter dl { display: grid; gap: 4px; margin: 0; color: var(--tt-text-2); }
-.tt-meter dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; }
-.tt-meter .tt-meter-exhausted { color: var(--tt-danger-on-soft); font-weight: 600; }
+.tt-meter-heading { font-weight: 600; }
+.tt-meter-balance {
+  color: var(--tt-ink);
+  font-family: var(--font-heading), system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.tt-meter[data-variant="expanded"] .tt-meter-balance { font-size: 24px; }
+.tt-meter-balance[data-state="low"] { color: var(--tt-warning-on-soft); }
+.tt-meter-balance[data-state="exhausted"] { color: var(--tt-danger-on-soft); }
+.tt-meter-detail { color: var(--tt-text-2); }
+.tt-meter-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .tt-meter .tt-meter-link { width: fit-content; color: var(--tt-brand-on-soft); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }

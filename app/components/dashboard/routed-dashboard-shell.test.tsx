@@ -90,7 +90,8 @@ describe("RoutedDashboardShell", () => {
       </RoutedDashboardShell>
     );
 
-    expect(await screen.findByText("12 / 30")).toBeVisible();
+    expect(await screen.findByText("18 AI actions left")).toBeVisible();
+    expect(screen.getByText("12 of 30 free · lifetime")).toBeVisible();
     const trigger = screen.getByRole("button", { name: /Account & billing/i });
     await userEvent.click(trigger);
     expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/dashboard/profile");

@@ -14,7 +14,7 @@ import "./ui-kit.css";
 
 const today = parseDateOnly("2026-12-02") ?? undefined;
 const free: AiUsageSummary = {
-  plan: "free", used: 12, allowance: 30, resetAt: null, creditBalance: 0, nearestExpiry: null, actionsLeft: 18,
+  plan: "free", used: 10, allowance: 30, resetAt: null, creditBalance: 0, nearestExpiry: null, actionsLeft: 20,
 };
 const pro: AiUsageSummary = {
   ...free, plan: "pro", used: 125, allowance: 300, resetAt: "2026-12-25T12:00:00Z", actionsLeft: 175,
@@ -22,8 +22,11 @@ const pro: AiUsageSummary = {
 const plans = [
   { title: "Free", summary: free },
   { title: "Pro", summary: pro },
-  { title: "Free with credits", summary: { ...free, used: 30, creditBalance: 25, nearestExpiry: "2027-01-20T12:00:00Z", actionsLeft: 25 } },
-  { title: "Exhausted", summary: { ...pro, used: 300, actionsLeft: 0 } },
+  { title: "Free with credits", summary: { ...free, creditBalance: 100, nearestExpiry: "2027-12-20T12:00:00Z", actionsLeft: 120 } },
+  { title: "Low Free balance", summary: { ...free, used: 25, actionsLeft: 5 } },
+  { title: "Low Pro balance", summary: { ...pro, used: 270, actionsLeft: 30 } },
+  { title: "Exhausted Free", summary: { ...free, used: 30, actionsLeft: 0 } },
+  { title: "Exhausted Pro", summary: { ...pro, used: 300, actionsLeft: 0 } },
 ];
 const colors = [
   ["Brand", "brand"], ["Brand hover", "brand-hover"], ["Brand soft", "brand-soft"], ["On brand soft", "brand-on-soft"],
@@ -144,7 +147,7 @@ export default function UiKit() {
             <div key={title} className="tt-kit-section">
               <h3 className="tt-heading">{title}</h3>
               <AiActionsMeter summary={summary} />
-              <AiActionsMeter summary={summary} variant="expanded" linkToBilling={false} />
+              <AiActionsMeter summary={summary} variant="expanded" />
             </div>
           ))}
           <AiActionsMeter summary={null} plan="free" loading />

@@ -1,7 +1,14 @@
 import Link from "next/link";
 import type { AiUsageSummary } from "@/lib/ai/usage-summary";
-import { formatBillingDate } from "@/lib/ai/format-billing-date";
 import { Card, ProgressBar } from "./primitives";
+
+const renewalDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const expiryMonth = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" });
+
+function getBalanceState({ actionsLeft, allowance, creditBalance }: AiUsageSummary) {
+  if (actionsLeft === 0) return "exhausted";
+  return actionsLeft <= Math.max(5, (allowance + creditBalance) * 0.1) ? "low" : "available";
+}
 
 export function AiActionsMeter({
   summary,
@@ -18,48 +25,53 @@ export function AiActionsMeter({
 }) {
   const currentPlan = summary?.plan ?? plan;
   const planLabel = currentPlan ? currentPlan === "pro" ? "Pro plan" : "Free plan" : "AI actions";
-  const expanded = variant === "expanded";
+  const balanceState = summary && getBalanceState(summary);
+  const needsMore = balanceState === "low" || balanceState === "exhausted";
+  const billingLabel = needsMore ? "Get more actions" : currentPlan === "free" ? "Upgrade to Pro" : "View billing";
 
   return (
     <Card className="tt-meter" data-variant={variant}>
-      <div className="tt-meter-heading">
-        <strong>{planLabel}</strong>
-        {summary && (
-          <span>
-            {expanded ? `${summary.used} of ${summary.allowance} included actions used` : `${summary.used} / ${summary.allowance}`}
-          </span>
-        )}
-      </div>
       {summary ? (
         <>
+          <p className="tt-meter-balance" data-state={balanceState}>
+            {balanceState === "exhausted"
+              ? "No AI actions left"
+              : `${summary.actionsLeft} AI ${summary.actionsLeft === 1 ? "action" : "actions"} left`}
+          </p>
           <ProgressBar
             label={`${summary.used} of ${summary.allowance} included AI actions used`}
             value={summary.used}
             max={summary.allowance}
             showValue={false}
           />
-          <dl>
-            <div>
-              <dt>{summary.resetAt || summary.plan === "pro" ? "Renews" : "Included actions"}</dt>
-              <dd>{summary.resetAt
-                ? <time dateTime={summary.resetAt}>{formatBillingDate(summary.resetAt)}</time>
-                : summary.plan === "free" ? "Lifetime total" : "Date unavailable"}</dd>
-            </div>
-            <div><dt>Purchased actions</dt><dd>{summary.creditBalance}</dd></div>
-            {summary.nearestExpiry && (
-              <div>
-                <dt>Next expiry</dt>
-                <dd><time dateTime={summary.nearestExpiry}>{formatBillingDate(summary.nearestExpiry)}</time></dd>
-              </div>
+          <p className="tt-meter-detail">
+            {summary.used} of {summary.allowance}
+            {summary.plan === "free" ? " free · lifetime" : summary.resetAt && (
+              <> · renews <time dateTime={summary.resetAt}>{renewalDate.format(new Date(summary.resetAt))}</time></>
             )}
-          </dl>
-          {summary.actionsLeft === 0 && <p className="tt-meter-exhausted">No AI actions left</p>}
+          </p>
+          {summary.creditBalance > 0 && (
+            <p className="tt-meter-detail">
+              +{summary.creditBalance} purchased
+              {summary.nearestExpiry && (
+                <> · expires <time dateTime={summary.nearestExpiry}>{expiryMonth.format(new Date(summary.nearestExpiry))}</time></>
+              )}
+            </p>
+          )}
         </>
-      ) : <p role="status">{loading ? "Loading AI usage…" : "Usage unavailable"}</p>}
+      ) : (
+        <>
+          <strong className="tt-meter-heading">{planLabel}</strong>
+          <p role="status">{loading ? "Loading AI usage…" : "Usage unavailable"}</p>
+        </>
+      )}
       {linkToBilling && (
-        <Link href="/dashboard/billing" className="tt-meter-link tt-focus">
-          {currentPlan === "free" ? "Upgrade to Pro" : "View billing"}
-        </Link>
+        <div className="tt-meter-links">
+          <Link href="/dashboard/billing" className="tt-meter-link tt-focus">{billingLabel}</Link>
+          {balanceState === "exhausted" && currentPlan === "free" && (
+            <Link href="/dashboard/billing" className="tt-meter-link tt-focus">Upgrade to Pro</Link>
+          )}
+        </div>
       )}
     </Card>
   );
