@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text2Task · Link ready</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FB}
+a{color:#0071FD;text-decoration:none}a:hover{color:#005FE0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #F7F8FB; font-family: Inter, system-ui, sans-serif; color: #041835; font-size: 14px">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
+    <div style="width: 248px; background: #FFFFFF; border-right: 1px solid #E4E8F0"></div>
+    <div style="flex: 1; padding: 40px; display: flex; flex-direction: column; gap: 16px">
+      <div style="width: 360px; height: 28px; border-radius: 6px; background: #E4E8F0"></div>
+      <div style="height: 260px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E4E8F0"></div>
+    </div>
+  </div>
+  <div style="position: relative; min-height: 100vh; box-sizing: border-box; background: rgba(4, 24, 53, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 64px 24px">
+    <div role="dialog" aria-labelledby="sm-title" style="width: 100%; max-width: 560px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 24px 64px rgba(4, 24, 53, 0.25); overflow: hidden">
+      <header style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px">
+        <div style="display: flex; gap: 12px; align-items: center">
+          <span style="width: 40px; height: 40px; border-radius: 50%; background: #EAF7EF; color: #087443; display: grid; place-items: center">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span>
+          <div>
+            <h1 id="sm-title" style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 700">Link ready</h1>
+            <p style="margin: 2px 0 0; font-size: 13px; color: #5F6C84">Send it to Dana any way you like.</p>
+          </div>
+        </div>
+        <button aria-label="Close" style="width: 32px; height: 32px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; color: #3B4A63; font-size: 16px; cursor: pointer">×</button>
+      </header>
+
+      <div style="padding: 0 24px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; gap: 8px">
+          <input readonly value="text2task.com/share/daABEVYgyP" aria-label="Client link" style="flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #E4E8F0; border-radius: 8px; background: #F7F8FB; font: inherit; color: #041835">
+          <button style="height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: #0071FD; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Copy link</button>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+          <button style="height: 36px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835">WhatsApp</button>
+          <button style="height: 36px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835">Email</button>
+          <a href="ClientPage.dc.html" style="display: grid; place-items: center; height: 36px; border: 1px solid #E4E8F0; border-radius: 8px; color: #041835; font-size: 13px; font-weight: 600">Preview</a>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; border: 1px solid #E4E8F0; border-radius: 10px; padding: 12px 14px; font-size: 13px">
+          <div style="display: flex; justify-content: space-between"><span style="color: #5F6C84">Status</span><span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #087443"><span style="width: 7px; height: 7px; border-radius: 50%; background: #12A150"></span>Active</span></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #5F6C84">Last viewed</span><span>Not opened yet</span></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #5F6C84">Client messages</span><span>On</span></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #5F6C84">Expires</span><a href="#" style="font-weight: 600">Never · Change</a></div>
+        </div>
+        <a href="Share.dc.html" style="font-size: 13px; font-weight: 600">Edit what Dana sees</a>
+      </div>
+
+      <details style="border-top: 1px solid #EEF1F6; padding: 14px 24px; background: #FBFCFE">
+        <summary style="cursor: pointer; font-size: 13px; font-weight: 600; color: #3B4A63">Link security</summary>
+        <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 12px">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px"><span style="color: #3B4A63">Pause the link. You can turn it back on.</span><button style="height: 32px; padding: 0 12px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835">Pause</button></div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px"><span style="color: #3B4A63">New link address. The old one stops working.</span><button style="height: 32px; padding: 0 12px; border: 1px solid #F5C2BD; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #B42318">Replace link</button></div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px"><span style="color: #3B4A63">Turn off for good. Cannot be undone.</span><button style="height: 32px; padding: 0 12px; border: 1px solid #F5C2BD; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #B42318">Revoke</button></div>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

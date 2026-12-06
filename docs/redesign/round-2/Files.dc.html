@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text2Task · Files and links</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FB}
+a{color:#0071FD;text-decoration:none}a:hover{color:#005FE0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #F7F8FB; font-family: Inter, system-ui, sans-serif; color: #041835; font-size: 14px">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
+    <div style="width: 248px; background: #FFFFFF; border-right: 1px solid #E4E8F0"></div>
+    <div style="flex: 1; padding: 40px; display: flex; flex-direction: column; gap: 16px">
+      <div style="width: 360px; height: 28px; border-radius: 6px; background: #E4E8F0"></div>
+      <div style="height: 260px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E4E8F0"></div>
+    </div>
+  </div>
+  <div style="position: relative; min-height: 100vh; box-sizing: border-box; background: rgba(4, 24, 53, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 64px 24px">
+    <div role="dialog" aria-labelledby="files-title" style="width: 100%; max-width: 680px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 24px 64px rgba(4, 24, 53, 0.25); overflow: hidden">
+      <header style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #EEF1F6">
+        <div>
+          <h1 id="files-title" style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 700">Files &amp; links</h1>
+          <p style="margin: 4px 0 0; font-size: 13px; color: #5F6C84">Sweet Corner Bakery · Homepage &amp; holiday menu</p>
+        </div>
+        <button aria-label="Close" style="width: 32px; height: 32px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; color: #3B4A63; font-size: 16px; cursor: pointer">×</button>
+      </header>
+
+      <div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 16px">
+        <div style="border: 1.5px dashed #C9D1DE; border-radius: 10px; padding: 18px; display: flex; align-items: center; gap: 14px; background: #FBFCFE">
+          <span style="width: 40px; height: 40px; flex: none; border-radius: 10px; background: #EAF3FF; color: #0071FD; display: grid; place-items: center">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+          </span>
+          <div style="flex: 1; min-width: 0"><div style="font-weight: 600">Drop files here</div><div style="font-size: 13px; color: #5F6C84">Images, PDF, DOCX, XLSX, TXT, CSV · up to 10 MB</div></div>
+          <button style="height: 34px; padding: 0 12px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835">Browse</button>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <button style="height: 34px; padding: 0 12px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835">+ Link</button>
+          <button style="height: 34px; padding: 0 12px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835">+ Note</button>
+        </div>
+
+        <div style="display: flex; flex-direction: column; border: 1px solid #E4E8F0; border-radius: 10px; overflow: hidden">
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #EEF1F6">
+            <span style="width: 36px; height: 36px; flex: none; border-radius: 8px; background: #EAF3FF; color: #0059D1; display: grid; place-items: center; font-size: 10px; font-weight: 700">PNG</span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span dir="auto" style="font-weight: 500; text-align: left">נו, ביס! – לוגו עגלת הבורגר.png</span><span style="font-size: 12px; color: #5F6C84">Logo · 1.7 MB · added today</span></span>
+            <span style="font-size: 11px; font-weight: 600; color: #087443; background: #EAF7EF; border-radius: 4px; padding: 2px 6px">Shared with client</span>
+            <button style="height: 30px; padding: 0 10px; border: 0; background: transparent; color: #0071FD; font: inherit; font-size: 13px; font-weight: 600">Open</button>
+            <button aria-label="More actions" style="width: 30px; height: 30px; border: 0; background: transparent; border-radius: 6px; color: #5F6C84; font-size: 16px">⋯</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #EEF1F6">
+            <span style="width: 36px; height: 36px; flex: none; border-radius: 8px; background: #EEF1F6; color: #3B4A63; display: grid; place-items: center; font-size: 10px; font-weight: 700">DOC</span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span dir="auto" style="font-weight: 500; text-align: left">תוכנית עבודה לוועד המקומי.docx</span><span style="font-size: 12px; color: #5F6C84">File · 41.9 KB · added today</span></span>
+            <button style="height: 30px; padding: 0 10px; border: 0; background: transparent; color: #0071FD; font: inherit; font-size: 13px; font-weight: 600">Open</button>
+            <button aria-label="More actions" style="width: 30px; height: 30px; border: 0; background: transparent; border-radius: 6px; color: #5F6C84; font-size: 16px">⋯</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #EEF1F6">
+            <span style="width: 36px; height: 36px; flex: none; border-radius: 8px; background: #EEF1F6; color: #3B4A63; display: grid; place-items: center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 500">Current website</span><span style="font-size: 12px; color: #5F6C84">sweetcornerbakery.com</span></span>
+            <button style="height: 30px; padding: 0 10px; border: 0; background: transparent; color: #0071FD; font: inherit; font-size: 13px; font-weight: 600">Open</button>
+            <button aria-label="More actions" style="width: 30px; height: 30px; border: 0; background: transparent; border-radius: 6px; color: #5F6C84; font-size: 16px">⋯</button>
+          </div>
+          <div style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px">
+            <span style="width: 36px; height: 36px; flex: none; border-radius: 8px; background: #FFF4E0; color: #8A4B00; display: grid; place-items: center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v12l-4 4H5z"/><path d="M9 9h6M9 13h4"/></svg></span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 500">Brand colors</span><span style="font-size: 13px; color: #3B4A63">Red #B3261E, cream #FBF3E4. Keep the logo on cream backgrounds.</span></span>
+            <button aria-label="More actions" style="width: 30px; height: 30px; border: 0; background: transparent; border-radius: 6px; color: #5F6C84; font-size: 16px">⋯</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

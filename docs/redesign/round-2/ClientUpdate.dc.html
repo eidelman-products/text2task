@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text2Task · Client update review</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FB}
+a{color:#0071FD;text-decoration:none}a:hover{color:#005FE0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #F7F8FB; font-family: Inter, system-ui, sans-serif; color: #041835; font-size: 14px">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
+    <div style="width: 248px; background: #FFFFFF; border-right: 1px solid #E4E8F0"></div>
+    <div style="flex: 1; padding: 40px; display: flex; flex-direction: column; gap: 16px">
+      <div style="width: 360px; height: 28px; border-radius: 6px; background: #E4E8F0"></div>
+      <div style="height: 260px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E4E8F0"></div>
+      <div style="height: 200px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E4E8F0"></div>
+    </div>
+  </div>
+  <div style="position: relative; min-height: 100vh; box-sizing: border-box; background: rgba(4, 24, 53, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 56px 24px">
+    <div role="dialog" aria-labelledby="cu-title" style="width: 100%; max-width: 920px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 24px 64px rgba(4, 24, 53, 0.25); overflow: hidden">
+      <header style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #EEF1F6">
+        <div>
+          <h1 id="cu-title" style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 700">Client update</h1>
+          <p style="margin: 4px 0 0; font-size: 13px; color: #5F6C84">Sweet Corner Bakery · Homepage &amp; holiday menu</p>
+        </div>
+        <button aria-label="Close" style="width: 32px; height: 32px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; color: #3B4A63; font-size: 16px; cursor: pointer">×</button>
+      </header>
+
+      <div style="display: flex; flex-wrap: wrap">
+        <section style="flex: 1 1 300px; min-width: 0; padding: 20px 24px; border-right: 1px solid #EEF1F6; display: flex; flex-direction: column; gap: 12px; background: #FBFCFE">
+          <div role="tablist" style="display: flex; background: #EEF1F6; border-radius: 8px; padding: 3px; align-self: flex-start">
+            <button role="tab" aria-selected="false" style="height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 13px; font-weight: 500; color: #3B4A63">Text</button>
+            <button role="tab" aria-selected="true" style="height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(4,24,53,.08); font: inherit; font-size: 13px; font-weight: 600; color: #041835">Screenshot</button>
+          </div>
+          <button aria-label="Enlarge screenshot" style="display: block; padding: 14px; border: 1px solid #E4E8F0; border-radius: 10px; background: #FFFFFF; text-align: left; font: inherit; color: #3B4A63; cursor: zoom-in">
+            <span style="display: block; font-family: ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.6">Hi again! The holiday menu looks great.<br>Please also add our Instagram link to the footer.<br>And can we move the deadline to December 10?<br>Thanks, Dana</span>
+          </button>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5F6C84"><span>Screenshot_560.png · 11 KB</span><a href="#" style="font-weight: 600">Replace</a></div>
+        </section>
+
+        <section style="flex: 1.4 1 380px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; align-items: center; justify-content: space-between">
+            <h2 style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 16px; font-weight: 700">3 changes found</h2>
+            <span style="font-size: 12px; font-weight: 600; color: #4A2FD6; background: #F0EDFF; border-radius: 6px; padding: 3px 8px">AI suggestion · you decide</span>
+          </div>
+
+          <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #E4E8F0; border-radius: 10px">
+            <input type="checkbox" checked style="width: 16px; height: 16px; margin-top: 2px; accent-color: #0071FD">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 11px; font-weight: 600; color: #087443; background: #EAF7EF; border-radius: 4px; padding: 2px 6px; align-self: flex-start">Mark done</span>
+              <span style="font-weight: 500">Add the new holiday menu</span>
+              <span style="font-size: 12px; color: #5F6C84">“The holiday menu looks great”</span>
+            </span>
+          </label>
+          <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #E4E8F0; border-radius: 10px">
+            <input type="checkbox" checked style="width: 16px; height: 16px; margin-top: 2px; accent-color: #0071FD">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 11px; font-weight: 600; color: #0059D1; background: #EAF3FF; border-radius: 4px; padding: 2px 6px; align-self: flex-start">New task</span>
+              <span style="font-weight: 500">Add Instagram link to the footer</span>
+              <span style="font-size: 12px; color: #5F6C84">“Please also add our Instagram link to the footer”</span>
+            </span>
+          </label>
+          <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #E4E8F0; border-radius: 10px">
+            <input type="checkbox" checked style="width: 16px; height: 16px; margin-top: 2px; accent-color: #0071FD">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 11px; font-weight: 600; color: #8A4B00; background: #FFF4E0; border-radius: 4px; padding: 2px 6px; align-self: flex-start">Deadline</span>
+              <span style="font-weight: 500"><span style="color: #5F6C84; text-decoration: line-through">Fri, Dec 4</span> → Thu, Dec 10</span>
+              <span style="font-size: 12px; color: #5F6C84">“Can we move the deadline to December 10?”</span>
+            </span>
+          </label>
+          <button style="align-self: flex-start; border: 0; background: transparent; padding: 0; color: #0071FD; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">+ Add a change manually</button>
+        </section>
+      </div>
+
+      <footer style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid #EEF1F6; background: #FBFCFE">
+        <span style="margin-right: auto; font-size: 13px; color: #5F6C84">3 of 3 selected</span>
+        <button style="height: 38px; padding: 0 14px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 600; color: #041835; cursor: pointer">Cancel</button>
+        <button style="height: 38px; padding: 0 18px; border: 0; border-radius: 8px; background: #0071FD; font: inherit; font-weight: 600; color: #FFFFFF; cursor: pointer">Apply 3 changes</button>
+      </footer>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
