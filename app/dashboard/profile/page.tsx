@@ -3,11 +3,10 @@
 import {
   type FormEvent,
   useEffect,
-  useMemo,
   useState,
   type CSSProperties,
 } from "react";
-import DashboardUserMenu from "@/app/components/dashboard/dashboard-user-menu";
+import RoutedDashboardShell from "@/app/components/dashboard/routed-dashboard-shell";
 
 type AccountInfo = {
   id: string;
@@ -31,6 +30,12 @@ const initialFeedbackForm: FeedbackFormState = {
   feedbackText: "",
   publicPermission: true,
 };
+
+function getSuggestedDisplayName(email: string | undefined) {
+  const clean = (email?.split("@")[0] ?? "").replace(/[._-]+/g, " ").trim();
+  if (!clean) return "";
+  return clean.split(/\s+/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+}
 
 export default function ProfilePage() {
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -65,6 +70,12 @@ export default function ProfilePage() {
             plan: data.plan === "pro" ? "pro" : "free",
             created_at: data.created_at || null,
           });
+          const suggestedName = getSuggestedDisplayName(data.email);
+          if (suggestedName) {
+            setFeedbackForm((current) => current.displayName.trim()
+              ? current
+              : { ...current, displayName: suggestedName });
+          }
         }
       } catch (error) {
         console.error(error);
@@ -81,36 +92,6 @@ export default function ProfilePage() {
   const isPro = account?.plan === "pro";
   const planLabel = isLoading ? "Loading" : isPro ? "Pro plan" : "Free plan";
   const memberSince = formatMemberSince(account?.created_at);
-
-  const suggestedDisplayName = useMemo(() => {
-    if (!account?.email) return "";
-
-    const localPart = account.email.split("@")[0] || "";
-    const clean = localPart
-      .replace(/[._-]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    if (!clean) return "";
-
-    return clean
-      .split(" ")
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ");
-  }, [account?.email]);
-
-  useEffect(() => {
-    if (!suggestedDisplayName) return;
-
-    setFeedbackForm((current) => {
-      if (current.displayName.trim()) return current;
-
-      return {
-        ...current,
-        displayName: suggestedDisplayName,
-      };
-    });
-  }, [suggestedDisplayName]);
 
   useEffect(() => {
     if (!isFeedbackModalOpen) return;
@@ -231,12 +212,8 @@ export default function ProfilePage() {
   }
 
   return (
-    <main style={styles.page}>
+    <RoutedDashboardShell email={account?.email} plan={account?.plan} activeDestination="profile" activeLabel="Profile">
       <style>{responsiveCss}</style>
-
-      <div style={styles.accountMenu}>
-        <DashboardUserMenu />
-      </div>
 
       <section className="account-center-shell" style={styles.shell}>
         <header style={styles.heroCard}>
@@ -505,7 +482,7 @@ export default function ProfilePage() {
           </section>
         </div>
       ) : null}
-    </main>
+    </RoutedDashboardShell>
   );
 }
 
@@ -567,26 +544,10 @@ const responsiveCss = `
 `;
 
 const styles: Record<string, CSSProperties> = {
-  page: {
-    minHeight: "100vh",
-    padding: "32px",
-    background:
-      "linear-gradient(180deg, #ffffff 0%, #f8fafc 56%, #ffffff 100%)",
-    color: "#0f172a",
-    boxSizing: "border-box",
-  },
-
-  accountMenu: {
-    position: "fixed",
-    top: 24,
-    right: 32,
-    zIndex: 1000,
-  },
-
   shell: {
     width: "100%",
     maxWidth: 1060,
-    margin: "58px auto 0",
+    margin: "0 auto",
   },
 
   heroCard: {

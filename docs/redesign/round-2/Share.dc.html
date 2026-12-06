@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text2Task · Share with client</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FB}
+a{color:#0071FD;text-decoration:none}a:hover{color:#005FE0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #F7F8FB; font-family: Inter, system-ui, sans-serif; color: #041835; font-size: 14px">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
+    <div style="width: 248px; background: #FFFFFF; border-right: 1px solid #E4E8F0"></div>
+    <div style="flex: 1; padding: 40px; display: flex; flex-direction: column; gap: 16px">
+      <div style="width: 360px; height: 28px; border-radius: 6px; background: #E4E8F0"></div>
+      <div style="height: 260px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E4E8F0"></div>
+    </div>
+  </div>
+  <div style="position: relative; min-height: 100vh; box-sizing: border-box; background: rgba(4, 24, 53, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 48px 24px">
+    <div role="dialog" aria-labelledby="share-title" style="width: 100%; max-width: 940px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 24px 64px rgba(4, 24, 53, 0.25); overflow: hidden">
+      <header style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px; border-bottom: 1px solid #EEF1F6">
+        <div>
+          <h1 id="share-title" style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 700">Share progress with your client</h1>
+          <p style="margin: 4px 0 0; font-size: 13px; color: #5F6C84">Dana gets a private link. No account needed.</p>
+        </div>
+        <button aria-label="Close" style="width: 32px; height: 32px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; color: #3B4A63; font-size: 16px; cursor: pointer">×</button>
+      </header>
+
+      <div style="display: flex; flex-wrap: wrap">
+        <section style="flex: 1 1 400px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 18px">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="share-msg" style="font-size: 13px; font-weight: 600">Message to Dana <span style="font-weight: 400; color: #5F6C84">(optional)</span></label>
+            <textarea id="share-msg" style="min-height: 76px; padding: 10px 12px; border: 1px solid #E4E8F0; border-radius: 8px; font: inherit; color: #041835; resize: vertical">Here is the logo for review. Holiday menu is live!</textarea>
+          </div>
+          <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+            <legend style="font-size: 13px; font-weight: 600; margin-bottom: 8px">What Dana sees</legend>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="accent-color: #0071FD">Progress and tasks</label>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="accent-color: #0071FD">Deadline</label>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" style="accent-color: #0071FD">Budget</label>
+          </fieldset>
+          <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+            <legend style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Files</legend>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="accent-color: #0071FD"><span dir="auto">נו, ביס! – לוגו עגלת הבורגר.png</span></label>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" style="accent-color: #0071FD"><span dir="auto">תוכנית עבודה לוועד המקומי.docx</span></label>
+          </fieldset>
+          <fieldset style="border: 0; margin: 0; padding: 14px 0 0; border-top: 1px solid #EEF1F6; display: flex; flex-direction: column; gap: 8px">
+            <legend style="font-size: 13px; font-weight: 600; float: left; width: 100%; margin-bottom: 8px">Options</legend>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" checked style="accent-color: #0071FD">Let Dana reply with messages</label>
+            <label style="display: flex; align-items: center; gap: 10px"><input type="checkbox" style="accent-color: #0071FD">Protect with a PIN</label>
+          </fieldset>
+        </section>
+
+        <section style="flex: 1 1 340px; min-width: 0; padding: 20px 24px; background: #F7F8FB; border-left: 1px solid #EEF1F6; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 600; color: #5F6C84">Preview</span>
+          <div style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <div style="font-family: 'DM Sans', sans-serif; font-size: 16px; font-weight: 700">Homepage &amp; holiday menu</div>
+            <div style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; height: 6px; background: #EEF1F6; border-radius: 3px"><span style="display: block; width: 25%; height: 6px; background: #0071FD; border-radius: 3px"></span></span><span style="font-size: 12px; color: #5F6C84">1 of 4 done</span></div>
+            <div style="font-size: 13px; color: #3B4A63; background: #F7F8FB; border-radius: 8px; padding: 8px 10px">Here is the logo for review. Holiday menu is live!</div>
+            <div style="font-size: 13px; color: #3B4A63">Due Thu, Dec 10 · 1 file</div>
+          </div>
+          <a href="ClientPage.dc.html" style="font-size: 13px; font-weight: 600">Open full preview</a>
+        </section>
+      </div>
+
+      <footer style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid #EEF1F6; background: #FBFCFE">
+        <button style="height: 38px; padding: 0 14px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 600; color: #041835; cursor: pointer">Cancel</button>
+        <a href="ShareManage.dc.html" style="display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 8px; background: #0071FD; color: #FFFFFF; font-weight: 600">Create link</a>
+      </footer>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

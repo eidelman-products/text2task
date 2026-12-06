@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { CSSProperties, ChangeEvent, MouseEvent } from "react";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
@@ -22,6 +22,9 @@ import {
   type TaskResource,
   type TaskResourceType,
 } from "./resource-api";
+
+// The portal host exists after hydration.
+function subscribeToHydration() { return () => {}; }
 
 type ResourceManagerModalProps = {
   isOpen: boolean;
@@ -82,7 +85,7 @@ export default function ResourceManagerModal({
   onClose,
   onResourcesChanged,
 }: ResourceManagerModalProps) {
-  const [isMounted, setIsMounted] = useState(false);
+  const isHydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
 
   const [resources, setResources] = useState<TaskResource[]>([]);
   const [activeTab, setActiveTab] = useState<ResourceTab>("link");
@@ -149,10 +152,6 @@ export default function ResourceManagerModal({
   }, [resources]);
 
   useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  useEffect(() => {
     if (!isOpen) return;
 
     void loadResources();
@@ -189,7 +188,7 @@ export default function ResourceManagerModal({
     };
   }, [isOpen, isBusy, onClose, resourcePendingDelete]);
 
-  if (!isMounted || !isOpen) return null;
+  if (!isHydrated || !isOpen) return null;
 
   function syncResources(nextResources: TaskResource[]) {
     setResources(nextResources);

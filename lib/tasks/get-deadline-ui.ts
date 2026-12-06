@@ -37,7 +37,7 @@ function startOfDay(date: Date) {
   return d;
 }
 
-function differenceInCalendarDays(target: Date, base: Date) {
+export function differenceInCalendarDays(target: Date, base: Date) {
   const targetStart = startOfDay(target).getTime();
   const baseStart = startOfDay(base).getTime();
   const msPerDay = 1000 * 60 * 60 * 24;

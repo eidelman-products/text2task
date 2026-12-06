@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { DashboardButton } from "../../ui/button";
 import { fieldLabel, inputBase, row, stack } from "../../ui/styles";
@@ -122,15 +122,17 @@ export function ShareLinkQuickShare({
   // it alone (without clicking Share update) never persists, so a
   // reopen/refresh must always reflect the link's own last-PERSISTED
   // value, never a discarded local draft.
-  useEffect(() => {
+  const draftKey = JSON.stringify([link?.id, link?.configurationVersion, initialHasPin, initialCommentsEnabled]);
+  const [previousDraftKey, setPreviousDraftKey] = useState(draftKey);
+  if (previousDraftKey !== draftKey) {
+    setPreviousDraftKey(draftKey);
     setUpdateBody("");
     setPinEnabled(initialHasPin);
     setPinValue("");
     setPinError(null);
     setSelectedAttachmentIds(new Set(mappedResources.map((resource) => resource.resourceId)));
     setCommentsEnabled(initialCommentsEnabled);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [link?.id ?? null, link?.configurationVersion ?? null, initialHasPin, initialCommentsEnabled]);
+  }
 
   const progress = buildQuickShareTaskProgress(project.subtasks, mappedTasks);
   const percent = percentComplete(progress);

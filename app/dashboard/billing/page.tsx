@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import CreditPackButtons from "@/app/components/credit-pack-buttons";
 import { useAiUsageSummary } from "@/lib/ai/use-ai-usage-summary";
-import DashboardUserMenu from "@/app/components/dashboard/dashboard-user-menu";
+import { formatBillingDate } from "@/lib/ai/format-billing-date";
+import RoutedDashboardShell from "@/app/components/dashboard/routed-dashboard-shell";
 import { trackBeginCheckout } from "@/lib/analytics/events";
 
 type AccountInfo = {
@@ -17,8 +19,7 @@ type BillingRecoveryNotice = {
   kind: "error" | "status";
 };
 
-function getBillingRecoveryNotice(search: string): BillingRecoveryNotice | null {
-  const params = new URLSearchParams(search);
+function getBillingRecoveryNotice(params: Pick<URLSearchParams, "get">): BillingRecoveryNotice | null {
 
   if (params.get("credits") === "success") {
     return { kind: "status", message: "Checkout complete. Your balance updates as soon as payment is confirmed." };
@@ -51,14 +52,17 @@ function getBillingRecoveryNotice(search: string): BillingRecoveryNotice | null 
 }
 
 export default function BillingPage() {
-  const { summary, refresh } = useAiUsageSummary();
+  return <Suspense><BillingContent /></Suspense>;
+}
+
+function BillingContent() {
+  const params = useSearchParams();
+  const recoveryNotice = getBillingRecoveryNotice(params);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
   const [isPortalLoading, setIsPortalLoading] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [recoveryNotice, setRecoveryNotice] =
-    useState<BillingRecoveryNotice | null>(null);
 
   useEffect(() => {
     async function loadAccount() {
@@ -91,13 +95,6 @@ export default function BillingPage() {
 
     void loadAccount();
   }, []);
-
-  useEffect(() => {
-    setRecoveryNotice(getBillingRecoveryNotice(window.location.search));
-    if (new URLSearchParams(window.location.search).get("credits") !== "success") return;
-    const timers = [2000, 5000, 10000].map((delay) => window.setTimeout(() => void refresh(), delay));
-    return () => timers.forEach(window.clearTimeout);
-  }, [refresh]);
 
   async function startCheckout() {
     if (isCheckoutLoading) return;
@@ -164,12 +161,8 @@ export default function BillingPage() {
   const hasBillingPortal = Boolean(account?.hasBillingPortal);
 
   return (
-    <main style={styles.page}>
-      <div style={styles.accountMenu}>
-        <DashboardUserMenu />
-      </div>
-
-      <section style={styles.card}>
+    <RoutedDashboardShell email={account?.email} plan={account?.plan} activeDestination="billing" activeLabel="Billing">
+      <section className="tt-billing-card" style={styles.card}>
         <div style={styles.topRow}>
           <a href="/dashboard" style={styles.backLink}>
             ← Back to workspace
@@ -217,25 +210,9 @@ export default function BillingPage() {
           </div>
         </div>
 
-        <section aria-labelledby="ai-usage-title" style={{ margin: "20px 0" }}>
-          <h2 id="ai-usage-title">AI usage</h2>
-          {summary ? (
-            <div aria-live="polite">
-              <p>{summary.used} of {summary.allowance} included actions used {summary.plan === "pro" ? "this billing period" : "over the life of your account"}.</p>
-              <p>{summary.resetAt ? `Renews ${formatBillingDate(summary.resetAt)}.` : "Your Free allowance is a one-time total."}</p>
-              <p>
-                {summary.creditBalance} purchased {summary.creditBalance === 1 ? "action" : "actions"} available.
-                {summary.nearestExpiry && ` Next expiry ${formatBillingDate(summary.nearestExpiry)}.`}
-              </p>
-            </div>
-          ) : (
-            <button type="button" onClick={() => void refresh()}>Refresh AI usage</button>
-          )}
-          <p>Credit packs are available on both plans, last 12 months, and are used after your plan allowance. Failed AI actions are free.</p>
-          <CreditPackButtons />
-        </section>
+        <BillingUsage purchaseComplete={params.get("credits") === "success"} />
 
-        <div style={styles.featureGrid}>
+        <div className="tt-billing-features">
           <Feature title="AI text extraction" enabled />
           <Feature title="AI image extraction" enabled />
           <Feature title="Task CRM" enabled />
@@ -311,12 +288,37 @@ export default function BillingPage() {
           )}
         </div>
       </section>
-    </main>
+    </RoutedDashboardShell>
   );
 }
 
-function formatBillingDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
+function BillingUsage({ purchaseComplete }: { purchaseComplete: boolean }) {
+  const { summary, refresh } = useAiUsageSummary();
+  useEffect(() => {
+    if (!purchaseComplete) return;
+    const timers = [2000, 5000, 10000].map((delay) => window.setTimeout(() => void refresh(), delay));
+    return () => timers.forEach(window.clearTimeout);
+  }, [purchaseComplete, refresh]);
+
+  return (
+    <section aria-labelledby="ai-usage-title" style={{ margin: "20px 0" }}>
+      <h2 id="ai-usage-title">AI usage</h2>
+      {summary ? (
+        <div aria-live="polite">
+          <p>{summary.used} of {summary.allowance} included actions used {summary.plan === "pro" ? "this billing period" : "over the life of your account"}.</p>
+          <p>{summary.resetAt ? `Renews ${formatBillingDate(summary.resetAt)}.` : "Your Free allowance is a one-time total."}</p>
+          <p>
+            {summary.creditBalance} purchased {summary.creditBalance === 1 ? "action" : "actions"} available.
+            {summary.nearestExpiry && ` Next expiry ${formatBillingDate(summary.nearestExpiry)}.`}
+          </p>
+        </div>
+      ) : (
+        <button type="button" onClick={() => void refresh()}>Refresh AI usage</button>
+      )}
+      <p>Credit packs are available on both plans, last 12 months, and are used after your plan allowance. Failed AI actions are free.</p>
+      <CreditPackButtons />
+    </section>
+  );
 }
 
 function Feature({ title, enabled }: { title: string; enabled: boolean }) {
@@ -337,32 +339,17 @@ function Feature({ title, enabled }: { title: string; enabled: boolean }) {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  page: {
-    minHeight: "100vh",
-    padding: "32px",
-    background:
-      "linear-gradient(180deg, #ffffff 0%, #f8fafc 56%, #ffffff 100%)",
-    color: "#0f172a",
-  },
-
-  accountMenu: {
-    position: "fixed",
-    top: 24,
-    right: 32,
-    zIndex: 1000,
-  },
-
   card: {
     width: "100%",
     maxWidth: 960,
-    margin: "58px auto 0",
+    margin: "0 auto",
     borderRadius: 28,
     border: "1px solid rgba(226,232,240,0.92)",
     background:
       "linear-gradient(180deg, rgba(255,255,255,0.99), rgba(248,250,252,0.78))",
     boxShadow:
       "0 18px 44px rgba(15,23,42,0.055), inset 0 1px 0 rgba(255,255,255,0.96)",
-    padding: 30,
+    padding: "clamp(14px, 3vw, 30px)",
   },
 
   topRow: {
@@ -506,12 +493,6 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#64748b",
     fontSize: 12,
     fontWeight: 850,
-  },
-
-  featureGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: 12,
   },
 
   featureItem: {

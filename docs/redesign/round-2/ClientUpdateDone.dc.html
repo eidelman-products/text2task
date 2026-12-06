@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text2Task · Client update saved</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FB}
+a{color:#0071FD;text-decoration:none}a:hover{color:#005FE0}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #F7F8FB; font-family: Inter, system-ui, sans-serif; color: #041835; font-size: 14px">
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: flex">
+    <div style="width: 248px; background: #FFFFFF; border-right: 1px solid #E4E8F0"></div>
+    <div style="flex: 1; padding: 40px; display: flex; flex-direction: column; gap: 16px">
+      <div style="width: 360px; height: 28px; border-radius: 6px; background: #E4E8F0"></div>
+      <div style="height: 260px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E4E8F0"></div>
+    </div>
+  </div>
+  <div style="position: relative; min-height: 100vh; box-sizing: border-box; background: rgba(4, 24, 53, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 96px 24px">
+    <div role="dialog" aria-labelledby="done-title" style="width: 100%; max-width: 520px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 24px 64px rgba(4, 24, 53, 0.25); padding: 28px; display: flex; flex-direction: column; gap: 18px">
+      <span style="width: 44px; height: 44px; border-radius: 50%; background: #EAF7EF; color: #087443; display: grid; place-items: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
+      </span>
+      <div>
+        <h1 id="done-title" style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 700">3 changes saved</h1>
+        <p style="margin: 6px 0 0; color: #5F6C84">Homepage &amp; holiday menu is up to date.</p>
+      </div>
+      <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+        <li style="display: flex; align-items: center; gap: 8px"><span style="font-size: 11px; font-weight: 600; color: #087443; background: #EAF7EF; border-radius: 4px; padding: 2px 6px; width: 70px; text-align: center">Done</span>Add the new holiday menu</li>
+        <li style="display: flex; align-items: center; gap: 8px"><span style="font-size: 11px; font-weight: 600; color: #0059D1; background: #EAF3FF; border-radius: 4px; padding: 2px 6px; width: 70px; text-align: center">Added</span>Add Instagram link to the footer</li>
+        <li style="display: flex; align-items: center; gap: 8px"><span style="font-size: 11px; font-weight: 600; color: #8A4B00; background: #FFF4E0; border-radius: 4px; padding: 2px 6px; width: 70px; text-align: center">Deadline</span>Now Thu, Dec 10</li>
+      </ul>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #E4E8F0; border-radius: 10px">
+        <div style="flex: 1; font-size: 13px; color: #3B4A63">Let Dana know? She will see the new progress on her client link.</div>
+        <button style="height: 34px; padding: 0 12px; border: 1px solid #E4E8F0; border-radius: 8px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #041835; cursor: pointer">Share update</button>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 10px">
+        <button style="height: 38px; padding: 0 14px; border: 0; background: transparent; font: inherit; font-weight: 600; color: #3B4A63; cursor: pointer">Undo</button>
+        <a href="Project.dc.html" style="display: inline-flex; align-items: center; height: 38px; padding: 0 18px; border-radius: 8px; background: #0071FD; color: #FFFFFF; font-weight: 600">Back to project</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

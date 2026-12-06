@@ -66,7 +66,6 @@ type TasksViewProps = {
   tasksError: string;
   tasks: TaskRow[];
   groupedTasks: TaskGroup[];
-  expandedClients: Record<string, boolean>;
   savingTaskIds: Record<number, boolean>;
   savedTaskIds: Record<number, boolean>;
   deletingTaskIds: Record<number, boolean>;
@@ -85,7 +84,6 @@ type TasksViewProps = {
   onPriorityFilterChange: (value: TaskPriorityFilter) => void;
   onSortOptionChange: (value: TaskSortOption) => void;
   onExportCsv: () => void;
-  toggleClientGroup: (groupKey: string) => void;
   updateTaskStatus: (
     taskId: number,
     status: string,
@@ -986,16 +984,18 @@ const openHeaderStyle: CSSProperties = {
 
 const openHeaderTopStyle: CSSProperties = {
   display: "flex",
-  alignItems: "center",
+  alignItems: "flex-start",
   justifyContent: "space-between",
+  flexWrap: "wrap",
   gap: 14,
   minWidth: 0,
 };
 
 const openHeaderTextStyle: CSSProperties = {
   display: "grid",
+  flex: "1 1 0%",
   gap: 5,
-  minWidth: 0,
+  minWidth: "min(100%, 290px)",
 };
 
 const openTitleStyle: CSSProperties = {

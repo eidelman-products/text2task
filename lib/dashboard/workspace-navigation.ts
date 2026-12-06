@@ -4,9 +4,8 @@
  * Two distinct kinds of destination exist, deliberately kept as separate
  * types rather than one ambiguous string union:
  *
- * - `DashboardWorkspaceView` -- an SPA "tab" rendered inside DashboardClient
- *   at the single `/dashboard` route (no URL change on switch). Dashboard,
- *   Extract, and Tasks are workspace views today.
+ * - `DashboardWorkspaceView` -- Today, New request, or Projects, rendered
+ *   inside DashboardClient at `/dashboard`. The sidebar switches them in place.
  * - `DashboardRoutedDestination` -- a genuine Next.js route with its own
  *   URL, rendered outside DashboardClient (e.g. `/dashboard/calendar`).
  *
@@ -25,11 +24,9 @@ export const DASHBOARD_WORKSPACE_VIEWS: readonly DashboardWorkspaceView[] = [
 export const DEFAULT_DASHBOARD_WORKSPACE_VIEW: DashboardWorkspaceView = "dashboard";
 
 /**
- * Every routed (real-URL) dashboard destination outside the `/dashboard`
- * SPA. Only "calendar" exists today; this is where a future routed
- * destination would be added.
+ * Dashboard destinations with their own routes.
  */
-export type DashboardRoutedDestination = "calendar";
+export type DashboardRoutedDestination = "calendar" | "billing" | "profile";
 
 /**
  * What the shared sidebar currently has selected -- either a workspace view
@@ -71,6 +68,8 @@ export function getDashboardWorkspaceHref(view: DashboardWorkspaceView): string 
 
 const ROUTED_DESTINATION_HREFS: Record<DashboardRoutedDestination, string> = {
   calendar: "/dashboard/calendar",
+  billing: "/dashboard/billing",
+  profile: "/dashboard/profile",
 };
 
 export function getDashboardRoutedHref(destination: DashboardRoutedDestination): string {
@@ -78,9 +77,9 @@ export function getDashboardRoutedHref(destination: DashboardRoutedDestination):
 }
 
 const WORKSPACE_VIEW_LABELS: Record<DashboardWorkspaceView, string> = {
-  dashboard: "Dashboard",
-  extract: "Extract",
-  tasks: "Tasks",
+  dashboard: "Today",
+  extract: "New request",
+  tasks: "Projects",
 };
 
 export function getDashboardWorkspaceViewLabel(view: DashboardWorkspaceView): string {

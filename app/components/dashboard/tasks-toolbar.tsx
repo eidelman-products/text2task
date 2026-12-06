@@ -157,6 +157,8 @@ const toolbarShellStyle: CSSProperties = {
   width: "100%",
   maxWidth: "100%",
   boxSizing: "border-box",
+  containerType: "inline-size",
+  containerName: "tasks-toolbar",
 };
 
 const toolbarGlowStyle: CSSProperties = {
@@ -342,6 +344,22 @@ const responsiveToolbarCss = `
     box-shadow:
       0 8px 18px rgba(37,99,235,0.07),
       inset 0 1px 0 rgba(255,255,255,0.94) !important;
+  }
+
+  @container tasks-toolbar (max-width: 890px) {
+    .tasks-toolbar-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+
+    .tasks-toolbar-search {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container tasks-toolbar (max-width: 600px) {
+    .tasks-toolbar-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
   }
 
   @media (max-width: 900px) {

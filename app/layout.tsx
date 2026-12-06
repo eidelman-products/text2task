@@ -18,6 +18,7 @@ import {
 const inter = Inter({
   subsets: ["latin"],
   display: "swap",
+  variable: "--font-body",
 });
 
 const dmSans = DM_Sans({
@@ -108,7 +109,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${inter.className} ${dmSans.variable}`}>
+      <body className={`${inter.className} ${inter.variable} ${dmSans.variable}`}>
         <GoogleAdsTag />
         <AnalyticsErrorBoundary>
           <MicrosoftClarity />

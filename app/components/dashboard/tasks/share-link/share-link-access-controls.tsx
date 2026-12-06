@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { DashboardBadge } from "../../ui/badge";
 import { DashboardButton } from "../../ui/button";
@@ -60,7 +60,12 @@ export type ShareLinkAccessControlsProps = {
   onClearExpiry: () => void;
 };
 
-export function ShareLinkAccessControls({
+export function ShareLinkAccessControls(props: ShareLinkAccessControlsProps) {
+  const { id, configurationVersion } = props.link;
+  return <ShareLinkAccessForm key={`${id}:${configurationVersion}`} {...props} />;
+}
+
+function ShareLinkAccessForm({
   link,
   disabled,
   actionPending,
@@ -78,20 +83,6 @@ export function ShareLinkAccessControls({
   const [expiryFormOpen, setExpiryFormOpen] = useState(false);
   const [expiryInput, setExpiryInput] = useState("");
   const [expiryError, setExpiryError] = useState<string | null>(null);
-
-  // A fresh authoritative read (open, or the refresh that follows any
-  // successful action) always closes both forms and discards whatever
-  // was locally typed -- a stale PIN/expiry draft must never linger past
-  // a real state change.
-  useEffect(() => {
-    setPinFormOpen(false);
-    setPinInput("");
-    setPinError(null);
-    setExpiryFormOpen(false);
-    setExpiryInput("");
-    setExpiryError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [link.id, link.configurationVersion]);
 
   function openPinForm() {
     setPinInput("");

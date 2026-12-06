@@ -277,20 +277,19 @@ export default function HomepageDemoClaimContinuationClient() {
       style={cardStyle}
       aria-labelledby="homepage-demo-claim-continuation-heading"
     >
-      {renderState({
-        state,
-        onRetry: attemptClaimSave,
-        onSaveAnyway: attemptSaveAnyway,
-        onBackToConfirmation: returnToDuplicateConfirmation,
-        onGoToDashboard: goToDashboard,
-        retryDisabled:
-          state.status === "claiming" || state.status === "saving_anyway",
-      })}
+      <ClaimContinuationStatus
+        state={state}
+        onRetry={attemptClaimSave}
+        onSaveAnyway={attemptSaveAnyway}
+        onBackToConfirmation={returnToDuplicateConfirmation}
+        onGoToDashboard={goToDashboard}
+        retryDisabled={state.status === "claiming" || state.status === "saving_anyway"}
+      />
     </section>
   );
 }
 
-function renderState({
+function ClaimContinuationStatus({
   state,
   onRetry,
   onSaveAnyway,

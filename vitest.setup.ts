@@ -66,3 +66,14 @@ class MatchMediaStub extends EventTarget implements MediaQueryList {
 if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
   window.matchMedia = (query: string) => new MatchMediaStub(query);
 }
+
+// jsdom has no modal dialog methods. Model visibility for component tests.
+// Real-browser checks cover modal focus, background inertness and Escape.
+if (typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal !== "function") {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}

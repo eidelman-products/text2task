@@ -1,21 +1,24 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import RoutedDashboardShell from "./routed-dashboard-shell";
 
 beforeEach(() => {
-  // DashboardShell renders DashboardUserMenu, which self-fetches account
-  // info in an effect. Stub fetch so that call resolves quickly and
-  // predictably instead of attempting a real network request in jsdom.
+  // The shell owns a single authenticated AI usage request.
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ email: "person@example.com", plan: "free" }),
+      json: () => Promise.resolve({
+        plan: "free", used: 12, allowance: 30, resetAt: null, creditBalance: 0, nearestExpiry: null, actionsLeft: 18,
+      }),
     })
   );
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("RoutedDashboardShell", () => {
   it("renders the sidebar in routed mode with the correct active destination", () => {
@@ -31,15 +34,15 @@ describe("RoutedDashboardShell", () => {
     );
 
     // Sidebar links navigate to real /dashboard destinations, not SPA callbacks.
-    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute(
       "href",
       "/dashboard"
     );
-    expect(screen.getByRole("link", { name: "Extract" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "New request" })).toHaveAttribute(
       "href",
       "/dashboard?view=extract"
     );
-    expect(screen.getByRole("link", { name: "Tasks" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute(
       "href",
       "/dashboard?view=tasks"
     );
@@ -75,7 +78,7 @@ describe("RoutedDashboardShell", () => {
     expect(screen.getAllByText("Calendar").length).toBeGreaterThan(0);
   });
 
-  it("reuses the real account menu (profile/billing/logout), not a hardcoded footer", () => {
+  it("puts the account actions and live usage in the sidebar", async () => {
     render(
       <RoutedDashboardShell
         email="person@example.com"
@@ -87,14 +90,21 @@ describe("RoutedDashboardShell", () => {
       </RoutedDashboardShell>
     );
 
-    // DashboardUserMenu renders two triggers (desktop + mobile compact).
-    const triggers = screen.getAllByRole("button", { expanded: false });
-    expect(triggers.length).toBeGreaterThan(0);
+    expect(await screen.findByText("18 AI actions left")).toBeVisible();
+    expect(screen.getByText("12 of 30 free · lifetime")).toBeVisible();
+    const trigger = screen.getByRole("button", { name: /Account & billing/i });
+    await userEvent.click(trigger);
+    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/dashboard/profile");
+    expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("button", { name: "Logout" })).toBeVisible();
+    expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
   });
 
   it("opens and closes the mobile sidebar drawer", async () => {
-    const { default: userEvent } = await import("@testing-library/user-event");
     const user = userEvent.setup();
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
 
     render(
       <RoutedDashboardShell
@@ -107,12 +117,16 @@ describe("RoutedDashboardShell", () => {
       </RoutedDashboardShell>
     );
 
-    expect(screen.queryByLabelText("Close navigation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    await user.click(screen.getByLabelText("Open navigation"));
-    expect(screen.getByLabelText("Close navigation")).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "Open navigation" });
+    await user.click(trigger);
+    const drawer = screen.getByRole("dialog", { name: "Workspace" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(within(drawer).getByRole("navigation")).toHaveAccessibleName("Workspace navigation");
 
-    await user.click(screen.getByLabelText("Close navigation"));
-    expect(screen.queryByLabelText("Close navigation")).not.toBeInTheDocument();
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });

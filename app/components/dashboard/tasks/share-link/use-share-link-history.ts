@@ -27,8 +27,27 @@ export type ShareLinkHistoryState =
   | { status: "loaded"; linkId: string | null; state: string | null }
   | { status: "error" };
 
+async function readLinkHistory(projectId: string): Promise<ShareLinkHistoryState> {
+  try {
+    const { linkId, state } = await getMostRecentShareLink(projectId);
+    return { status: "loaded", linkId, state };
+  } catch {
+    // History is incidental to the panel's primary management request.
+    return { status: "error" };
+  }
+}
+
 export function useShareLinkHistory(projectId: string | null, enabled: boolean) {
-  const [state, setState] = useState<ShareLinkHistoryState>({ status: "idle" });
+  const [state, setState] = useState<ShareLinkHistoryState>({
+    status: enabled && projectId ? "loading" : "idle",
+  });
+  const [source, setSource] = useState({ projectId, enabled });
+  if (source.projectId !== projectId || source.enabled !== enabled) {
+    setSource({ projectId, enabled });
+    if (source.projectId !== projectId || enabled) {
+      setState({ status: enabled && projectId ? "loading" : "idle" });
+    }
+  }
   const isMountedRef = useRef(true);
   const requestIdRef = useRef(0);
 
@@ -39,36 +58,23 @@ export function useShareLinkHistory(projectId: string | null, enabled: boolean) 
     };
   }, []);
 
-  const refetch = useCallback(async () => {
-    if (!projectId) {
-      setState({ status: "idle" });
-      return;
-    }
-
+  const load = useCallback(async (requestedProjectId: string) => {
     const requestId = ++requestIdRef.current;
-    setState({ status: "loading" });
+    const nextState = await readLinkHistory(requestedProjectId);
+    if (requestIdRef.current === requestId && isMountedRef.current) setState(nextState);
+  }, []);
 
-    try {
-      const data = await getMostRecentShareLink(projectId);
-      if (requestIdRef.current !== requestId || !isMountedRef.current) return;
-      setState({ status: "loaded", linkId: data.linkId, state: data.state });
-    } catch {
-      if (requestIdRef.current !== requestId || !isMountedRef.current) return;
-      // Fails closed to "no history entry point" rather than throwing --
-      // this hook's own failure must never break the rest of the Share
-      // panel. There is nothing user-correctable to surface for a read
-      // this incidental to the panel's primary purpose.
-      setState({ status: "error" });
-    }
-  }, [projectId]);
+  const refetch = useCallback(async () => {
+    if (!projectId) return;
+    setState({ status: "loading" });
+    await load(projectId);
+  }, [load, projectId]);
 
   useEffect(() => {
-    if (!enabled || !projectId) {
-      return;
-    }
-    void refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, projectId]);
+    if (!enabled || !projectId) return;
+    void load(projectId);
+    return () => { requestIdRef.current += 1; };
+  }, [enabled, load, projectId]);
 
   return { state, refetch };
 }

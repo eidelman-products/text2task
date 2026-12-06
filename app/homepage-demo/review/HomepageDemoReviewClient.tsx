@@ -37,7 +37,7 @@ type ReviewState =
 
 type ReviewApiResult =
   | { status: "review_ready"; draft: HomepageDemoPublicReviewDraft }
-  | { status: "review_not_ready" }
+  | { status: "review_not_ready"; observedAt: number }
   | { status: "review_unavailable" }
   | { status: "review_expired" }
   | { status: "temporarily_unavailable" };
@@ -375,7 +375,7 @@ async function parseReviewApiResponse(response: Response): Promise<ReviewApiResu
 
   if (response.status === 202) {
     return hasExactKeys(body, ["code"]) && body.code === "review_not_ready"
-      ? { status: "review_not_ready" }
+      ? { status: "review_not_ready", observedAt: Date.now() }
       : { status: "temporarily_unavailable" };
   }
 
@@ -529,14 +529,14 @@ export default function HomepageDemoReviewClient() {
     return runIdRef.current === runId;
   }
 
-  function startReviewLoad(publicToken: string, options: { retry: boolean } = { retry: false }) {
+  function startReviewLoad(publicToken: string, startedAt: number, options: { retry: boolean } = { retry: false }) {
     cancelActiveReviewWork();
     if (!options.retry) {
       setRetryInProgress(false);
     }
     setAuthPreparationState({ status: "idle" });
     publicTokenRef.current = publicToken;
-    pollStartedAtRef.current = Date.now();
+    pollStartedAtRef.current = startedAt;
     pollAttemptsRef.current = 0;
     const runId = runIdRef.current + 1;
     runIdRef.current = runId;
@@ -544,7 +544,7 @@ export default function HomepageDemoReviewClient() {
     void loadReview(publicToken, runId);
   }
 
-  function processCurrentFragment() {
+  function processCurrentFragment(now: number) {
     const rawHash = window.location.hash;
 
     if (rawHash.length === 0) {
@@ -565,15 +565,15 @@ export default function HomepageDemoReviewClient() {
       return;
     }
 
-    startReviewLoad(fragmentValue);
+    startReviewLoad(fragmentValue, now);
   }
 
-  function scheduleNextPoll(publicToken: string, runId: number) {
+  function scheduleNextPoll(publicToken: string, runId: number, now: number) {
     if (!isActiveRun(runId)) {
       return;
     }
 
-    const elapsedMs = Date.now() - pollStartedAtRef.current;
+    const elapsedMs = now - pollStartedAtRef.current;
 
     if (pollAttemptsRef.current >= MAX_POLL_ATTEMPTS || elapsedMs >= MAX_POLL_ELAPSED_MS) {
       setRetryInProgress(false);
@@ -641,7 +641,7 @@ export default function HomepageDemoReviewClient() {
       }
 
       if (result.status === "review_not_ready") {
-        scheduleNextPoll(publicToken, runId);
+        scheduleNextPoll(publicToken, runId, result.observedAt);
         return;
       }
 
@@ -667,7 +667,7 @@ export default function HomepageDemoReviewClient() {
     }
   }
 
-  function retryReviewLoad() {
+  function retryReviewLoad(now: number) {
     const publicToken = publicTokenRef.current;
 
     if (publicToken === null) {
@@ -679,7 +679,7 @@ export default function HomepageDemoReviewClient() {
     }
 
     setRetryInProgress(true);
-    startReviewLoad(publicToken, { retry: true });
+    startReviewLoad(publicToken, now, { retry: true });
   }
 
   async function prepareClaimAndNavigate(destination: AuthPreparationDestination) {
@@ -729,7 +729,7 @@ export default function HomepageDemoReviewClient() {
   }
 
   const handleFragmentChange = useEffectEvent(() => {
-    processCurrentFragment();
+    processCurrentFragment(Date.now());
   });
 
   const handleReviewCleanup = useEffectEvent(() => {
@@ -737,7 +737,12 @@ export default function HomepageDemoReviewClient() {
   });
 
   useEffect(() => {
-    handleFragmentChange();
+    // Start after subscription setup so a cancelled development-mode
+    // effect cannot consume the fragment before its real subscriber.
+    let subscribed = true;
+    void Promise.resolve().then(() => {
+      if (subscribed) handleFragmentChange();
+    });
 
     const handleHashChange = () => {
       handleFragmentChange();
@@ -746,6 +751,7 @@ export default function HomepageDemoReviewClient() {
     window.addEventListener("hashchange", handleHashChange);
 
     return () => {
+      subscribed = false;
       window.removeEventListener("hashchange", handleHashChange);
       runIdRef.current += 1;
       handleReviewCleanup();
@@ -868,9 +874,7 @@ export default function HomepageDemoReviewClient() {
   }
 
   const errorCopy = getErrorCopy(state.status);
-  const canRetry =
-    publicTokenRef.current !== null &&
-    (state.status === "temporarily_unavailable" || state.status === "network_error");
+  const canRetry = state.status === "temporarily_unavailable" || state.status === "network_error";
 
   return (
     <section
@@ -890,7 +894,7 @@ export default function HomepageDemoReviewClient() {
           <button
             type="button"
             className={styles.primaryAction}
-            onClick={retryReviewLoad}
+            onClick={() => retryReviewLoad(Date.now())}
             disabled={retryInProgress}
           >
             Try again

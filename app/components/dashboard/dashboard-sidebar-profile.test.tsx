@@ -19,10 +19,10 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await user.click(screen.getByRole("button", { name: "New request" }));
 
     expect(onWorkspaceViewChange).toHaveBeenCalledWith("extract");
-    expect(screen.queryByRole("link", { name: "Extract" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "New request" })).not.toBeInTheDocument();
   });
 
   it("marks exactly the active workspace view active, never more than one", () => {
@@ -36,19 +36,19 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
       />
     );
 
-    expect(screen.getByRole("button", { name: "Tasks" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Projects" })).toHaveAttribute(
       "aria-current",
       "true"
     );
-    expect(screen.getByRole("button", { name: "Dashboard" })).not.toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Today" })).not.toHaveAttribute(
       "aria-current"
     );
-    expect(screen.getByRole("button", { name: "Extract" })).not.toHaveAttribute(
+    expect(screen.getByRole("button", { name: "New request" })).not.toHaveAttribute(
       "aria-current"
     );
   });
 
-  it("renders exactly the three workspace nav items as buttons, plus Calendar as a real link", () => {
+  it("renders exactly two workspace buttons, Calendar, and a separate New request action", () => {
     render(
       <DashboardSidebarProfile
         email="person@example.com"
@@ -60,7 +60,8 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
     );
 
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
-    expect(nav.querySelectorAll("button")).toHaveLength(3);
+    expect(nav.querySelectorAll("button")).toHaveLength(2);
+    expect(nav).not.toContainElement(screen.getByRole("button", { name: "New request" }));
     expect(nav.querySelectorAll("a")).toHaveLength(1);
   });
 
@@ -81,7 +82,7 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
     expect(screen.queryByRole("button", { name: "Calendar" })).not.toBeInTheDocument();
   });
 
-  it("renders Calendar after Tasks in workspace mode", () => {
+  it("renders Calendar after Projects in workspace mode", () => {
     render(
       <DashboardSidebarProfile
         email="person@example.com"
@@ -96,12 +97,12 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
     const items = Array.from(nav.querySelectorAll("button, a")).map(
       (el) => el.textContent
     );
-    expect(items).toEqual(["▦Dashboard", "✦Extract", "✓Tasks", "▤Calendar"]);
+    expect(items).toEqual(["Today", "Projects", "Calendar"]);
   });
 });
 
 describe("DashboardSidebarProfile - routed mode (rendered inside a routed shell)", () => {
-  it("renders Dashboard/Extract/Tasks as real links to their canonical hrefs", () => {
+  it("renders Today/New request/Projects as real links to their canonical hrefs", () => {
     render(
       <DashboardSidebarProfile
         email="person@example.com"
@@ -111,19 +112,19 @@ describe("DashboardSidebarProfile - routed mode (rendered inside a routed shell)
       />
     );
 
-    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute(
       "href",
       "/dashboard"
     );
-    expect(screen.getByRole("link", { name: "Extract" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "New request" })).toHaveAttribute(
       "href",
       "/dashboard?view=extract"
     );
-    expect(screen.getByRole("link", { name: "Tasks" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute(
       "href",
       "/dashboard?view=tasks"
     );
-    expect(screen.queryByRole("button", { name: /Dashboard|Extract|Tasks/ })).not
+    expect(screen.queryByRole("button", { name: /Today|New request|Projects/ })).not
       .toBeInTheDocument();
   });
 
@@ -137,7 +138,7 @@ describe("DashboardSidebarProfile - routed mode (rendered inside a routed shell)
       />
     );
 
-    for (const name of ["Dashboard", "Extract", "Tasks"]) {
+    for (const name of ["Today", "New request", "Projects"]) {
       expect(screen.getByRole("link", { name })).not.toHaveAttribute("aria-current");
     }
   });
@@ -154,7 +155,7 @@ describe("DashboardSidebarProfile - routed mode (rendered inside a routed shell)
 
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
     const labels = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-    expect(labels).toEqual(["▦Dashboard", "✦Extract", "✓Tasks", "▤Calendar"]);
+    expect(labels).toEqual(["Today", "Projects", "Calendar"]);
   });
 
   it("marks the Calendar link active with aria-current when it is the active routed destination", () => {
@@ -176,13 +177,13 @@ describe("DashboardSidebarProfile - routed mode (rendered inside a routed shell)
       "page"
     );
 
-    for (const name of ["Dashboard", "Extract", "Tasks"]) {
+    for (const name of ["Today", "New request", "Projects"]) {
       expect(screen.getByRole("link", { name })).not.toHaveAttribute("aria-current");
     }
   });
 });
 
-describe("DashboardSidebarProfile - account/workspace card (unchanged by mode)", () => {
+describe("DashboardSidebarProfile - account and plan", () => {
   it("shows the real email-derived display name and free-plan label, never hardcoded", () => {
     render(
       <DashboardSidebarProfile
@@ -195,8 +196,8 @@ describe("DashboardSidebarProfile - account/workspace card (unchanged by mode)",
     );
 
     expect(screen.getByText("alex rivera")).toBeInTheDocument();
-    expect(screen.getByText("Free workspace")).toBeInTheDocument();
-    expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument();
+    expect(screen.getByText("Free plan")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/billing");
   });
 
   it("shows the Pro badge and hides the upgrade button for a pro plan", () => {
@@ -209,7 +210,7 @@ describe("DashboardSidebarProfile - account/workspace card (unchanged by mode)",
       />
     );
 
-    expect(screen.getByText("Pro workspace")).toBeInTheDocument();
-    expect(screen.queryByText("Upgrade to Pro")).not.toBeInTheDocument();
+    expect(screen.getByText("Pro plan")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/billing");
   });
 });

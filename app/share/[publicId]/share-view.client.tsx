@@ -157,6 +157,10 @@ type PinRecoverySuccessBody = { ok: true; status: "authorized" };
 type PinRecoveryErrorBody = { ok: false; code: string; error: string };
 
 export function ShareView({ publicId }: { publicId: string }) {
+  return <PublicShareSession key={publicId} publicId={publicId} />;
+}
+
+function PublicShareSession({ publicId }: { publicId: string }) {
   const [state, setState] = useState<PublicShareState>({ status: "loading" });
   const secretRef = useRef<string | null>(null);
   const isMountedRef = useRef(true);
@@ -267,51 +271,41 @@ export function ShareView({ publicId }: { publicId: string }) {
 
   useEffect(() => {
     isMountedRef.current = true;
-    clearSecret();
-    setState({ status: "loading" });
+    let active = true;
+    // A cancelled mount must not consume the URL fragment before the
+    // active session gets to scrub and exchange it.
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const rawHash = window.location.hash;
+      if (rawHash.length <= 1) {
+        // Use the same session-authorized projection path for every clean URL.
+        void fetchProjection();
+        return;
+      }
 
-    const rawHash = window.location.hash;
-
-    if (rawHash.length > 1) {
       const candidate = rawHash.slice(1);
-
-      // Scrub the fragment from the visible URL FIRST, before any
-      // network call -- history.replaceState is non-navigating, so this
-      // never adds a back-button entry and never re-requests the page.
+      // Scrub before any network call and preserve the current history entry.
       const cleanUrl = new URL(window.location.href);
       cleanUrl.hash = "";
       window.history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search);
 
       const parsed = rawShareSecretSchema.safeParse(candidate);
-
       if (!parsed.success) {
-        // secretRef was never set on this branch (parse failed before
-        // the assignment below) -- this is, from the recovery flow's own
-        // perspective, a cookie-only situation, so the neutral recovery
-        // action may still be offered for a returning visitor whose
-        // fragment happened to be malformed/stale.
+        // No secret was accepted, so the neutral PIN recovery flow may be offered.
         setState({ status: "unavailable", canAttemptPinRecovery: true });
         return;
       }
 
       secretRef.current = parsed.data;
       void exchange(parsed.data);
-    } else {
-      // No fragment -- either a returning visitor refreshing the clean
-      // URL with a still-valid session cookie, or a genuinely
-      // unauthorized visitor. Either way, the only safe next step is to
-      // ask the session-authorized projection endpoint, never to invent
-      // a "you need the original link" state that would itself be a
-      // partial existence signal.
-      void fetchProjection();
-    }
+    });
 
     return () => {
+      active = false;
       isMountedRef.current = false;
       clearSecret();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publicId]);
+  }, [clearSecret, exchange, fetchProjection]);
 
   const submitPin = useCallback(
     (pin: string) => {

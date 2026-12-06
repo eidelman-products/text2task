@@ -1,36 +1,59 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
+} from "react";
 import { aiUsageSummarySchema, type AiUsageSummary } from "./usage-summary";
 
-export function useAiUsageSummary() {
+async function readAiUsage(signal: AbortSignal): Promise<AiUsageSummary | null> {
+  try {
+    const response = await fetch("/api/billing/ai-usage", { cache: "no-store", signal });
+    if (!response.ok) return null;
+    const parsed = aiUsageSummarySchema.safeParse(await response.json());
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function useAiUsageState(enabled: boolean) {
   const [summary, setSummary] = useState<AiUsageSummary | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const active = useRef<AbortController | null>(null);
 
   const refresh = useCallback(() => {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
-    return fetch("/api/billing/ai-usage", {
-      cache: "no-store",
-      signal: controller.signal,
-    }).then(async (response) => {
-      if (!response.ok) return;
-      const parsed = aiUsageSummarySchema.safeParse(await response.json());
-      if (parsed.success && !controller.signal.aborted) setSummary(parsed.data);
-    }).catch(() => {
-      // Keep the last known balance when refresh fails.
+    return readAiUsage(controller.signal).then((nextSummary) => {
+      if (controller.signal.aborted) return;
+      if (nextSummary) setSummary(nextSummary);
+      setHasLoaded(true);
     });
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     void refresh();
     window.addEventListener("focus", refresh);
     return () => {
       active.current?.abort();
       window.removeEventListener("focus", refresh);
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
 
-  return { summary, refresh };
+  return { summary, refresh, hasLoaded };
+}
+
+const AiUsageContext = createContext<ReturnType<typeof useAiUsageState> | null>(null);
+
+export function AiUsageSummaryProvider({ children }: { children: ReactNode }) {
+  const usage = useAiUsageState(true);
+  return createElement(AiUsageContext.Provider, { value: usage }, children);
+}
+
+export function useAiUsageSummary() {
+  const shared = useContext(AiUsageContext);
+  const local = useAiUsageState(shared === null);
+  return shared ?? local;
 }

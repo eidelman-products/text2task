@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 
 import {
   isFileResource,
@@ -219,7 +219,12 @@ function nextDisplayOrderAfter(retainedOrders: number[]): number {
   return retainedOrders.length > 0 ? Math.max(...retainedOrders) + 1 : 0;
 }
 
-export function ShareLinkConfigurationEditor({
+export function ShareLinkConfigurationEditor(props: ShareLinkConfigurationEditorProps) {
+  const { id, configurationVersion } = props.link;
+  return <ShareLinkConfigurationForm key={`${id}:${configurationVersion}`} {...props} />;
+}
+
+function ShareLinkConfigurationForm({
   link,
   mappedTasks,
   mappedResources,
@@ -254,46 +259,16 @@ export function ShareLinkConfigurationEditor({
     buildInitialTaskDrafts(project.subtasks, mappedTasks)
   );
   const [tasksTouched, setTasksTouched] = useState(false);
-  const [resourceDrafts, setResourceDrafts] = useState<Record<string, ResourceDraft>>(() =>
-    buildInitialResourceDrafts(shareableResources, mappedResources)
+  const initialResourceDrafts = useMemo(
+    () => buildInitialResourceDrafts(shareableResources, mappedResources),
+    [shareableResources, mappedResources],
   );
-  const [resourcesTouched, setResourcesTouched] = useState(false);
+  // Resources and their saved mappings can arrive independently. Apply the
+  // latest saved values until the owner starts editing this section.
+  const [resourceEdits, setResourceEdits] = useState<Record<string, ResourceDraft> | null>(null);
+  const resourceDrafts = resourceEdits ?? initialResourceDrafts;
+  const resourcesTouched = resourceEdits !== null;
   const [updateDraft, setUpdateDraft] = useState("");
-
-  useEffect(() => {
-    setTitleVisible(link.titleVisible);
-    setStatusVisible(link.statusVisible);
-    setTargetDateVisible(link.targetDateVisible);
-    setCommentsEnabled(link.commentsEnabled);
-    setClientFacingSubtitle(link.clientFacingSubtitle ?? "");
-    setContentDirection(link.contentDirection);
-    setTaskDrafts(buildInitialTaskDrafts(project.subtasks, mappedTasks));
-    setTasksTouched(false);
-    setResourceDrafts(buildInitialResourceDrafts(shareableResources, mappedResources));
-    setResourcesTouched(false);
-    setUpdateDraft("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [link.id, link.configurationVersion]);
-
-  // REAL BROWSER DEFECT FIX: ShareLinkPanel mounts this editor as soon as
-  // the management-state read (mappedResources) resolves -- it does not
-  // wait for the separate, independently-timed Resources fetch
-  // (loadResources) to finish. save_share_configuration also never bumps
-  // configurationVersion for a resource-only change ("task, Resource and
-  // update-publication changes never touch it"), so the effect above,
-  // keyed only on [link.id, link.configurationVersion], cannot be relied
-  // on to re-run once Resources finishes loading. If that fetch resolves
-  // AFTER this component's first mount, buildInitialResourceDrafts above
-  // ran against an empty `resources` array and every already-mapped
-  // Resource's persisted publicLabel/canDownload/displayOrder was never
-  // applied. This effect re-applies the persisted mapping once Resources
-  // (or the mapping itself) actually changes, but only while the owner
-  // has not yet touched this section this session -- it must never
-  // clobber an in-progress edit.
-  useEffect(() => {
-    if (resourcesTouched) return;
-    setResourceDrafts(buildInitialResourceDrafts(shareableResources, mappedResources));
-  }, [shareableResources, mappedResources, resourcesTouched]);
 
   function toggleTask(id: string) {
     setTasksTouched(true);
@@ -311,15 +286,7 @@ export function ShareLinkConfigurationEditor({
     }));
   }
 
-  // Falls back to defaultResourceDraft(resource) rather than spreading a
-  // possibly-undefined current[id] -- if this row's draft was never
-  // initialized (e.g. the owner interacts with it in the split second
-  // before the resources-loading-race effect above has re-applied the
-  // persisted mapping), the resulting draft must still carry a real
-  // publicLabel, never `undefined`. An `undefined` publicLabel would
-  // otherwise reach buildSaveRequest's `draft.publicLabel.trim()` and
-  // throw, which is the exact mechanism behind the generic "That action
-  // could not be completed." save failure this fix also closes off.
+  // A newly loaded row may be missing from an in-progress draft.
   function resourceDraftBase(current: Record<string, ResourceDraft>, id: string): ResourceDraft {
     const existing = current[id];
     if (existing) return existing;
@@ -333,10 +300,10 @@ export function ShareLinkConfigurationEditor({
   }
 
   function toggleResource(id: string) {
-    setResourcesTouched(true);
-    setResourceDrafts((current) => {
-      const base = resourceDraftBase(current, id);
-      return { ...current, [id]: { ...base, selected: !base.selected } };
+    setResourceEdits((current) => {
+      const drafts = current ?? initialResourceDrafts;
+      const base = resourceDraftBase(drafts, id);
+      return { ...drafts, [id]: { ...base, selected: !base.selected } };
     });
   }
 
@@ -345,11 +312,10 @@ export function ShareLinkConfigurationEditor({
     field: K,
     value: ResourceDraft[K]
   ) {
-    setResourcesTouched(true);
-    setResourceDrafts((current) => ({
-      ...current,
-      [id]: { ...resourceDraftBase(current, id), [field]: value },
-    }));
+    setResourceEdits((current) => {
+      const drafts = current ?? initialResourceDrafts;
+      return { ...drafts, [id]: { ...resourceDraftBase(drafts, id), [field]: value } };
+    });
   }
 
   function resetChanges() {
@@ -361,8 +327,7 @@ export function ShareLinkConfigurationEditor({
     setContentDirection(link.contentDirection);
     setTaskDrafts(buildInitialTaskDrafts(project.subtasks, mappedTasks));
     setTasksTouched(false);
-    setResourceDrafts(buildInitialResourceDrafts(shareableResources, mappedResources));
-    setResourcesTouched(false);
+    setResourceEdits(null);
   }
 
   function buildSaveRequest(includeUpdate: boolean): SaveShareConfigurationRequest {

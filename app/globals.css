@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/ui/design.css";
 
 :root {
   --bg: #f5f7fb;

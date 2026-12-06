@@ -313,7 +313,7 @@ export default function DesktopTasksTable({
                   }}
                 />
 
-                <div style={projectHeroStyle}>
+                <div className="crm-project-hero-v6" style={projectHeroStyle}>
                   <div style={selectionColumnStyle}>
                     <input
                       type="checkbox"
@@ -865,6 +865,8 @@ const desktopShellStyle: CSSProperties = {
   width: "100%",
   maxWidth: 1230,
   minWidth: 0,
+  containerType: "inline-size",
+  containerName: "crm-table",
   justifyItems: "stretch",
   margin: "0",
 };
@@ -1391,13 +1393,23 @@ const desktopTasksCss = `
     }
   }
 
-  @media (max-width: 1180px) {
-    .crm-project-card-v6 {
-      overflow-x: auto !important;
+  .project-meta-compact-v6 > div {
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+
+  @container crm-table (max-width: 1150px) {
+    .crm-project-hero-v6 {
+      grid-template-columns: 24px minmax(0, 1fr) !important;
     }
 
     .project-meta-compact-v6 {
-      min-width: 560px !important;
+      grid-column: 2;
+    }
+  }
+
+  @container crm-table (max-width: 630px) {
+    .project-meta-compact-v6 > div {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
   }
 `;

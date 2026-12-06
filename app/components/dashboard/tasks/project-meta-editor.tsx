@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import type { TaskProjectGroup } from "./task-types";
 import {
@@ -81,6 +81,7 @@ export default function ProjectMetaEditor({
   return (
     <div style={metaPanelStyle}>
       <EditableMetaTextField
+        key={JSON.stringify([projectId, amount])}
         label="Amount"
         placeholder="480 USD"
         defaultValue={amount}
@@ -172,10 +173,6 @@ function EditableMetaTextField({
 }) {
   const isDeadline = variant === "deadline";
   const [draftValue, setDraftValue] = useState(defaultValue);
-
-  useEffect(() => {
-    setDraftValue(defaultValue);
-  }, [defaultValue]);
 
   return (
     <label
