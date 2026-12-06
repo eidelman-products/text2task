@@ -1,12 +1,10 @@
-import EmptyState from "./empty-state";
-import TasksToolbar from "./tasks-toolbar";
+import { Button, Card, EmptyState } from "@/app/components/ui/primitives";
+import ProjectsWorkspace from "./projects/projects-workspace";
+import type { ProjectStatus } from "./projects/projects-model";
 import DesktopTasksTable from "./tasks/desktop-tasks-table";
 import MobileTaskCard from "./tasks/mobile-task-card";
-import TasksArchiveTabs from "./tasks/tasks-archive-tabs";
 import TasksBulkBar from "./tasks/tasks-bulk-bar";
 import TaskDeleteModals from "./tasks/task-delete-modals";
-import TasksStatsPills from "./tasks/tasks-stats-pills";
-import TasksEmptyFilterState from "./tasks/tasks-empty-filter-state";
 import ResourceManagerModal from "./resources/resource-manager-modal";
 import {
   fetchTaskResources,
@@ -15,7 +13,6 @@ import {
 import { useTaskSelection } from "./tasks/use-task-selection";
 import { useTaskBulkActions } from "./tasks/use-task-bulk-actions";
 import { useTaskSingleDelete } from "./tasks/use-task-single-delete";
-import { useTaskDerivedData } from "./tasks/use-task-derived-data";
 import { useTaskHighlight } from "./tasks/use-task-highlight";
 import ProjectUpdateModal from "./tasks/project-updates/project-update-modal";
 import UpgradeModal from "../upgrade-modal";
@@ -26,32 +23,26 @@ import { useProjectUpdateHistory } from "./tasks/project-updates/use-project-upd
 import { ShareLinkPanel } from "./tasks/share-link/share-link-panel";
 import { useShareLink } from "./tasks/share-link/use-share-link";
 import type { AnalyzeProjectUpdateResult } from "./tasks/project-updates/project-update-types";
-import type { CSSProperties, KeyboardEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import type {
   TaskPriorityFilter,
   TaskSortOption,
-  TaskStatusFilter,
 } from "./task-filters";
 import type {
   ClientEntity,
   TaskArchiveView,
-  TaskGroup,
   ProjectEntity,
   TaskProjectGroup,
   TaskRow,
 } from "./tasks/task-types";
 import {
+  buildTaskProjectGroups,
   formatCreatedDate,
-  getViewDescription,
-  getViewTitle,
+  isArchivedCurrentTask,
+  normalizeTask,
 } from "./tasks/task-utils";
-import {
-  mainContentStyle,
-  mobileListStyle,
-  responsiveCss,
-} from "./tasks/tasks-view-styles";
 
 export type {
   ClientEntity,
@@ -62,26 +53,31 @@ export type {
 
 type TasksViewProps = {
   clientShareEnabled: boolean;
+  userId: string;
+  canExport: boolean;
   isLoadingTasks: boolean;
   tasksError: string;
   tasks: TaskRow[];
-  groupedTasks: TaskGroup[];
+  allProjects: TaskProjectGroup[];
+  visibleProjects: TaskProjectGroup[];
+  visibleTasks: TaskRow[];
   savingTaskIds: Record<number, boolean>;
   savedTaskIds: Record<number, boolean>;
   deletingTaskIds: Record<number, boolean>;
   copiedTaskIds: Record<number, boolean>;
   archiveView: TaskArchiveView;
   searchTerm: string;
-  statusFilter: TaskStatusFilter;
+  statusFilter: ProjectStatus | "all";
   priorityFilter: TaskPriorityFilter;
+  clientFilter: string;
   sortOption: TaskSortOption;
-  visibleTasksCount: number;
   statsTasks: TaskRow[];
   highlightedTaskId?: number | null;
   onArchiveViewChange: (value: TaskArchiveView) => void;
   onSearchTermChange: (value: string) => void;
-  onStatusFilterChange: (value: TaskStatusFilter) => void;
+  onStatusFilterChange: (value: ProjectStatus | "all") => void;
   onPriorityFilterChange: (value: TaskPriorityFilter) => void;
+  onClientFilterChange: (value: string) => void;
   onSortOptionChange: (value: TaskSortOption) => void;
   onExportCsv: () => void;
   updateTaskStatus: (
@@ -128,12 +124,31 @@ type ProjectDeleteTarget = {
   title: string;
 };
 
+const MOBILE_QUERY = "(max-width: 900px)";
+function subscribeMobile(onChange: () => void) {
+  const media = window.matchMedia(MOBILE_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function isMobileViewport() {
+  return window.matchMedia(MOBILE_QUERY).matches;
+}
+
+function focusProjectHeading(heading: HTMLHeadingElement | null) {
+  heading?.focus();
+}
+
 export default function TasksView({
   clientShareEnabled,
+  userId,
+  canExport,
   isLoadingTasks,
   tasksError,
   tasks,
-  groupedTasks,
+  allProjects,
+  visibleProjects,
+  visibleTasks,
   savingTaskIds,
   savedTaskIds,
   deletingTaskIds,
@@ -142,14 +157,15 @@ export default function TasksView({
   searchTerm,
   statusFilter,
   priorityFilter,
+  clientFilter,
   sortOption,
-  visibleTasksCount,
   statsTasks,
   highlightedTaskId,
   onArchiveViewChange,
   onSearchTermChange,
   onStatusFilterChange,
   onPriorityFilterChange,
+  onClientFilterChange,
   onSortOptionChange,
   onExportCsv,
   updateTaskStatus,
@@ -160,27 +176,24 @@ export default function TasksView({
   onRefreshTasks,
   onProjectUpdateApplied,
 }: TasksViewProps) {
-  const {
-    allNormalizedTasks,
-    normalizedStatsTasks,
-    flatTasks,
-    projectGroups,
-    hasMatchingTasks,
-    activeProjectsCount,
-    totalTasksCount,
-    completedProjectsCount,
-    archivedProjectsCount,
-    highPriorityTasksCount,
-  } = useTaskDerivedData({
-    tasks,
-    statsTasks,
-    groupedTasks,
-    sortOption,
-  });
+  const flatTasks = visibleTasks;
+  const allNormalizedTasks = useMemo(() => tasks.map(normalizeTask), [tasks]);
+  const normalizedStatsTasks = useMemo(() => statsTasks.map(normalizeTask), [statsTasks]);
+  const archivedProjectsCount = useMemo(() =>
+    buildTaskProjectGroups(normalizedStatsTasks.filter(isArchivedCurrentTask)).length,
+  [normalizedStatsTasks]);
+  const isMobile = useSyncExternalStore(subscribeMobile, isMobileViewport, () => false);
+  const [openProjectKey, setOpenProjectKey] = useState<string | null>(null);
+  const [closedHighlight, setClosedHighlight] = useState<number | null>(null);
+  const detailOpener = useRef<HTMLElement | null>(null);
+  const detailProject = allProjects.find((project) => project.key === openProjectKey) ??
+    (!openProjectKey && highlightedTaskId != null && highlightedTaskId !== closedHighlight
+      ? allProjects.find((project) => project.taskIds.includes(highlightedTaskId))
+      : undefined);
 
-  const { flashTaskId, taskRefs } = useTaskHighlight({
+  const { flashTaskId, taskRefs, registerTaskNode } = useTaskHighlight({
     highlightedTaskId,
-    groupedTasks,
+    groupedTasks: allProjects,
   });
 
   const {
@@ -290,6 +303,17 @@ export default function TasksView({
     if (e.key === "Enter") {
       e.currentTarget.blur();
     }
+  }
+
+  function openProjectDetails(project: TaskProjectGroup) {
+    detailOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpenProjectKey(project.key);
+  }
+
+  function closeProjectDetails() {
+    setOpenProjectKey(null);
+    setClosedHighlight(highlightedTaskId ?? null);
+    requestAnimationFrame(() => detailOpener.current?.focus());
   }
 
   function toggleProjectSelection(project: TaskProjectGroup) {
@@ -556,210 +580,114 @@ export default function TasksView({
     }));
   }
 
-  if (isLoadingTasks) {
-    return (
-      <EmptyState
-        title="Loading tasks..."
-        description="We are loading your saved tasks from the workspace."
-      />
-    );
-  }
-
-  if (tasksError) {
-    return <EmptyState title="Could not load tasks" description={tasksError} />;
-  }
-
-  if (!tasks.length && archiveView === "active") {
-    return (
-      <>
-        <style>{responsiveCss}</style>
-
-        <section className="tasks-open-page" style={openPageStyle}>
-          <TaskCrmHeader
-            archiveView={archiveView}
-            activeProjectsCount={activeProjectsCount}
-            totalTasksCount={totalTasksCount}
-            completedProjectsCount={completedProjectsCount}
-            archivedProjectsCount={archivedProjectsCount}
-            highPriorityTasksCount={highPriorityTasksCount}
-          />
-
-          <TasksArchiveTabs
-            archiveView={archiveView}
-            onArchiveViewChange={onArchiveViewChange}
-          />
-
-          <EmptyState
-            title="No active tasks yet"
-            description="Paste your first message and extract it into structured work."
-          />
-        </section>
-      </>
-    );
-  }
-
-  if (!tasks.length && archiveView === "archived") {
-    return (
-      <>
-        <style>{responsiveCss}</style>
-
-        <section className="tasks-open-page" style={openPageStyle}>
-          <TaskCrmHeader
-            archiveView={archiveView}
-            activeProjectsCount={activeProjectsCount}
-            totalTasksCount={totalTasksCount}
-            completedProjectsCount={completedProjectsCount}
-            archivedProjectsCount={archivedProjectsCount}
-            highPriorityTasksCount={highPriorityTasksCount}
-          />
-
-          <TasksArchiveTabs
-            archiveView={archiveView}
-            onArchiveViewChange={onArchiveViewChange}
-          />
-
-          <EmptyState
-            title="Archive is empty"
-            description="When you archive completed or old work, it will appear here."
-          />
-        </section>
-      </>
-    );
-  }
+  const archived = archiveView === "archived";
+  const resolvedId = detailProject ? getResolvedProjectId(detailProject) : "";
+  const bulkActions = hasSelection && (
+    <TasksBulkBar
+      selectedCount={selectedTaskIds.length}
+      archiveView={archiveView}
+      pendingBulkAction={pendingBulkAction}
+      onBulkStatus={handleBulkStatus}
+      onBulkArchive={handleBulkArchive}
+      onBulkRestore={handleBulkRestore}
+      onOpenBulkDeleteConfirm={openBulkDeleteConfirm}
+      onClearSelection={clearSelection}
+    />
+  );
 
   return (
     <>
-      <style>{responsiveCss}</style>
-
-      <section className="tasks-open-page" style={openPageStyle}>
-        <TaskCrmHeader
-          archiveView={archiveView}
-          activeProjectsCount={activeProjectsCount}
-          totalTasksCount={totalTasksCount}
-          completedProjectsCount={completedProjectsCount}
-          archivedProjectsCount={archivedProjectsCount}
-          highPriorityTasksCount={highPriorityTasksCount}
-        />
-
-        <div style={{ ...mainContentStyle, ...openMainContentStyle }}>
-          <TasksArchiveTabs
-            archiveView={archiveView}
-            onArchiveViewChange={onArchiveViewChange}
-          />
-
-          <TasksToolbar
-            searchTerm={searchTerm}
-            statusFilter={statusFilter}
-            priorityFilter={priorityFilter}
-            sortOption={sortOption}
-            visibleTasksCount={visibleTasksCount}
-            visibleProjectsCount={projectGroups.length}
-            onSearchTermChange={onSearchTermChange}
-            onStatusFilterChange={onStatusFilterChange}
-            onPriorityFilterChange={onPriorityFilterChange}
-            onSortOptionChange={onSortOptionChange}
-            onExportCsv={onExportCsv}
-          />
-
-          {hasSelection && (
-            <TasksBulkBar
-              selectedCount={selectedTaskIds.length}
-              archiveView={archiveView}
-              pendingBulkAction={pendingBulkAction}
-              onBulkStatus={handleBulkStatus}
-              onBulkArchive={handleBulkArchive}
-              onBulkRestore={handleBulkRestore}
-              onOpenBulkDeleteConfirm={openBulkDeleteConfirm}
-              onClearSelection={clearSelection}
+      <section className="tt-projects-page">
+        <div className="tt-projects-results" hidden={Boolean(detailProject)}>
+          {isLoadingTasks || tasksError ? (
+            <>
+              <h1 className="tt-heading tt-projects-title">Projects</h1>
+              <Card><EmptyState
+                title={isLoadingTasks ? "Loading projects…" : "Could not load projects"}
+                description={isLoadingTasks ? undefined : tasksError}
+              /></Card>
+            </>
+          ) : (
+            <ProjectsWorkspace
+              userId={userId}
+              canExport={canExport}
+              archived={archived}
+              archivedCount={archivedProjectsCount}
+              allProjects={allProjects}
+              projects={visibleProjects}
+              search={searchTerm}
+              status={statusFilter}
+              priority={priorityFilter}
+              client={clientFilter}
+              sort={sortOption}
+              selectedTaskIds={selectedTaskIds}
+              allSelected={allVisibleSelected}
+              busy={Boolean(pendingBulkAction || pendingProjectAction)}
+              savingTaskIds={savingTaskIds}
+              onScope={(scope) => {
+                const nextArchive = scope === "archived";
+                if (nextArchive !== archived) onArchiveViewChange(nextArchive ? "archived" : "active");
+                onStatusFilterChange(scope === "done" ? "done" : "all");
+              }}
+              onSearch={onSearchTermChange}
+              onStatus={onStatusFilterChange}
+              onPriority={onPriorityFilterChange}
+              onClient={onClientFilterChange}
+              onSort={onSortOptionChange}
+              onExport={onExportCsv}
+              onOpen={openProjectDetails}
+              onSelect={toggleProjectSelection}
+              onSelectAll={toggleSelectAllVisible}
+              onArchive={archiveProject}
+              onRestore={restoreProject}
+              onDelete={requestProjectDelete}
+              onMove={(project, status) => {
+                const id = getResolvedProjectId(project);
+                if (id) void updateProjectField(id, "status", status);
+              }}
+              bulkActions={detailProject ? null : bulkActions}
             />
           )}
-
-          {!hasMatchingTasks ? (
-            <TasksEmptyFilterState />
-          ) : (
-            <>
-              <div className="tasks-mobile-list" style={mobileListStyle}>
-                {projectGroups.map((project) => {
-                  const resolvedProjectId = getResolvedProjectId(project);
-                  const isSaving = project.taskIds.some(
-                    (id) => savingTaskIds[id]
-                  );
-                  const isSaved = project.taskIds.some((id) => savedTaskIds[id]);
-                  const isDeleting = project.taskIds.some(
-                    (id) => deletingTaskIds[id]
-                  ) || pendingProjectAction?.projectId === resolvedProjectId;
-                  const isCopied = Boolean(
-                    copiedTaskIds[project.primaryTask.id]
-                  );
-                  const isSelected = project.taskIds.every((id) =>
-                    selectedTaskIds.includes(id)
-                  );
-                  const isPartiallySelected =
-                    !isSelected &&
-                    project.taskIds.some((id) => selectedTaskIds.includes(id));
-
-                  const isHighlighted = project.taskIds.includes(
-                    flashTaskId || -1
-                  );
-
-                  return (
-                    <div
-                      key={`mobile-project-${project.key}`}
-                      ref={(node) => {
-                        project.tasks.forEach((task) => {
-                          if (node) {
-                            taskRefs.current[task.id] = node;
-                          } else {
-                            delete taskRefs.current[task.id];
-                          }
-                        });
-                      }}
-                      style={{
-                        transform: isHighlighted ? "scale(1.01)" : "scale(1)",
-                        transition: "transform 0.25s ease",
-                      }}
-                    >
-                      <MobileTaskCard
-                        project={project}
-                        projectId={resolvedProjectId}
-                        isSaving={isSaving}
-                        isSaved={isSaved}
-                        isDeleting={isDeleting}
-                        isCopied={isCopied}
-                        isSelected={isSelected}
-                        isPartiallySelected={isPartiallySelected}
-                        archiveView={archiveView}
-                        projectResourceCount={
-                          projectResourceCounts[getProjectResourceKey(project)] ||
-                          0
-                        }
-                        onOpenProjectResources={
-                          resolvedProjectId ? openProjectResources : undefined
-                        }
-                        onOpenProjectUpdate={projectUpdateState.openModal}
-                        onOpenProjectHistory={
-                          resolvedProjectId ? openProjectHistory : undefined
-                        }
-                        onOpenShareLink={
-                          clientShareEnabled && resolvedProjectId
-                            ? openShareLinkPanel
-                            : undefined
-                        }
-                        onToggleProjectSelection={toggleProjectSelection}
-                        updateTaskField={updateTaskField}
-                        updateTaskStatus={updateTaskStatus}
-                        updateProjectField={updateProjectField}
-                        copyTask={copyTask}
-                      />
-                    </div>
-                  );
-                })}
+        </div>
+        {detailProject && (
+          <section className="tt-project-details" key={detailProject.key} aria-label="Project details">
+            <div className="tt-project-details-head">
+              <Button variant="secondary" onClick={closeProjectDetails}>Back to projects</Button>
+              <h1 className="tt-heading tt-projects-title" dir="auto" tabIndex={-1} ref={focusProjectHeading}>{detailProject.projectTitle}</h1>
+            </div>
+            {bulkActions}
+            {isMobile ? (
+              <div ref={(node) => registerTaskNode(detailProject.taskIds, node)}>
+                <MobileTaskCard
+                  project={detailProject}
+                  projectId={resolvedId || null}
+                  initiallyOpen
+                  isSaving={detailProject.taskIds.some((id) => savingTaskIds[id])}
+                  isSaved={detailProject.taskIds.some((id) => savedTaskIds[id])}
+                  isDeleting={detailProject.taskIds.some((id) => deletingTaskIds[id]) || pendingProjectAction?.projectId === resolvedId}
+                  isCopied={Boolean(copiedTaskIds[detailProject.primaryTask.id])}
+                  isSelected={detailProject.taskIds.every((id) => selectedTaskIds.includes(id))}
+                  isPartiallySelected={detailProject.taskIds.some((id) => selectedTaskIds.includes(id)) &&
+                    !detailProject.taskIds.every((id) => selectedTaskIds.includes(id))}
+                  archiveView={archiveView}
+                  projectResourceCount={projectResourceCounts[getProjectResourceKey(detailProject)] || 0}
+                  onOpenProjectResources={resolvedId ? openProjectResources : undefined}
+                  onOpenProjectUpdate={projectUpdateState.openModal}
+                  onOpenProjectHistory={resolvedId ? openProjectHistory : undefined}
+                  onOpenShareLink={clientShareEnabled && resolvedId ? openShareLinkPanel : undefined}
+                  onToggleProjectSelection={toggleProjectSelection}
+                  updateTaskField={updateTaskField}
+                  updateTaskStatus={updateTaskStatus}
+                  updateProjectField={updateProjectField}
+                  copyTask={copyTask}
+                />
               </div>
-
+            ) : (
               <DesktopTasksTable
-                tasks={flatTasks}
-                allVisibleSelected={allVisibleSelected}
-                hasMatchingTasks={hasMatchingTasks}
+                tasks={detailProject.tasks}
+                initiallyOpen
+                allVisibleSelected={detailProject.taskIds.every((id) => selectedTaskIds.includes(id))}
+                hasMatchingTasks
                 savingTaskIds={savingTaskIds}
                 savedTaskIds={savedTaskIds}
                 deletingTaskIds={deletingTaskIds}
@@ -769,7 +697,7 @@ export default function TasksView({
                 highlightedTaskId={highlightedTaskId}
                 flashTaskId={flashTaskId}
                 taskRefs={taskRefs}
-                onToggleSelectAllVisible={toggleSelectAllVisible}
+                onToggleSelectAllVisible={() => toggleProjectSelection(detailProject)}
                 onEnterBlur={handleEnterBlur}
                 toggleSelect={toggleSelect}
                 updateTaskField={updateTaskField}
@@ -787,9 +715,9 @@ export default function TasksView({
                 onOpenProjectHistory={openProjectHistory}
                 onOpenShareLink={clientShareEnabled ? openShareLinkPanel : undefined}
               />
-            </>
-          )}
-        </div>
+            )}
+          </section>
+        )}
       </section>
 
       <ResourceManagerModal
@@ -920,97 +848,3 @@ function getProjectResourceKey(project: TaskProjectGroup) {
 
   return "";
 }
-
-function TaskCrmHeader({
-  archiveView,
-  activeProjectsCount,
-  totalTasksCount,
-  completedProjectsCount,
-  archivedProjectsCount,
-  highPriorityTasksCount,
-}: {
-  archiveView: TaskArchiveView;
-  activeProjectsCount: number;
-  totalTasksCount: number;
-  completedProjectsCount: number;
-  archivedProjectsCount: number;
-  highPriorityTasksCount: number;
-}) {
-  return (
-    <header className="tasks-open-header" style={openHeaderStyle}>
-      <div className="tasks-open-header-top" style={openHeaderTopStyle}>
-        <div style={openHeaderTextStyle}>
-          <h1 style={openTitleStyle}>{getViewTitle(archiveView)}</h1>
-          <p style={openDescriptionStyle}>{getViewDescription(archiveView)}</p>
-        </div>
-
-        <TasksStatsPills
-          activeProjectsCount={activeProjectsCount}
-          totalTasksCount={totalTasksCount}
-          completedProjectsCount={completedProjectsCount}
-          archivedProjectsCount={archivedProjectsCount}
-          highPriorityTasksCount={highPriorityTasksCount}
-        />
-      </div>
-    </header>
-  );
-}
-
-const openPageStyle: CSSProperties = {
-  width: "100%",
-  maxWidth: 1320,
-  margin: "0",
-  padding: "12px 26px 36px",
-  display: "grid",
-  gap: 12,
-  minWidth: 0,
-};
-
-const openMainContentStyle: CSSProperties = {
-  background: "transparent",
-  border: "none",
-  borderRadius: 0,
-  boxShadow: "none",
-  padding: 0,
-  maxWidth: 1200,
-};
-
-const openHeaderStyle: CSSProperties = {
-  display: "grid",
-  gap: 10,
-  minWidth: 0,
-  maxWidth: 1200,
-};
-
-const openHeaderTopStyle: CSSProperties = {
-  display: "flex",
-  alignItems: "flex-start",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: 14,
-  minWidth: 0,
-};
-
-const openHeaderTextStyle: CSSProperties = {
-  display: "grid",
-  flex: "1 1 0%",
-  gap: 5,
-  minWidth: "min(100%, 290px)",
-};
-
-const openTitleStyle: CSSProperties = {
-  margin: 0,
-  color: "#0f172a",
-  fontSize: 28,
-  lineHeight: 1.05,
-  fontWeight: 950,
-  letterSpacing: "-0.055em",
-};
-
-const openDescriptionStyle: CSSProperties = {
-  margin: 0,
-  color: "#64748b",
-  fontSize: 14,
-  lineHeight: 1.5,
-  fontWeight: 650,
-};

@@ -81,7 +81,7 @@ function getSearchableStatus(task: TaskRow) {
   return status;
 }
 
-function matchesSearch(task: TaskRow, searchTerm: string) {
+export function matchesTaskSearch(task: TaskRow, searchTerm: string) {
   const term = normalize(searchTerm);
   if (!term) return true;
 
@@ -211,7 +211,7 @@ export function buildFilteredGroupedTasks(
   for (const group of groupedTasks) {
     const filteredTasks = group.tasks.filter((task) => {
       return (
-        matchesSearch(task, controls.searchTerm) &&
+        matchesTaskSearch(task, controls.searchTerm) &&
         matchesStatus(task, controls.statusFilter) &&
         matchesPriority(task, controls.priorityFilter)
       );

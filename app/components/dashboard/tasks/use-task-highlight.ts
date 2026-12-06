@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TaskGroup } from "./task-types";
 
 type UseTaskHighlightArgs = {
@@ -12,6 +12,12 @@ export function useTaskHighlight({
 }: UseTaskHighlightArgs) {
   const [flashTaskId, setFlashTaskId] = useState<number | null>(null);
   const taskRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const registerTaskNode = useCallback((taskIds: number[], node: HTMLDivElement | null) => {
+    for (const id of taskIds) {
+      if (node) taskRefs.current[id] = node;
+      else delete taskRefs.current[id];
+    }
+  }, []);
 
   useEffect(() => {
     if (!highlightedTaskId) return;
@@ -56,5 +62,6 @@ export function useTaskHighlight({
   return {
     flashTaskId,
     taskRefs,
+    registerTaskNode,
   };
 }

@@ -16,6 +16,7 @@ import * as historyStyles from "./project-updates/project-update-history-styles"
 
 type DesktopTasksTableProps = {
   tasks: TaskRow[];
+  initiallyOpen?: boolean;
   allVisibleSelected: boolean;
   hasMatchingTasks: boolean;
   savingTaskIds: Record<number, boolean>;
@@ -57,6 +58,7 @@ type DesktopTasksTableProps = {
 
 export default function DesktopTasksTable({
   tasks,
+  initiallyOpen = false,
   allVisibleSelected,
   hasMatchingTasks,
   savingTaskIds,
@@ -93,7 +95,7 @@ export default function DesktopTasksTable({
   >({});
   const [trackedProjectDetailsId, setTrackedProjectDetailsId] = useState<
     string | null
-  >(null);
+  >(() => initiallyOpen && projectGroups[0] ? getResolvedProjectId(projectGroups[0]) || null : null);
   const [hoveredProjectKey, setHoveredProjectKey] = useState<string | null>(
     null
   );
@@ -133,7 +135,7 @@ export default function DesktopTasksTable({
     const projectId = getResolvedProjectId(project);
 
     setOpenProjectKeys((current) => {
-      const willOpen = !current[project.key];
+      const willOpen = !(current[project.key] ?? initiallyOpen);
 
       if (willOpen) {
         setTrackedProjectDetailsId(projectId || null);
@@ -235,7 +237,7 @@ export default function DesktopTasksTable({
 
         <div style={projectListStyle}>
           {projectGroups.map((project) => {
-            const isOpen = Boolean(openProjectKeys[project.key]);
+            const isOpen = openProjectKeys[project.key] ?? initiallyOpen;
             const isHovered = hoveredProjectKey === project.key;
             const isSelected = project.taskIds.every((id) =>
               selectedTaskIds.includes(id)

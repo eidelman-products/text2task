@@ -14,6 +14,7 @@ import {
 
 type MobileTaskCardProps = {
   project: TaskProjectGroup;
+  initiallyOpen?: boolean;
   projectId: string | null;
   isSaving: boolean;
   isSaved: boolean;
@@ -40,6 +41,7 @@ type MobileTaskCardProps = {
 
 export default function MobileTaskCard({
   project,
+  initiallyOpen = false,
   projectId,
   isSaving,
   isSaved,
@@ -57,7 +59,7 @@ export default function MobileTaskCard({
   updateTaskStatus,
   updateProjectField,
 }: MobileTaskCardProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(initiallyOpen);
 
   useTrackProductView({
     eventName: "project_details_expanded",
@@ -296,6 +298,7 @@ export default function MobileTaskCard({
                   >
                     <option value="New">New</option>
                     <option value="In Progress">In Progress</option>
+                    <option value="Waiting on client">Waiting on client</option>
                     <option value="Review">Review</option>
                     <option value="Urgent">Urgent</option>
                     <option value="Done">Done</option>
