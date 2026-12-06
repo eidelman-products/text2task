@@ -224,9 +224,9 @@ export default async function TermsPage({ searchParams }: TermsPageProps) {
 
           <TermsBlock title="5. Subscriptions and billing">
             <p>
-              Text2Task offers a Free plan and a paid Pro plan. Paid features
-              are unlocked only after successful payment and subscription
-              activation.
+              Text2Task offers a Free plan and a Pro subscription for $12.90 per
+              month. Pro features are unlocked after successful payment and
+              subscription activation.
             </p>
             <p>
               Subscriptions may be billed monthly through our payment provider.
@@ -235,16 +235,22 @@ export default async function TermsPage({ searchParams }: TermsPageProps) {
             </p>
           </TermsBlock>
 
-          <TermsBlock title="6. Feature limits">
+          <TermsBlock title="6. AI allowances and credit packs">
             <p>
-              Free users are limited to 30 total AI extracts. This limit does
-              not renew automatically unless Text2Task changes the plan rules in
-              the future.
+              Free includes 30 AI actions for the life of the account. Pro
+              includes 300 AI actions per billing period. Successful text or
+              image extractions and analyses of text, images, or shared client
+              messages each use one action. Failed actions do not use the
+              allowance or purchased credits. Task suggestions are separate,
+              with a daily limit of 20 suggestions on Free.
             </p>
             <p>
-              Pro users receive expanded or unlimited access according to the
-              current Pro plan. We may update plan limits, features, pricing, or
-              availability from time to time.
+              Either plan can buy 100 actions for $5 or 300 actions for $12 as
+              a one-time purchase. Credits expire 12 months after purchase.
+              We use your included actions first, then use the credits expiring
+              soonest. Refunds revoke the unused credits from that purchase.
+              We may update plan limits, features, pricing, or availability
+              from time to time.
             </p>
           </TermsBlock>
 

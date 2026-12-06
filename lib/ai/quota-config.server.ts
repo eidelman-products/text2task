@@ -4,12 +4,12 @@ export const AI_QUOTA_LIMITS: Readonly<{
   freeLifetime: number;
   freeSuggestionsDaily: number;
   proDaily: number;
-  proMonthly: number | null;
+  proMonthly: number;
 }> = {
   freeLifetime: 30,
   freeSuggestionsDaily: 20,
   proDaily: 100,
-  proMonthly: null,
+  proMonthly: 300,
 };
 
 export const AI_TIMING_MS = {

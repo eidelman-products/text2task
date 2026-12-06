@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { schedulePaidConversionAnalytics } from "@/lib/analytics/seo-funnel-events.server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
+import { getCreditPackProductId, matchesCreditCheckout } from "@/lib/billing/credit-packs.server";
+import { CREDIT_PACKS, isCreditPack } from "@/lib/billing/credit-packs";
+
 export const runtime = "nodejs";
 
 type JsonRecord = Record<string, unknown>;
@@ -813,6 +816,72 @@ async function processWebhook(webhook: NormalizedCreemWebhook) {
   return normalizeRpcResult(data);
 }
 
+function getCreditPayment(payload: unknown, webhookSecret: string, subscriptionProduct: string) {
+  if (!isRecord(payload)) return null;
+  const eventType = getEventType(payload);
+  const object = getWebhookObject(payload);
+  if (!object || !eventType) return null;
+  const order = getRecordField(object, "order");
+  const transaction = getRecordField(object, "transaction");
+
+  if (eventType === "checkout.completed") {
+    const orderProduct = getObjectId(order?.product);
+    const checkoutProduct = getObjectId(object.product);
+    const productId = orderProduct ?? checkoutProduct;
+    if (!productId || productId === subscriptionProduct ||
+        ![getCreditPackProductId("credits_100"), getCreditPackProductId("credits_300")].includes(productId)) return null;
+
+    const metadata = getObjectMetadata(object);
+    const pack = metadata.credit_pack;
+    const userId = getInternalUserId(object, eventType);
+    const requestId = getCreemRequestId(object, eventType);
+    const orderId = getObjectId(order);
+    const checkoutId = getObjectId(object);
+    const transactionId = getObjectId(order?.transaction) ?? getObjectId(transaction);
+    const purchasedAt = parseTimestamp(order?.updated_at) ?? parseTimestamp(order?.created_at);
+
+    if (!isCreditPack(pack) || !userId || !requestId || !orderId || !checkoutId || !purchasedAt ||
+        orderProduct !== productId || (checkoutProduct && checkoutProduct !== productId) ||
+        getCreditPackProductId(pack) !== productId ||
+        object.status !== "completed" || order?.status !== "paid" || order.type !== "onetime" ||
+        object.units !== 1 || order.currency !== "USD" ||
+        order.amount !== CREDIT_PACKS[pack].priceInCents ||
+        typeof order.amount_paid !== "number" || order.amount_paid <= 0 ||
+        getSubscriptionId(object, eventType) ||
+        !matchesCreditCheckout({ userId, requestId, productId, pack }, metadata.credit_checkout_proof, webhookSecret)) {
+      return { kind: "ignored" } as const;
+    }
+
+    return { kind: "payment", args: {
+      p_order_id: orderId, p_checkout_id: checkoutId, p_transaction_id: transactionId,
+      p_refund: false, p_user_id: userId, p_pack: pack, p_purchased_at: purchasedAt,
+    } } as const;
+  }
+
+  if (eventType !== "refund.created" || getSubscriptionId(object, eventType) ||
+      transaction?.type === "invoice" || (order?.type && order.type !== "onetime")) return null;
+
+  const checkout = getCheckoutObject(object);
+  const productId = getObjectId(order?.product) ?? getObjectId(checkout?.product) ??
+    getObjectId(transaction?.product) ?? getObjectId(object.product);
+  const isPack = !!productId &&
+    [getCreditPackProductId("credits_100"), getCreditPackProductId("credits_300")].includes(productId);
+  // Some one-time refunds identify the purchase only by transaction/order IDs.
+  // An unmatched reference cannot grant access and only affects a future allowlisted purchase with the same ID.
+  if (!isPack && (productId || transaction?.type !== "payment")) return null;
+  const refundStatus = firstBoundedString(80, object.status)?.toLowerCase();
+  if (!refundStatus || !SUCCESSFUL_REFUND_STATUSES.has(refundStatus)) return { kind: "ignored" } as const;
+
+  const orderId = getObjectId(order) ?? getObjectId(transaction?.order);
+  const checkoutId = getObjectId(checkout);
+  const transactionId = getObjectId(transaction) ?? getObjectId(order?.transaction);
+  if (!orderId && !checkoutId && !transactionId) return { kind: "unmatched" } as const;
+
+  return { kind: "payment", args: {
+    p_order_id: orderId, p_checkout_id: checkoutId, p_transaction_id: transactionId, p_refund: true,
+  } } as const;
+}
+
 export async function POST(req: NextRequest) {
   const declaredLength = req.headers.get("content-length");
 
@@ -858,6 +927,24 @@ export async function POST(req: NextRequest) {
     parsedPayload = JSON.parse(rawBody);
   } catch {
     return jsonResponse({ error: "Malformed Creem webhook" }, 400);
+  }
+
+  const creditPayment = getCreditPayment(parsedPayload, webhookSecret, expectedProductId);
+  if (creditPayment) {
+    if (creditPayment.kind === "unmatched") {
+      return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
+    }
+    if (creditPayment.kind === "payment") {
+      try {
+        const { data, error } = await supabaseAdmin.rpc("process_ai_credit_payment", creditPayment.args);
+        if (error || !["active", "duplicate", "refunded", "refund_recorded"].includes(data)) {
+          return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
+        }
+      } catch {
+        return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
+      }
+    }
+    return jsonResponse({ received: true }, 200);
   }
 
   const normalized = normalizeCreemWebhook(

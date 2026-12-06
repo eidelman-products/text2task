@@ -208,6 +208,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
               and related work information.
             </p>
             <p>
+              To track AI usage, we record the action type, model, token counts
+              when reported, timestamps, and outcome. This usage ledger excludes
+              message content and screenshots. The Free allowance is 30 actions
+              for the life of the account, and Pro includes 300 per billing period.
+              One-time packs of 100 actions for $5 or 300 for $12 last 12 months.
+              Failed actions are recorded for reliability and do not use either balance.
+            </p>
+            <p>
               You should not submit sensitive personal information, confidential
               third-party information, medical records, government IDs, payment
               card numbers, passwords, or other highly sensitive data unless it
@@ -215,9 +223,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             </p>
           </PolicyBlock>
 
-          <PolicyBlock title="4. Payments and subscriptions">
+          <PolicyBlock title="4. Payments, subscriptions, and credits">
             <p>
-              Paid subscriptions are processed through our payment provider. We
+              Paid subscriptions and one-time credit packs are processed through
+              our payment provider. We
               do not store full payment card numbers on our servers. Payment
               providers may collect billing details, transaction information,
               and payment method information according to their own policies.
@@ -225,7 +234,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             <p>
               We store subscription status information such as plan type,
               subscription status, payment provider identifiers, and related
-              timestamps so we can unlock paid features for your account.
+              timestamps so we can unlock paid features for your account. For credit
+              packs, we store purchase and payment references, credit balances,
+              expiration dates, and refund status.
             </p>
           </PolicyBlock>
 

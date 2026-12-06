@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { signCreditCheckout } from "@/lib/billing/credit-packs.server";
 
 const rpcMock = vi.fn();
 const schedulePaidConversionAnalyticsMock = vi.fn();
@@ -198,5 +199,73 @@ describe("POST /api/webhooks/creem - paid_conversion measurement", () => {
 
     expect(response.status).toBe(200);
     expect(body).toEqual({ received: true });
+  });
+});
+
+
+describe("Creem credit packs", () => {
+  const pack = "credits_100";
+  const productId = "prod_pack100";
+  const requestId = "99d23ed5-f463-410a-80f5-aba7b84df2aa";
+
+  beforeEach(() => {
+    process.env.CREEM_CREDITS_100_PRODUCT_ID = productId;
+    process.env.CREEM_CREDITS_300_PRODUCT_ID = "prod_pack300";
+  });
+
+  function paid(eventId = "evt_credit_paid") {
+    return {
+      id: eventId, eventType: "checkout.completed", created_at: "2026-09-13T10:00:00Z",
+      object: {
+        id: "ch_credit", request_id: requestId, status: "completed", units: 1,
+        product: { id: productId, billing_type: "onetime" },
+        order: {
+          id: "ord_credit", product: productId, status: "paid", type: "onetime",
+          transaction: "tran_credit", currency: "USD", amount: 500, amount_paid: 545,
+          created_at: "2026-09-13T09:57:00Z", updated_at: "2026-09-13T09:59:00Z",
+        },
+        metadata: {
+          user_id: USER_ID,
+          credit_pack: pack,
+          credit_checkout_proof: signCreditCheckout({ userId: USER_ID, requestId, productId, pack }, SECRET),
+        },
+      },
+    };
+  }
+
+  it("deduplicates paid delivery by passing stable provider references, including on manual resend", async () => {
+    rpcMock.mockResolvedValueOnce({ data: "active" }).mockResolvedValueOnce({ data: "duplicate" });
+    expect((await POST(buildRequest(paid()))).status).toBe(200);
+    expect((await POST(buildRequest(paid("evt_resend")))).status).toBe(200);
+    expect(rpcMock.mock.calls).toEqual(Array.from({ length: 2 }, () => ["process_ai_credit_payment", {
+      p_order_id: "ord_credit", p_checkout_id: "ch_credit", p_transaction_id: "tran_credit",
+      p_refund: false, p_user_id: USER_ID, p_pack: pack, p_purchased_at: "2026-09-13T09:59:00.000Z",
+    }]));
+    expect(schedulePaidConversionAnalyticsMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["unpaid", "recurring", "other account", "wrong price", "invalid signature"])(
+    "does not grant credits for %s", async (variant) => {
+      const payload = paid();
+      if (variant === "unpaid") payload.object.order.status = "pending";
+      if (variant === "recurring") payload.object.order.type = "recurring";
+      if (variant === "other account") payload.object.metadata.user_id = OTHER_USER_ID;
+      if (variant === "wrong price") payload.object.order.amount = 1;
+      await POST(buildRequest(payload, variant === "invalid signature" ? "0".repeat(64) : undefined));
+      expect(rpcMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("routes a successful one-time refund by transaction/order to the credit RPC", async () => {
+    rpcMock.mockResolvedValueOnce({ data: "refunded" });
+    const response = await POST(buildRequest({
+      id: "evt_credit_refund", eventType: "refund.created", created_at: "2026-09-14T10:00:00Z",
+      object: { id: "ref_credit", status: "succeeded", transaction: { id: "tran_credit", type: "payment", order: "ord_credit" } },
+    }));
+    expect(response.status).toBe(200);
+    expect(rpcMock).toHaveBeenCalledExactlyOnceWith("process_ai_credit_payment", {
+      p_order_id: "ord_credit", p_checkout_id: null, p_transaction_id: "tran_credit", p_refund: true,
+    });
+    expect(schedulePaidConversionAnalyticsMock).not.toHaveBeenCalled();
   });
 });

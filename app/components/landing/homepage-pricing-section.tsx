@@ -6,7 +6,7 @@ const plans = [
     name: "Free",
     price: "$0",
     features: [
-      "30 total AI extracts",
+      "30 lifetime AI actions",
       "Text and image extraction",
       "Review and edit before saving",
       "Project CRM workspace",
@@ -25,7 +25,7 @@ const plans = [
     name: "Pro",
     price: "$12.90",
     features: [
-      "Unlimited AI extracts",
+      "300 AI actions per billing period",
       "Text and image extraction",
       "Review and edit before saving",
       "Project CRM workspace",
@@ -54,8 +54,9 @@ export default function HomepagePricingSection() {
             Start free. Upgrade when you need more.
           </h2>
           <p className="mt-4 text-lg leading-8 text-slate-600">
-            Every plan includes the full Text2Task workspace. Pro adds unlimited
-            extraction and CSV export.
+            Every plan includes the Text2Task workspace. On either plan, buy
+            100 extra actions for $5 or 300 for $12. Packs last 12 months and
+            kick in after your plan allowance. Failed actions don’t count.
           </p>
         </div>
 

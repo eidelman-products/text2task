@@ -20,9 +20,9 @@ const faqs = [
       "No. You stay in control: Text2Task suggests the revisions, and only the changes you approve are applied.",
   },
   {
-    question: "What happens after my 30 free extracts?",
+    question: "How do AI actions and credit packs work?",
     answer:
-      "New AI extraction pauses after you use all 30 free extracts. Your saved workspace remains available, and you can upgrade to Pro for unlimited text and image extraction.",
+      "Free includes 30 actions for the life of your account. Pro includes 300 per billing period for $12.90/month. Text or image extraction and client-update analysis, including shared messages, each use one action when successful. Suggestions are separate, with up to 20 per day on Free. Your saved workspace stays available when your allowance runs out. On either plan, you can buy 100 more actions for $5 or 300 for $12. Packs last 12 months and are used after your included actions.",
   },
   {
     question: "Do I need another project-management tool?",

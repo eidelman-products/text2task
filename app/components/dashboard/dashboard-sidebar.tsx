@@ -336,7 +336,7 @@ export default function DashboardSidebar({
               marginBottom: 14,
             }}
           >
-            Unlock unlimited extracts and CSV export.
+            Get 300 AI actions per billing period and CSV export.
           </div>
 
           <div
@@ -436,7 +436,7 @@ export default function DashboardSidebar({
               fontWeight: 700,
             }}
           >
-            Unlimited extracts and CSV export are unlocked.
+            Includes 300 AI actions per billing period and CSV export.
           </div>
         </div>
       )}

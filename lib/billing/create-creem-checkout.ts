@@ -1,5 +1,8 @@
 import "server-only";
 
+import type { CreditPack } from "./credit-packs";
+import { getCreditPackProductId, signCreditCheckout } from "./credit-packs.server";
+
 const DEFAULT_CREEM_API_BASE_URL = "https://api.creem.io/v1";
 const CREEM_CHECKOUT_TIMEOUT_MS = 15000;
 
@@ -8,6 +11,7 @@ export type CreateCreemCheckoutInput = {
   email: string;
   requestId: string;
   successUrl: string;
+  creditPack?: CreditPack;
 };
 
 export type CreateCreemCheckoutResult =
@@ -76,16 +80,20 @@ export async function createCreemCheckout({
   email,
   requestId,
   successUrl,
+  creditPack,
 }: CreateCreemCheckoutInput): Promise<CreateCreemCheckoutResult> {
   const apiKey = process.env.CREEM_API_KEY?.trim();
-  const productId = process.env.CREEM_PRODUCT_ID?.trim();
+  const productId = creditPack
+    ? getCreditPackProductId(creditPack)
+    : process.env.CREEM_PRODUCT_ID?.trim();
+  const webhookSecret = process.env.CREEM_WEBHOOK_SECRET?.trim();
   const apiBaseUrl = (
     process.env.CREEM_API_BASE_URL || DEFAULT_CREEM_API_BASE_URL
   )
     .trim()
     .replace(/\/+$/, "");
 
-  if (!apiKey || !productId) {
+  if (!apiKey || !productId || (creditPack && !webhookSecret)) {
     return {
       ok: false,
       errorCode: "not_configured",
@@ -93,7 +101,7 @@ export async function createCreemCheckout({
     };
   }
 
-  if (!productId.startsWith("prod_") || !apiBaseUrl.includes("api.creem.io")) {
+  if (!productId.startsWith("prod_") || !/^https:\/\/(?:api|test-api)\.creem\.io\/v1$/.test(apiBaseUrl)) {
     return {
       ok: false,
       errorCode: "not_configured",
@@ -120,7 +128,11 @@ export async function createCreemCheckout({
         customer: {
           email,
         },
-        metadata: {
+        metadata: creditPack && webhookSecret ? {
+          user_id: userId,
+          credit_pack: creditPack,
+          credit_checkout_proof: signCreditCheckout({ userId, requestId, productId, pack: creditPack }, webhookSecret),
+        } : {
           user_id: userId,
           email,
           product: "text2task_pro",

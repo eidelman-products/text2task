@@ -12,6 +12,8 @@ import EditablePreviewList, {
 import ExtractInputPanels from "./extract-input-panels";
 import DuplicateProjectModal from "./duplicate-project-modal";
 import UpgradeModal from "../upgrade-modal";
+import { getAiQuotaNotice, type AiQuotaNotice } from "@/lib/ai/usage-summary";
+import { useAiUsageSummary } from "@/lib/ai/use-ai-usage-summary";
 import ExtractWorkspaceHero from "./extract/extract-workspace-hero";
 import { formatDeadline } from "@/lib/tasks/format-deadline";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
@@ -466,7 +468,8 @@ export default function ExtractWorkspace({
   >({});
   const [hasTriedExtract, setHasTriedExtract] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
-  const [showUpgrade, setShowUpgrade] = useState(false);
+  const [quotaNotice, setQuotaNotice] = useState<AiQuotaNotice | null>(null);
+  const { summary, refresh } = useAiUsageSummary();
 
   const [selectedImage, setSelectedImage] = useState<SelectedImageItem | null>(
     null
@@ -689,11 +692,9 @@ export default function ExtractWorkspace({
   function handleExtractError(data: unknown, fallbackMessage: string) {
     const record = asJsonRecordOf(data);
 
-    if (
-      record.upgrade_required ||
-      record.error === "FREE_EXTRACT_LIMIT_REACHED"
-    ) {
-      setShowUpgrade(true);
+    const notice = getAiQuotaNotice(record);
+    if (notice) {
+      setQuotaNotice(notice);
       return true;
     }
 
@@ -709,7 +710,7 @@ export default function ExtractWorkspace({
 
     try {
       setIsExtracting(true);
-      setHasTriedExtract(true);
+      setHasTriedExtract(false);
       importAttemptIdRef.current = null;
       setPreviewItems([]);
       setPreviewProjectMetadata(null);
@@ -734,6 +735,7 @@ export default function ExtractWorkspace({
         if (handled) return;
       }
 
+      setHasTriedExtract(true);
       const extractedTasks = getExtractResponseTasks(data);
       const projectMetadata = getExtractResponseProjectMetadata(data);
       const hybridResult = await buildHybridPreviewsFromTasks(
@@ -752,6 +754,7 @@ export default function ExtractWorkspace({
       );
     } finally {
       setIsExtracting(false);
+      void refresh();
     }
   }
 
@@ -762,7 +765,7 @@ export default function ExtractWorkspace({
 
     try {
       setIsExtracting(true);
-      setHasTriedExtract(true);
+      setHasTriedExtract(false);
       importAttemptIdRef.current = null;
       setPreviewItems([]);
       setPreviewProjectMetadata(null);
@@ -796,6 +799,7 @@ export default function ExtractWorkspace({
         }
       }
 
+      setHasTriedExtract(true);
       const extractedTasks = getExtractResponseTasks(data);
       const hybridResult = await buildHybridPreviewsFromTasks(
         extractedTasks,
@@ -819,6 +823,7 @@ export default function ExtractWorkspace({
       );
     } finally {
       setIsExtracting(false);
+      void refresh();
     }
   }
 
@@ -1261,6 +1266,9 @@ export default function ExtractWorkspace({
               <p style={workspaceDescriptionStyle}>
                 Start with text or a screenshot.
               </p>
+              {summary && <p aria-live="polite" style={workspaceDescriptionStyle}>
+                {summary.actionsLeft} AI {summary.actionsLeft === 1 ? "action" : "actions"} left
+              </p>}
             </div>
           </div>
 
@@ -1393,8 +1401,8 @@ export default function ExtractWorkspace({
       />
 
       <UpgradeModal
-        isOpen={showUpgrade}
-        onClose={() => setShowUpgrade(false)}
+        notice={quotaNotice}
+        onClose={() => setQuotaNotice(null)}
       />
     </>
   );

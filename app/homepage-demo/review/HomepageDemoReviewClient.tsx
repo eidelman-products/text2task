@@ -812,7 +812,7 @@ export default function HomepageDemoReviewClient() {
           </Link>
         </div>
         <p className={styles.conversionMicrocopy}>
-          30 total AI extracts included. No credit card required.
+          30 lifetime AI actions included. No credit card required.
         </p>
         {authPreparationState.status === "preparing" ? (
           <p className={styles.statusText} role="status" aria-live="polite">
