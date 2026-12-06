@@ -47,6 +47,7 @@ type DashboardClientProps = {
    * in-page tab clicks never touch the URL (see handleNavChange below).
    */
   initialView?: DashboardWorkspaceView;
+  initialTaskId?: number | null;
   /**
    * Server-computed Client Share availability (lib/share/share-availability
    * .server.ts, evaluated in app/dashboard/page.tsx), threaded down as a
@@ -368,6 +369,7 @@ export default function DashboardClient({
   userId,
   initialPlan,
   initialView,
+  initialTaskId = null,
   clientShareEnabled,
 }: DashboardClientProps) {
   const [activeNav, setActiveNav] = useState<DashboardNav>(
@@ -390,12 +392,9 @@ export default function DashboardClient({
     useState<TaskPriorityFilter>("all");
   const [sortOption, setSortOption] = useState<TaskSortOption>("created-desc");
   const [highlightedTaskId, setHighlightedTaskId] = useState<number | null>(
-    null
+    initialTaskId
   );
 
-  const [expandedClients, setExpandedClients] = useState<
-    Record<string, boolean>
-  >({});
   const [savingTaskIds, setSavingTaskIds] = useState<Record<number, boolean>>(
     {}
   );
@@ -839,53 +838,6 @@ export default function DashboardClient({
       Object.values(copyTimers).forEach((timer) => clearTimeout(timer));
     };
   }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const view = params.get("view");
-    const taskId = params.get("taskId");
-
-    if (view === "tasks") {
-      setActiveNav("tasks");
-    }
-
-    if (taskId) {
-      const parsedTaskId = Number(taskId);
-      if (!Number.isNaN(parsedTaskId)) {
-        setActiveNav("tasks");
-        setHighlightedTaskId(parsedTaskId);
-        setSearchTerm("");
-        setStatusFilter("all");
-        setPriorityFilter("all");
-        setSortOption("created-desc");
-        setArchiveView("active");
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    setExpandedClients((prev) => {
-      const next = { ...prev };
-
-      for (const group of groupedTasks) {
-        if (typeof next[group.key] === "undefined") {
-          next[group.key] = true;
-        }
-      }
-
-      if (highlightedTaskId) {
-        const targetGroup = groupedTasks.find((group) =>
-          group.tasks.some((task) => task.id === highlightedTaskId)
-        );
-
-        if (targetGroup) {
-          next[targetGroup.key] = true;
-        }
-      }
-
-      return next;
-    });
-  }, [groupedTasks, highlightedTaskId]);
 
   useEffect(() => {
     async function loadTasks() {
@@ -1737,13 +1689,6 @@ export default function DashboardClient({
     }
   }
 
-  function toggleClientGroup(groupKey: string) {
-    setExpandedClients((prev) => ({
-      ...prev,
-      [groupKey]: !prev[groupKey],
-    }));
-  }
-
   function renderDashboard() {
     const showFirstRunDashboard =
       !isLoadingTasks && savedWork?.hasSavedWork === false;
@@ -1800,7 +1745,6 @@ export default function DashboardClient({
             tasksError={tasksError}
             tasks={tasks}
             groupedTasks={groupedTasks}
-            expandedClients={expandedClients}
             savingTaskIds={savingTaskIds}
             savedTaskIds={savedTaskIds}
             deletingTaskIds={deletingTaskIds}
@@ -1819,7 +1763,6 @@ export default function DashboardClient({
             onPriorityFilterChange={setPriorityFilter}
             onSortOptionChange={setSortOption}
             onExportCsv={exportVisibleTasksToCsv}
-            toggleClientGroup={toggleClientGroup}
             updateTaskStatus={updateTaskStatus}
             updateTaskField={updateTaskField}
             updateProjectField={updateProjectField}

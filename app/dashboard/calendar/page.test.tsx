@@ -98,19 +98,19 @@ describe("CalendarPage - authenticated render", () => {
     expect(calendarLink).toHaveAttribute("aria-current", "page");
   });
 
-  it("still renders the real Dashboard/Extract/Tasks sidebar destinations", async () => {
+  it("still renders the real Today/New request/Projects sidebar destinations", async () => {
     const page = await CalendarPage();
     render(page);
 
-    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute(
       "href",
       "/dashboard"
     );
-    expect(screen.getByRole("link", { name: "Extract" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "New request" })).toHaveAttribute(
       "href",
       "/dashboard?view=extract"
     );
-    expect(screen.getByRole("link", { name: "Tasks" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute(
       "href",
       "/dashboard?view=tasks"
     );

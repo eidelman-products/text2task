@@ -56,9 +56,9 @@ describe("getDashboardRoutedHref", () => {
 
 describe("getDashboardWorkspaceViewLabel", () => {
   it("returns a human label for each view", () => {
-    expect(getDashboardWorkspaceViewLabel("dashboard")).toBe("Dashboard");
-    expect(getDashboardWorkspaceViewLabel("extract")).toBe("Extract");
-    expect(getDashboardWorkspaceViewLabel("tasks")).toBe("Tasks");
+    expect(getDashboardWorkspaceViewLabel("dashboard")).toBe("Today");
+    expect(getDashboardWorkspaceViewLabel("extract")).toBe("New request");
+    expect(getDashboardWorkspaceViewLabel("tasks")).toBe("Projects");
   });
 });
 

@@ -1,0 +1,12 @@
+"use client";
+
+import { toast, type ExternalToast } from "sonner";
+
+type ToastTone = "info" | "success" | "error";
+
+export function showToast(message: string, tone: ToastTone = "info", options?: ExternalToast) {
+  return toast[tone](<span dir="auto">{message}</span>, {
+    ...options,
+    className: `tt-toast ${options?.className ?? ""}`,
+  });
+}

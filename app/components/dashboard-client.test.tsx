@@ -42,16 +42,16 @@ vi.mock("./dashboard/dashboard-sidebar-profile", () => ({
         type="button"
         onClick={() => props.onWorkspaceViewChange("dashboard")}
       >
-        Dashboard
+        Today
       </button>
       <button
         type="button"
         onClick={() => props.onWorkspaceViewChange("extract")}
       >
-        Extract
+        New request
       </button>
       <button type="button" onClick={() => props.onWorkspaceViewChange("tasks")}>
-        Tasks
+        Projects
       </button>
     </nav>
   ),
@@ -284,10 +284,10 @@ describe("DashboardClient authenticated view instrumentation", () => {
     renderDashboard("dashboard");
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(1));
 
-    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await user.click(screen.getByRole("button", { name: "New request" }));
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(2));
 
-    await user.click(screen.getByRole("button", { name: "Tasks" }));
+    await user.click(screen.getByRole("button", { name: "Projects" }));
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(3));
 
     expect(productEventNames(fetchMock)).toEqual([
@@ -305,7 +305,7 @@ describe("DashboardClient authenticated view instrumentation", () => {
     renderDashboard("tasks");
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(1));
 
-    await user.click(screen.getByRole("button", { name: "Dashboard" }));
+    await user.click(screen.getByRole("button", { name: "Today" }));
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(2));
 
     expect(productEventNames(fetchMock)).toEqual([
@@ -391,10 +391,10 @@ describe("DashboardClient authenticated view instrumentation", () => {
     renderDashboard("dashboard");
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(1));
 
-    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await user.click(screen.getByRole("button", { name: "New request" }));
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(2));
 
-    await user.click(screen.getByRole("button", { name: "Dashboard" }));
+    await user.click(screen.getByRole("button", { name: "Today" }));
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(3));
 
     expect(productEventNames(fetchMock)).toEqual([
@@ -429,7 +429,7 @@ describe("DashboardClient authenticated view instrumentation", () => {
     const user = userEvent.setup();
 
     renderDashboard("dashboard");
-    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await user.click(screen.getByRole("button", { name: "New request" }));
 
     setVisibilityState("visible");
     document.dispatchEvent(new Event("visibilitychange"));
@@ -462,7 +462,7 @@ describe("DashboardClient authenticated view instrumentation", () => {
     renderDashboard("dashboard");
     expect(screen.getByRole("heading", { name: "Dashboard View" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await user.click(screen.getByRole("button", { name: "New request" }));
 
     expect(screen.getByRole("heading", { name: "Extract View" })).toBeInTheDocument();
     await waitFor(() => expect(productEventCalls(fetchMock)).toHaveLength(2));

@@ -70,8 +70,36 @@ function mapSendErrorMessage(code: string | undefined): string {
   return SEND_ERROR_MESSAGES[code] ?? GENERIC_SEND_ERROR;
 }
 
+async function readHistory(publicId: string): Promise<PublicShareMessageHistoryState> {
+  try {
+    const response = await fetch(`/api/share/${encodeURIComponent(publicId)}/messages`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+
+    const body = (await safeJson(response)) as
+      | { ok: true; data: { messages: PublicShareMessage[] } }
+      | { ok: false; code: string; error: string }
+      | null;
+
+    if (response.ok && body?.ok) return { status: "loaded", messages: body.data.messages };
+  } catch {
+    // Keep network failures local to the messages section.
+  }
+  return { status: "error", error: GENERIC_LOAD_ERROR };
+}
+
 export function usePublicShareMessages(publicId: string, enabled: boolean) {
-  const [history, setHistory] = useState<PublicShareMessageHistoryState>({ status: "idle" });
+  const [history, setHistory] = useState<PublicShareMessageHistoryState>({
+    status: enabled ? "loading" : "idle",
+  });
+  const [source, setSource] = useState({ publicId, enabled });
+  if (source.publicId !== publicId || source.enabled !== enabled) {
+    setSource({ publicId, enabled });
+    setHistory({ status: enabled ? "loading" : "idle" });
+  }
   const [send, setSend] = useState<PublicShareMessageSendState>({ status: "idle" });
 
   const isMountedRef = useRef(true);
@@ -87,46 +115,22 @@ export function usePublicShareMessages(publicId: string, enabled: boolean) {
     };
   }, []);
 
-  const refetch = useCallback(async () => {
+  const load = useCallback(async () => {
     const requestId = ++requestIdRef.current;
-
-    setHistory((current) => (current.status === "loaded" ? current : { status: "loading" }));
-
-    try {
-      const response = await fetch(`/api/share/${encodeURIComponent(publicId)}/messages`, {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-
-      const body = (await safeJson(response)) as
-        | { ok: true; data: { messages: PublicShareMessage[] } }
-        | { ok: false; code: string; error: string }
-        | null;
-
-      if (requestIdRef.current !== requestId || !isMountedRef.current) return;
-
-      if (response.ok && body && body.ok) {
-        setHistory({ status: "loaded", messages: body.data.messages });
-        return;
-      }
-
-      setHistory({ status: "error", error: GENERIC_LOAD_ERROR });
-    } catch {
-      if (requestIdRef.current !== requestId || !isMountedRef.current) return;
-      setHistory({ status: "error", error: GENERIC_LOAD_ERROR });
-    }
+    const nextHistory = await readHistory(publicId);
+    if (requestIdRef.current === requestId && isMountedRef.current) setHistory(nextHistory);
   }, [publicId]);
 
+  const refetch = useCallback(async () => {
+    setHistory((current) => current.status === "loaded" ? current : { status: "loading" });
+    await load();
+  }, [load]);
+
   useEffect(() => {
-    if (!enabled) {
-      setHistory({ status: "idle" });
-      return;
-    }
-    void refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, publicId]);
+    if (!enabled) return;
+    void load();
+    return () => { requestIdRef.current += 1; };
+  }, [enabled, load]);
 
   const submit = useCallback(
     async (input: SubmitPublicShareMessageInput): Promise<SubmitPublicShareMessageResult> => {

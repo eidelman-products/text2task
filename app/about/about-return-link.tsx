@@ -2,22 +2,17 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 type ReturnTarget = {
   href: string;
   label: string;
 };
 
-function getReturnTarget(fromParam: string | null): ReturnTarget | null {
-  if (fromParam === "dashboard") {
-    return {
-      href: "/dashboard",
-      label: "Back to dashboard",
-    };
-  }
+const dashboardTarget: ReturnTarget = { href: "/dashboard", label: "Back to dashboard" };
 
-  if (typeof document !== "undefined" && document.referrer) {
+function getReferrerTarget(): ReturnTarget | null {
+  if (document.referrer) {
     try {
       const referrerUrl = new URL(document.referrer);
 
@@ -25,10 +20,7 @@ function getReturnTarget(fromParam: string | null): ReturnTarget | null {
         referrerUrl.origin === window.location.origin &&
         referrerUrl.pathname.startsWith("/dashboard")
       ) {
-        return {
-          href: "/dashboard",
-          label: "Back to dashboard",
-        };
+        return dashboardTarget;
       }
     } catch {
       // If the referrer cannot be parsed, do not show a dashboard return link.
@@ -38,13 +30,13 @@ function getReturnTarget(fromParam: string | null): ReturnTarget | null {
   return null;
 }
 
+// The browser reports one referrer for the lifetime of this document.
+function subscribeToReferrer() { return () => {}; }
+
 export default function AboutReturnLink() {
   const searchParams = useSearchParams();
-  const [target, setTarget] = useState<ReturnTarget | null>(null);
-
-  useEffect(() => {
-    setTarget(getReturnTarget(searchParams.get("from")));
-  }, [searchParams]);
+  const referrerTarget = useSyncExternalStore(subscribeToReferrer, getReferrerTarget, () => null);
+  const target = searchParams.get("from") === "dashboard" ? dashboardTarget : referrerTarget;
 
   if (!target) return null;
 

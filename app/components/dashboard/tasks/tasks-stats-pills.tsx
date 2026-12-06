@@ -144,7 +144,9 @@ const topStatsWrapStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "flex-end",
   gap: 5,
-  flexWrap: "nowrap",
+  flexWrap: "wrap",
+  flexShrink: 0,
+  maxWidth: "100%",
   minWidth: 0,
 };
 

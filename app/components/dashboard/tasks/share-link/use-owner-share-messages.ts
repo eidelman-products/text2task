@@ -56,8 +56,28 @@ function friendlyMutationError(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+async function readMessages(linkId: string): Promise<OwnerShareMessagesState> {
+  try {
+    const { messages, unreadCount } = await getShareLinkMessages(linkId);
+    return { status: "loaded", messages, unreadCount };
+  } catch {
+    return { status: "error", error: GENERIC_LOAD_ERROR };
+  }
+}
+
 export function useOwnerShareMessages(shareLinkId: string | null, enabled: boolean) {
-  const [state, setState] = useState<OwnerShareMessagesState>({ status: "idle" });
+  const [state, setState] = useState<OwnerShareMessagesState>({
+    status: enabled && shareLinkId ? "loading" : "idle",
+  });
+  const [source, setSource] = useState({ shareLinkId, enabled });
+  if (source.shareLinkId !== shareLinkId || source.enabled !== enabled) {
+    setSource({ shareLinkId, enabled });
+    if (source.shareLinkId !== shareLinkId || enabled) {
+      setState((current) => source.shareLinkId === shareLinkId && current.status === "loaded"
+        ? current
+        : { status: enabled && shareLinkId ? "loading" : "idle" });
+    }
+  }
   const [mutation, setMutation] = useState<OwnerShareMessageMutationState>({ status: "idle" });
 
   const isMountedRef = useRef(true);
@@ -70,32 +90,23 @@ export function useOwnerShareMessages(shareLinkId: string | null, enabled: boole
     };
   }, []);
 
-  const refetch = useCallback(async () => {
-    if (!shareLinkId) {
-      setState({ status: "idle" });
-      return;
-    }
-
+  const load = useCallback(async (linkId: string) => {
     const requestId = ++requestIdRef.current;
-    setState((current) => (current.status === "loaded" ? current : { status: "loading" }));
+    const nextState = await readMessages(linkId);
+    if (requestIdRef.current === requestId && isMountedRef.current) setState(nextState);
+  }, []);
 
-    try {
-      const data = await getShareLinkMessages(shareLinkId);
-      if (requestIdRef.current !== requestId || !isMountedRef.current) return;
-      setState({ status: "loaded", messages: data.messages, unreadCount: data.unreadCount });
-    } catch {
-      if (requestIdRef.current !== requestId || !isMountedRef.current) return;
-      setState({ status: "error", error: GENERIC_LOAD_ERROR });
-    }
-  }, [shareLinkId]);
+  const refetch = useCallback(async () => {
+    if (!shareLinkId) return;
+    setState((current) => current.status === "loaded" ? current : { status: "loading" });
+    await load(shareLinkId);
+  }, [load, shareLinkId]);
 
   useEffect(() => {
-    if (!enabled || !shareLinkId) {
-      return;
-    }
-    void refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, shareLinkId]);
+    if (!enabled || !shareLinkId) return;
+    void load(shareLinkId);
+    return () => { requestIdRef.current += 1; };
+  }, [enabled, load, shareLinkId]);
 
   const reply = useCallback(
     async (parentMessageId: string, body: string): Promise<boolean> => {
