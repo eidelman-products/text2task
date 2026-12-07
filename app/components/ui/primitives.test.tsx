@@ -3,10 +3,34 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ClientAvatar } from "./client-avatar";
 import { Dialog } from "./dialog";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, StatusPill, Textarea } from "./primitives";
 
 describe("UI primitives", () => {
+  it("uses directional initials and keeps a client's avatar tone stable by identity", () => {
+    render(
+      <>
+        <ClientAvatar name="סטודיו גפן" clientId="client-a" />
+        <ClientAvatar name="Gefen Studio" clientId="client-a" />
+        <ClientAvatar name="  Bloom " />
+        <ClientAvatar name="bloom" />
+        <ClientAvatar name=" " />
+      </>,
+    );
+    const hebrew = screen.getByText("סג");
+    expect(hebrew).toHaveAttribute("dir", "auto");
+    expect(hebrew.parentElement).toHaveAttribute("aria-hidden", "true");
+    const tone = hebrew.parentElement?.getAttribute("data-tone");
+    expect(tone).toMatch(/^(blue|violet|slate|sky|indigo|plum)$/);
+    expect(screen.getByText("GS").parentElement).toHaveAttribute("data-tone", tone);
+    const singleInitials = screen.getAllByText("B");
+    expect(singleInitials[0].parentElement).toHaveAttribute(
+      "data-tone", singleInitials[1].parentElement?.getAttribute("data-tone"),
+    );
+    expect(screen.getByText("–").parentElement).toHaveAttribute("data-tone", "slate");
+  });
+
   it("activates buttons from the keyboard and blocks activation while loading", async () => {
     const user = userEvent.setup();
     const click = vi.fn();

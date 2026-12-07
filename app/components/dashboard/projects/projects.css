@@ -71,8 +71,15 @@
 .tt-project-list-item { cursor: pointer; border-block-end: 1px solid var(--tt-divider); }
 .tt-project-list-item:hover { background: var(--tt-brand-soft); }
 .tt-project-checkbox { width: 16px; height: 16px; accent-color: var(--tt-brand-on-soft); cursor: pointer; }
-.tt-project-identity { min-width: 0; }
-.tt-project-identity p { color: var(--tt-text-3); font-size: 13px; overflow-wrap: anywhere; }
+.tt-project-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.tt-project-identity-copy { min-width: 0; }
+.tt-project-client-name {
+  color: var(--tt-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 .tt-project-identity .tt-project-name {
   justify-content: flex-start;
   padding: 0;

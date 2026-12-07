@@ -130,6 +130,30 @@ describe("project presentation", () => {
 });
 
 describe("Projects workspace", () => {
+  it("pairs each directional client name with its stable avatar in List and Board", async () => {
+    const client = { client_id: "client-gefen", client_name: "סטודיו גפן" };
+    const projects = [
+      project({ ...client, id: projectId, title: "First project" }),
+      project({ ...client, id: secondId, title: "Second project", status: "Waiting on client" }),
+    ];
+    render(<ProjectsWorkspace {...workspaceProps({ projects, allProjects: projects })} />);
+
+    const list = screen.getAllByText("סג");
+    expect(list).toHaveLength(2);
+    const tone = list[0].parentElement?.getAttribute("data-tone");
+    expect(tone).toBeTruthy();
+    expect(list[1].parentElement).toHaveAttribute("data-tone", tone);
+    expect(within(screen.getAllByRole("listitem")[0]).getByText("סטודיו גפן")).toHaveAttribute("dir", "auto");
+
+    await userEvent.click(screen.getByRole("button", { name: "Board" }));
+    const board = screen.getByRole("region", { name: "Projects board" });
+    expect(within(board).getAllByText("סג")).toHaveLength(2);
+    for (const initials of within(board).getAllByText("סג")) {
+      expect(initials.parentElement).toHaveAttribute("data-tone", tone);
+    }
+    expect(within(board).getAllByText("סטודיו גפן")[0]).toHaveAttribute("dir", "auto");
+  });
+
   it("renders a read-only list row with bidirectional text and opens details", async () => {
     const props = workspaceProps();
     render(<ProjectsWorkspace {...props} />);

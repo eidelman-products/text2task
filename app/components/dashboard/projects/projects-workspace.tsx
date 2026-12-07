@@ -2,6 +2,7 @@
 
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, StatusPill } from "@/app/components/ui/primitives";
+import { ClientAvatar } from "@/app/components/ui/client-avatar";
 import { Dialog } from "@/app/components/ui/dialog";
 import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
 import { dateOnlyToLocalDate, parseDateOnly, todayDateOnly, type DateOnly } from "@/lib/tasks/date-only";
@@ -345,11 +346,14 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
 function ProjectIdentity({ project, onOpen }: { project: TaskProjectGroup; onOpen: WorkspaceProps["onOpen"] }) {
   return (
     <div className="tt-project-identity">
-      <Button variant="text" size="sm" className="tt-project-name"
-        aria-label={`Open ${project.projectTitle}`} onClick={() => onOpen(project)}>
-        {project.projectTitle}
-      </Button>
-      <p dir="auto">{project.clientName}</p>
+      <ClientAvatar name={project.clientName} clientId={project.project?.client_id || project.primaryTask.client?.id} />
+      <div className="tt-project-identity-copy">
+        <Button variant="text" size="sm" className="tt-project-name"
+          aria-label={`Open ${project.projectTitle}`} onClick={() => onOpen(project)}>
+          {project.projectTitle}
+        </Button>
+        <p className="tt-project-client-name"><bdi dir="auto">{project.clientName}</bdi></p>
+      </div>
     </div>
   );
 }
