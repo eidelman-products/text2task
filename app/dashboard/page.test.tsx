@@ -15,10 +15,12 @@ vi.mock("@/lib/supabase/requireDashboardUser", () => ({
 vi.mock(
   "../components/dashboard-client",
   () => ({
-    default: (props: { initialView?: string; clientShareEnabled?: boolean }) => (
+    default: (props: { initialView?: string; initialProjectId?: string | null; initialTaskId?: number | null; clientShareEnabled?: boolean }) => (
       <div
         data-testid="dashboard-client"
         data-initial-view={props.initialView}
+        data-initial-project={props.initialProjectId}
+        data-initial-task={props.initialTaskId}
         data-client-share-enabled={String(props.clientShareEnabled)}
       />
     ),
@@ -46,6 +48,16 @@ function buildSearchParams(params: Record<string, string | string[]>) {
 }
 
 describe("/dashboard - initial workspace view resolution", () => {
+  it("uses Projects for an authenticated project or task deep link", async () => {
+    const projectId = "22222222-2222-4222-8222-222222222222";
+    const page = await DashboardPage({ searchParams: buildSearchParams({ projectId, taskId: "11" }) });
+    render(page);
+    const dashboard = screen.getByTestId("dashboard-client");
+    expect(dashboard).toHaveAttribute("data-initial-view", "tasks");
+    expect(dashboard).toHaveAttribute("data-initial-project", projectId);
+    expect(dashboard).toHaveAttribute("data-initial-task", "11");
+  });
+
   it("no query parameter resolves to the dashboard view", async () => {
     const page = await DashboardPage({ searchParams: buildSearchParams({}) });
     render(page);

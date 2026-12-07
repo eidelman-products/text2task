@@ -46,7 +46,7 @@ export default function TaskDeleteModals(props: TaskDeleteModalsProps) {
       <DeleteDialog title="Delete permanently?" open={Boolean(props.singleDeleteTask)}
         busy={props.isSingleDeleting} confirmLabel="Delete forever"
         onClose={props.onCloseSingleDeleteConfirm} onConfirm={props.onConfirmSinglePermanentDelete}>
-        <strong dir="auto">{props.singleDeleteTask?.task || "This task"}</strong> will be permanently deleted from your Archive. This cannot be undone.
+        <strong dir="auto">{props.singleDeleteTask?.task || "This task"}</strong> will be permanently deleted. This cannot be undone.
       </DeleteDialog>
 
       <DeleteDialog title="Delete project?" open={Boolean(props.projectDeleteTarget)}

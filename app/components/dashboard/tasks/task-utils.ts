@@ -251,13 +251,7 @@ function buildSingleTaskProjectGroup(
     deleted_at: task.deleted_at,
   }));
 
-  const completedSubtaskCount = subtasks.filter(
-    (subtask) =>
-      isCanonicalTaskComplete({
-        status: subtask.status,
-        completedAt: subtask.completed_at,
-      })
-  ).length;
+  const completedSubtaskCount = subtasks.filter((subtask) => normalizeCanonicalTaskStatus(subtask.status) === "done").length;
 
   const contact = getBestContactDetails(tasks);
   const amount = getCleanProjectAmount(project, tasks, rawInput);

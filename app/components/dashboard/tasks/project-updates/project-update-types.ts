@@ -65,6 +65,10 @@ export type ProjectTimelineEventRecord = {
   event_title: string;
   event_summary: string | null;
   source_update_id: string | null;
+  target_task_id?: number | null;
+  target_field?: string | null;
+  old_value?: JsonRecord | null;
+  new_value?: JsonRecord | null;
   created_at: string;
   metadata: JsonRecord | null;
 };

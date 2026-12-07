@@ -56,6 +56,15 @@ afterEach(() => {
 });
 
 describe("project presentation", () => {
+  it("keeps completed projects in the last group regardless of their deadline", () => {
+    const today = parseDateOnly("2026-12-07");
+    if (!today) throw new Error("Fixture date is invalid");
+    const completed = project({ status: "Complete", deadline_date: "2026-08-27" });
+    const overdue = project({ status: "In Progress", deadline_date: "2026-08-27" });
+    expect(groupProjectsByDeadline([completed, overdue], today).map(({ id, projects }) => [id, projects]))
+      .toEqual([["overdue", [overdue]], ["completed", [completed]]]);
+  });
+
   it("groups rolling seven-day deadlines across a daylight-saving transition", () => {
     vi.stubEnv("TZ", "America/Los_Angeles");
     const today = parseDateOnly("2026-03-06");
@@ -130,6 +139,17 @@ describe("project presentation", () => {
 });
 
 describe("Projects workspace", () => {
+  it("shows a neutral past deadline in both views for completed projects", async () => {
+    const complete = project({ status: "Done", deadline_date: "2026-08-27" });
+    render(<ProjectsWorkspace {...workspaceProps({ projects: [complete], allProjects: [complete] })} />);
+    const group = screen.getByRole("region", { name: "Completed" });
+    expect(within(group).getByText("Aug 27").closest(".tt-deadline")).toHaveTextContent("Completed · Aug 27");
+    expect(screen.queryByRole("region", { name: "Overdue" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Board" }));
+    const lane = screen.getByRole("region", { name: "Done" });
+    expect(within(lane).getByText("Aug 27").closest(".tt-project-board-card")).not.toHaveAttribute("data-overdue");
+  });
+
   it("pairs each directional client name with its stable avatar in List and Board", async () => {
     const client = { client_id: "client-gefen", client_name: "סטודיו גפן" };
     const projects = [

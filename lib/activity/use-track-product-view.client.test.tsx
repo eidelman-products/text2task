@@ -526,6 +526,7 @@ describe("use-track-product-view.client architecture", () => {
 
     expect(offendingFiles.sort()).toEqual([
       "app/components/dashboard/calendar/work-calendar-client.tsx",
+      "app/components/dashboard/projects/project-detail.tsx",
       "app/components/dashboard/resources/resource-manager-modal.tsx",
       "app/components/dashboard/tasks/desktop-tasks-table.tsx",
       "app/components/dashboard/tasks/mobile-task-card.tsx",

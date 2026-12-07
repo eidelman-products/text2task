@@ -17,9 +17,11 @@ import {
   type TaskPriorityFilter,
   type TaskSortOption,
 } from "./dashboard/task-filters";
-import { buildTaskProjectGroups } from "./dashboard/tasks/task-utils";
-import { filterAndSortProjects, type ProjectStatus } from "./dashboard/projects/projects-model";
-import { requestProjectUpdate, useProjectStatusMove } from "./dashboard/projects/use-project-status-move";
+import { buildWorkspaceProjectGroups, filterAndSortProjects, formatProjectBudget, type ProjectStatus } from "./dashboard/projects/projects-model";
+import type { TaskProjectGroup } from "./dashboard/tasks/task-types";
+import { ProjectUpdateError, requestProjectUpdate, useProjectStatusMove } from "./dashboard/projects/use-project-status-move";
+import { showToast } from "@/app/components/ui/toast";
+import type { ProjectBudgetEdit } from "@/lib/tasks/project-edits";
 import { getIncomeAnalytics } from "@/lib/tasks/get-income-analytics";
 import { buildPriorityProjectSummary } from "./dashboard/overview-v3/dashboard-priority-work-utils";
 import {
@@ -30,6 +32,7 @@ import {
 } from "./dashboard/dashboard-helpers";
 import {
   DEFAULT_DASHBOARD_WORKSPACE_VIEW,
+  getDashboardWorkspaceHref,
   getDashboardWorkspaceViewLabel,
   type DashboardWorkspaceView,
 } from "@/lib/dashboard/workspace-navigation";
@@ -48,6 +51,7 @@ type DashboardClientProps = {
    */
   initialView?: DashboardWorkspaceView;
   initialTaskId?: number | null;
+  initialProjectId?: string | null;
   /**
    * Server-computed Client Share availability (lib/share/share-availability
    * .server.ts, evaluated in app/dashboard/page.tsx), threaded down as a
@@ -250,20 +254,6 @@ function removeTaskFromList(list: TaskRow[], taskId: number) {
   return list.filter((task) => task.id !== taskId);
 }
 
-function markTaskDeletedInList(list: TaskRow[], taskId: number) {
-  const nowIso = new Date().toISOString();
-
-  return list.map((task) =>
-    task.id === taskId
-      ? {
-          ...task,
-          deleted_at: task.deleted_at || nowIso,
-          is_archived: true,
-          archived_at: task.archived_at || nowIso,
-        }
-      : task
-  );
-}
 
 function normalizeStatsTask(task: TaskRow, forcedArchiveState?: boolean) {
   return {
@@ -370,6 +360,7 @@ export default function DashboardClient({
   initialPlan,
   initialView,
   initialTaskId = null,
+  initialProjectId = null,
   clientShareEnabled,
 }: DashboardClientProps) {
   const [activeNav, setActiveNav] = useState<DashboardNav>(
@@ -395,25 +386,16 @@ export default function DashboardClient({
   const [highlightedTaskId, setHighlightedTaskId] = useState<number | null>(
     initialTaskId
   );
+  const [projectEntry, setProjectEntry] = useState(initialProjectId);
 
   const [savingTaskIds, setSavingTaskIds] = useState<Record<number, boolean>>(
     {}
   );
-  const [savedTaskIds, setSavedTaskIds] = useState<Record<number, boolean>>({});
   const [deletingTaskIds, setDeletingTaskIds] = useState<
     Record<number, boolean>
   >({});
-  const [copiedTaskIds, setCopiedTaskIds] = useState<Record<number, boolean>>(
-    {}
-  );
   const [isBillingLoading, setIsBillingLoading] = useState(false);
 
-  const saveTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>(
-    {}
-  );
-  const copyTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>(
-    {}
-  );
   const dashboardTaskSnapshotRef = useRef<DashboardTaskSnapshotPatch | null>(
     null
   );
@@ -482,12 +464,13 @@ export default function DashboardClient({
 
   const allProjects = useMemo(() => {
     if (activeNav !== "tasks") return [];
-    return buildTaskProjectGroups(tasks.map((task) => {
+    function withPendingStatus(task: TaskRow) {
       const projectId = getTaskProjectId(task);
       const status = pendingProjectStatuses[projectId];
       return status ? { ...task, project: { ...task.project, id: projectId, status } } : task;
-    }));
-  }, [activeNav, pendingProjectStatuses, tasks]);
+    }
+    return buildWorkspaceProjectGroups(tasks.map(withPendingStatus), allTasksForStats.map(withPendingStatus), archiveView === "archived");
+  }, [activeNav, pendingProjectStatuses, tasks, allTasksForStats, archiveView]);
 
   const visibleProjects = useMemo(() => filterAndSortProjects(allProjects, {
     search: searchTerm, status: statusFilter, priority: priorityFilter, client: clientFilter, sort: sortOption,
@@ -504,6 +487,10 @@ export default function DashboardClient({
 
   function handleNavChange(nav: DashboardNav) {
     setActiveNav(nav);
+    if (nav !== "tasks" && new URLSearchParams(window.location.search).has("projectId")) {
+      window.history.replaceState(null, "", getDashboardWorkspaceHref(nav));
+    }
+    if (nav !== "tasks") setProjectEntry(null);
     setIsMobileSidebarOpen(false);
   }
 
@@ -665,23 +652,6 @@ export default function DashboardClient({
     }
   }
 
-  async function refreshStatsOnly() {
-    const {
-      statsTasks: mappedStatsTasks,
-      activeTasks: mappedActiveTasks,
-      archivedTasks: mappedArchivedTasks,
-      savedWork: mappedSavedWork,
-    } = await fetchTasksSnapshot(archiveView);
-
-    setAllTasksForStats(
-      mergeTaskStatsSources({
-        statsTasks: mappedStatsTasks,
-        activeTasks: mappedActiveTasks,
-        archivedTasks: mappedArchivedTasks,
-      })
-    );
-    setSavedWork(mappedSavedWork);
-  }
 
   async function handleBilling() {
     if (isBillingLoading) return;
@@ -828,15 +798,6 @@ export default function DashboardClient({
     });
   }
 
-  useEffect(() => {
-    const saveTimers = saveTimersRef.current;
-    const copyTimers = copyTimersRef.current;
-
-    return () => {
-      Object.values(saveTimers).forEach((timer) => clearTimeout(timer));
-      Object.values(copyTimers).forEach((timer) => clearTimeout(timer));
-    };
-  }, []);
 
   useEffect(() => {
     async function loadTasks() {
@@ -879,478 +840,84 @@ export default function DashboardClient({
     });
   }, [userId]);
 
-  function markTaskSaved(taskId: number) {
-    if (saveTimersRef.current[taskId]) {
-      clearTimeout(saveTimersRef.current[taskId]);
+  async function updateTaskField(taskId: number, field: string, value: string) {
+    if (![tasks, allTasksForStats].some((source) => source.some((task) => task.id === taskId && !task.deleted_at))) {
+      throw new Error("Task not found.");
     }
-
-    setSavedTaskIds((prev) => ({
-      ...prev,
-      [taskId]: true,
-    }));
-
-    saveTimersRef.current[taskId] = setTimeout(() => {
-      setSavedTaskIds((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
-    }, 1800);
-  }
-
-  function markTaskCopied(taskId: number) {
-    if (copyTimersRef.current[taskId]) {
-      clearTimeout(copyTimersRef.current[taskId]);
-    }
-
-    setCopiedTaskIds((prev) => ({
-      ...prev,
-      [taskId]: true,
-    }));
-
-    copyTimersRef.current[taskId] = setTimeout(() => {
-      setCopiedTaskIds((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
-    }, 1800);
-  }
-
-  async function updateTaskStatus(
-    taskId: number,
-    status: string,
-    options: {
-      suppressErrorToast?: boolean;
-      throwOnError?: boolean;
-    } = {}
-  ) {
-    const previousTasks = tasks;
-    const previousAllTasks = allTasksForStats;
-    const isNextDone = String(status || "").trim().toLowerCase() === "done";
-    const nowIso = new Date().toISOString();
-
-    setSavingTaskIds((prev) => ({ ...prev, [taskId]: true }));
-    setSavedTaskIds((prev) => {
-      const next = { ...prev };
-      delete next[taskId];
-      return next;
-    });
-
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              status,
-              completed_at: isNextDone
-                ? task.completed_at || nowIso
-                : task.completed_at,
-            }
-          : task
-      )
-    );
-
-    setAllTasksForStats((prev) =>
-      prev.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              status,
-              completed_at: isNextDone
-                ? task.completed_at || nowIso
-                : task.completed_at,
-            }
-          : task
-      )
-    );
-
+    setSavingTaskIds((current) => ({ ...current, [taskId]: true }));
     try {
-      const res = await fetch("/api/tasks/update", {
+      const response = await fetch("/api/tasks/update", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          taskId,
-          field: "status",
-          value: status,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId, field, value: value.trim() }),
       });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update the task.");
+      const updatedTask = normalizeTaskFromApi(data.task);
+      if (updatedTask.id !== taskId) throw new Error("The server did not confirm the task update.");
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        setTasks(previousTasks);
-        setAllTasksForStats(previousAllTasks);
-        throw new Error(data.error || "Failed to update task status");
+      function applyTaskUpdate(current: TaskRow[]) {
+        const client = updatedTask.client;
+        if (client?.id && (field === "email" || field === "phone" || field === "notes")) {
+          return current.map((task) => task.client?.id === client.id ? {
+            ...task,
+            client: { ...task.client, [field]: client[field] },
+            ...(field === "email" ? { client_email: client.email } : {}),
+            ...(field === "phone" ? { client_phone: client.phone } : {}),
+            ...(field === "notes" ? { client_notes: client.notes } : {}),
+          } : task);
+        }
+        return field === "status" ? syncProjectAcrossTaskList(current, updatedTask)
+          : replaceTaskInList(current, updatedTask);
       }
 
-      const updatedTask = data.task ? normalizeTaskFromApi(data.task) : null;
-
-      if (updatedTask) {
-        setTasks((prev) => syncProjectAcrossTaskList(prev, updatedTask));
-        setAllTasksForStats((prev) =>
-          syncProjectAcrossTaskList(prev, updatedTask)
-        );
-      }
-
-      markTaskSaved(taskId);
-    } catch (error) {
-      const message =
-        (error instanceof Error && error.message) ||
-        "Failed to update task status";
-      console.error(error);
-      setTasks(previousTasks);
-      setAllTasksForStats(previousAllTasks);
-      if (!options.suppressErrorToast) {
-        toast.error("Status update failed", {
-          description: message,
-          action: {
-            label: "Retry",
-            onClick: () => updateTaskStatus(taskId, status),
-          },
-        });
-      }
-
-      if (options.throwOnError) {
-        throw error;
-      }
+      setTasks(applyTaskUpdate);
+      setAllTasksForStats(applyTaskUpdate);
     } finally {
-      setSavingTaskIds((prev) => {
-        const next = { ...prev };
+      setSavingTaskIds((current) => {
+        const next = { ...current };
         delete next[taskId];
         return next;
       });
     }
   }
 
-  async function updateTaskField(
-    taskId: number,
-    field: string,
-    value: string
-  ) {
-    const currentTask = tasks.find((task) => task.id === taskId);
-    if (!currentTask) return;
-
-    const textFields = [
-      "task",
-      "amount",
-      "deadline",
-      "priority",
-      "status",
-      "phone",
-      "email",
-      "notes",
-    ];
-
-    if (!textFields.includes(field)) return;
-
-    const normalizedValue =
-      field === "amount"
-        ? value === null || value === undefined
-          ? ""
-          : String(value).trim()
-        : String(value ?? "").trim();
-
-    let currentValue = "";
-
-    if (field === "phone") {
-      currentValue = String(
-        currentTask.client?.phone ?? currentTask.client_phone ?? ""
-      ).trim();
-    } else if (field === "email") {
-      currentValue = String(
-        currentTask.client?.email ?? currentTask.client_email ?? ""
-      ).trim();
-    } else if (field === "notes") {
-      currentValue = String(
-        currentTask.client?.notes ?? currentTask.client_notes ?? ""
-      ).trim();
-    } else if (field === "task") {
-      currentValue = String(currentTask.task ?? "").trim();
-    } else if (field === "amount") {
-      currentValue = String(currentTask.amount ?? "").trim();
-    } else if (field === "deadline") {
-      currentValue = String(
-        currentTask.deadline_original_text || currentTask.deadline || ""
-      ).trim();
-    } else if (field === "priority") {
-      currentValue = String(currentTask.priority ?? "").trim();
-    } else if (field === "status") {
-      currentValue = String(currentTask.status ?? "").trim();
-    }
-
-    if (currentValue === normalizedValue) {
-      return;
-    }
-
-    const previousTasks = tasks;
-    const previousAllTasks = allTasksForStats;
-
-    setSavingTaskIds((prev) => ({ ...prev, [taskId]: true }));
-    setSavedTaskIds((prev) => {
-      const next = { ...prev };
-      delete next[taskId];
-      return next;
-    });
-
-    function optimisticUpdate(task: TaskRow): TaskRow {
-      if (task.id !== taskId) return task;
-
-      if (field === "phone" || field === "email" || field === "notes") {
-        return {
-          ...task,
-          client: task.client
-            ? {
-                ...task.client,
-                [field]: normalizedValue === "" ? null : normalizedValue,
-              }
-            : null,
-          ...(field === "phone"
-            ? {
-                client_phone: normalizedValue === "" ? null : normalizedValue,
-              }
-            : {}),
-          ...(field === "email"
-            ? {
-                client_email: normalizedValue === "" ? null : normalizedValue,
-              }
-            : {}),
-          ...(field === "notes"
-            ? {
-                client_notes: normalizedValue === "" ? null : normalizedValue,
-              }
-            : {}),
-        };
-      }
-
-      if (field === "task") {
-        return { ...task, task: normalizedValue };
-      }
-
-      if (field === "amount") {
-        return { ...task, amount: normalizedValue };
-      }
-
-      if (field === "deadline") {
-        return {
-          ...task,
-          deadline: normalizedValue,
-          deadline_original_text: normalizedValue,
-        };
-      }
-
-      if (field === "priority") {
-        return { ...task, priority: normalizedValue };
-      }
-
-      if (field === "status") {
-        const isNextDone =
-          String(normalizedValue || "").trim().toLowerCase() === "done";
-
-        return {
-          ...task,
-          status: normalizedValue,
-          completed_at: isNextDone
-            ? task.completed_at || new Date().toISOString()
-            : task.completed_at,
-        };
-      }
-
-      return task;
-    }
-
-    setTasks((prev) => prev.map(optimisticUpdate));
-    setAllTasksForStats((prev) => prev.map(optimisticUpdate));
-
+  async function updateProjectField(projectId: string, field: string, value: string, budget?: ProjectBudgetEdit) {
     try {
-      const res = await fetch("/api/tasks/update", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          taskId,
-          field,
-          value:
-            field === "amount" ||
-            field === "phone" ||
-            field === "email" ||
-            field === "notes"
-              ? normalizedValue === ""
-                ? null
-                : normalizedValue
-              : normalizedValue,
-        }),
-      });
+      const result = await requestProjectUpdate(projectId, field, value, budget);
+      const client = result && typeof result === "object" && "client" in result ? result.client : undefined;
+      const normalized = normalizeTaskFromApi({ project: result, client });
+      if (normalized.project?.id !== projectId) throw new Error("The server did not confirm the project update.");
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        setTasks(previousTasks);
-        setAllTasksForStats(previousAllTasks);
-        throw new Error(data.error || "Failed to update task");
-      }
-
-      const updatedTask = data.task ? normalizeTaskFromApi(data.task) : null;
-
-      if (updatedTask) {
-        setTasks((prev) => replaceTaskInList(prev, updatedTask));
-        setAllTasksForStats((prev) => upsertTaskInList(prev, updatedTask));
-      }
-
-      markTaskSaved(taskId);
-
-      toast.success("Task updated", {
-        description: "Your change was saved successfully.",
-      });
+      const updatedProject = { ...normalized.project, ...(client && normalized.client ? { client: normalized.client } : {}) };
+      setTasks((current) => replaceProjectInTaskList(current, projectId, updatedProject));
+      setAllTasksForStats((current) => replaceProjectInTaskList(current, projectId, updatedProject));
     } catch (error) {
-      const message =
-        (error instanceof Error && error.message) || "Failed to update task";
-      console.error(error);
-      setTasks(previousTasks);
-      setAllTasksForStats(previousAllTasks);
-      toast.error("Update failed", {
-        description: message,
-        action: {
-          label: "Retry",
-          onClick: () => updateTaskField(taskId, field, value),
-        },
-      });
-    } finally {
-      setSavingTaskIds((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
+      if (error instanceof ProjectUpdateError && error.status === 409) {
+        await refreshTasks().catch(() => undefined);
+      }
+      throw error;
     }
   }
 
-  async function updateProjectField(
-    projectId: string,
-    field: string,
-    value: string
-  ) {
-    if (!projectId) return;
-    if (field === "status") {
-      await moveProjectStatus(projectId, value.trim() || "New");
-      return;
-    }
-
-    const previousTasks = tasks;
-    const previousAllTasks = allTasksForStats;
-    const affectedTaskIds = tasks
-      .filter(
-        (task) => task.project_id === projectId || task.project?.id === projectId
-      )
-      .map((task) => task.id);
-
-    if (!affectedTaskIds.length) return;
-
-    setSavingTaskIds((prev) => {
-      const next = { ...prev };
-      affectedTaskIds.forEach((id) => {
-        next[id] = true;
-      });
-      return next;
+  async function addProjectTask(projectId: string, task: string, deadline: string) {
+    const response = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add_project_task", projectId, task, deadline }),
     });
-
-    setSavedTaskIds((prev) => {
-      const next = { ...prev };
-      affectedTaskIds.forEach((id) => {
-        delete next[id];
-      });
-      return next;
-    });
-
-    function optimisticUpdate(task: TaskRow): TaskRow {
-      if (task.project_id !== projectId && task.project?.id !== projectId) {
-        return task;
-      }
-
-      const currentProject = task.project || {
-        id: projectId,
-      };
-
-      return {
-        ...task,
-        project_id: projectId,
-        project: {
-          ...currentProject,
-          ...(field === "title" ? { title: String(value ?? "").trim() } : {}),
-          ...(field === "summary"
-            ? { summary: String(value ?? "").trim() || null }
-            : {}),
-          ...(field === "amount" ? { amount: String(value ?? "").trim() } : {}),
-          ...(field === "deadline"
-            ? { deadline_text: String(value ?? "").trim() }
-            : {}),
-          ...(field === "priority"
-            ? {
-                priority: String(value ?? "").trim() || "Medium",
-                priority_source: "user",
-              }
-            : {}),
-          ...(field === "client_name"
-            ? { client_name: String(value ?? "").trim() }
-            : {}),
-          ...(field === "contact_name"
-            ? { contact_name: String(value ?? "").trim() || null }
-            : {}),
-        },
-      };
-    }
-
-    setTasks((prev) => prev.map(optimisticUpdate));
-    setAllTasksForStats((prev) => prev.map(optimisticUpdate));
-
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "Could not add the task.");
     try {
-      const updatedProject = await requestProjectUpdate(projectId, field, value);
-
-      if (updatedProject) {
-        setTasks((prev) =>
-          replaceProjectInTaskList(prev, projectId, updatedProject)
-        );
-        setAllTasksForStats((prev) =>
-          replaceProjectInTaskList(prev, projectId, updatedProject)
-        );
-      }
-
-      affectedTaskIds.forEach((id) => markTaskSaved(id));
-
-      toast.success("Project updated", {
-        description: "Your project changes were saved successfully.",
-      });
-    } catch (error) {
-      const message =
-        (error instanceof Error && error.message) ||
-        "Failed to update project";
-      console.error(error);
-
-      setTasks(previousTasks);
-      setAllTasksForStats(previousAllTasks);
-
-      toast.error("Project update failed", {
-        description: message,
-        action: {
-          label: "Retry",
-          onClick: () => updateProjectField(projectId, field, value),
-        },
-      });
-    } finally {
-      setSavingTaskIds((prev) => {
-        const next = { ...prev };
-        affectedTaskIds.forEach((id) => {
-          delete next[id];
-        });
-        return next;
-      });
+      await refreshTasks();
+    } catch {
+      showToast("Task saved. Refresh Projects to see it.", "error");
     }
   }
 
   async function copyTask(taskId: number) {
-    const task = tasks.find((item) => item.id === taskId);
+    const task = tasks.find((item) => item.id === taskId) ||
+      allTasksForStats.find((item) => item.id === taskId && !item.deleted_at);
     if (!task) {
       toast.error("Task not found", {
         description: "Could not find the task to copy.",
@@ -1361,21 +928,7 @@ export default function DashboardClient({
     const textToCopy = buildTaskCopyText(task);
 
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(textToCopy);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = textToCopy;
-        textArea.style.position = "fixed";
-        textArea.style.opacity = "0";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      }
-
-      markTaskCopied(taskId);
+      await copyWorkspaceText(textToCopy);
 
       toast.success("Task copied", {
         description: "Task details were copied to your clipboard.",
@@ -1388,285 +941,91 @@ export default function DashboardClient({
     }
   }
 
-  async function archiveTask(taskId: number) {
-    const taskToArchive = tasks.find((task) => task.id === taskId);
+  async function copyProject(project: TaskProjectGroup) {
+    await copyWorkspaceText([
+      project.projectTitle,
+      project.clientName,
+      project.projectSummary,
+      `Budget: ${formatProjectBudget(project)}`,
+      ...project.subtasks.map((task) => `- ${task.title} (${task.status})`),
+    ].filter(Boolean).join("\n"));
+    showToast("Project copied to your clipboard", "success");
+  }
 
-    if (!taskToArchive) {
-      toast.error("Task not found", {
-        description: "Could not find the task to archive.",
-      });
+  async function copyWorkspaceText(value: string) {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
       return;
     }
-
-    const previousTasks = tasks;
-    const previousAllTasks = allTasksForStats;
-    const nowIso = new Date().toISOString();
-
-    setDeletingTaskIds((prev) => ({
-      ...prev,
-      [taskId]: true,
-    }));
-
-    setSavedTaskIds((prev) => {
-      const next = { ...prev };
-      delete next[taskId];
-      return next;
-    });
-
-    setSavingTaskIds((prev) => {
-      const next = { ...prev };
-      delete next[taskId];
-      return next;
-    });
-
-    setCopiedTaskIds((prev) => {
-      const next = { ...prev };
-      delete next[taskId];
-      return next;
-    });
-
-    setTasks((prev) => {
-      if (archiveView === "all") {
-        return prev.map((task) =>
-          task.id === taskId
-            ? {
-                ...task,
-                is_archived: true,
-                archived_at: task.archived_at || nowIso,
-              }
-            : task
-        );
-      }
-
-      return removeTaskFromList(prev, taskId);
-    });
-
-    setAllTasksForStats((prev) =>
-      prev.map((task) =>
-        task.id === taskId
-          ? {
-              ...task,
-              is_archived: true,
-              archived_at: task.archived_at || nowIso,
-            }
-          : task
-      )
-    );
-
+    const field = document.createElement("textarea");
+    field.value = value;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    (document.querySelector("dialog[open]") ?? document.body).appendChild(field);
     try {
-      const res = await fetch("/api/tasks/delete", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ taskId, mode: "archive" }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to archive task");
-      }
-
-      toast.success("Task archived", {
-        description: taskToArchive.task
-          ? `"${taskToArchive.task}" is now in Archive.`
-          : "The task is now in Archive.",
-      });
-
-      try {
-        await refreshStatsOnly();
-      } catch (refreshError) {
-        console.error(
-          "Task archived, but task statistics refresh failed:",
-          refreshError
-        );
-        toast.warning(
-          "Task archived, but dashboard statistics could not refresh. Please refresh the workspace."
-        );
-      }
-    } catch (error) {
-      const message =
-        (error instanceof Error && error.message) || "Failed to archive task";
-      console.error(error);
-
-      setTasks(previousTasks);
-      setAllTasksForStats(previousAllTasks);
-
-      toast.error("Archive failed", {
-        description: message,
-        action: {
-          label: "Retry",
-          onClick: () => archiveTask(taskId),
-        },
-      });
+      field.select();
+      if (!document.execCommand("copy")) throw new Error("Could not copy to your clipboard.");
     } finally {
-      setDeletingTaskIds((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
+      field.remove();
     }
   }
 
-  async function restoreTask(taskId: number) {
-    const taskToRestore = tasks.find((task) => task.id === taskId);
+  async function changeTaskArchive(taskId: number, action: "archive" | "restore" | "delete") {
+    const task = tasks.find((item) => item.id === taskId) ||
+      allTasksForStats.find((item) => item.id === taskId && !item.deleted_at);
+    if (!task) throw new Error("Task not found.");
 
-    if (!taskToRestore) {
-      toast.error("Task not found", {
-        description: "Could not find the task to restore.",
-      });
-      return;
-    }
-
-    const previousTasks = tasks;
-    const previousAllTasks = allTasksForStats;
-
-    setDeletingTaskIds((prev) => ({ ...prev, [taskId]: true }));
-
-    setTasks((prev) => {
-      if (archiveView === "archived") {
-        return removeTaskFromList(prev, taskId);
-      }
-
-      return prev.map((task) =>
-        task.id === taskId
-          ? { ...task, is_archived: false, archived_at: null }
-          : task
-      );
-    });
-
-    setAllTasksForStats((prev) =>
-      prev.map((task) =>
-        task.id === taskId
-          ? { ...task, is_archived: false, archived_at: null }
-          : task
-      )
-    );
-
+    setDeletingTaskIds((current) => ({ ...current, [taskId]: true }));
     try {
-      const res = await fetch("/api/tasks/update", {
+      const restoring = action === "restore";
+      const response = await fetch(restoring ? "/api/tasks/update" : "/api/tasks/delete", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          taskId,
-          field: "restore",
-          value: true,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(restoring
+          ? { taskId, field: "restore", value: true }
+          : { taskId, mode: action === "delete" ? "permanent" : "archive" }),
       });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update the task.");
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to restore task");
-      }
-
-      const updatedTask = data.task ? normalizeTaskFromApi(data.task) : null;
-
-      if (updatedTask) {
-        setAllTasksForStats((prev) => upsertTaskInList(prev, updatedTask));
-
-        if (archiveView === "all") {
-          setTasks((prev) => replaceTaskInList(prev, updatedTask));
-        }
-      }
-
-      toast.success("Task restored", {
-        description: "The task is back in your active workspace.",
-      });
-
-      try {
-        await refreshStatsOnly();
-      } catch (refreshError) {
-        console.error(
-          "Task restored, but task statistics refresh failed:",
-          refreshError
-        );
-        toast.warning(
-          "Task restored, but dashboard statistics could not refresh. Please refresh the workspace."
-        );
-      }
-    } catch (error) {
-      const message =
-        (error instanceof Error && error.message) || "Failed to restore task";
-      console.error(error);
-
-      setTasks(previousTasks);
-      setAllTasksForStats(previousAllTasks);
-
-      toast.error("Restore failed", {
-        description: message,
-        action: {
-          label: "Retry",
-          onClick: () => restoreTask(taskId),
-        },
-      });
-    } finally {
-      setDeletingTaskIds((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
-    }
-  }
-
-  async function permanentlyDeleteTask(taskId: number) {
-    const taskToDelete = tasks.find((task) => task.id === taskId);
-
-    if (!taskToDelete) {
-      throw new Error("Could not find the task to delete.");
-    }
-
-    const previousTasks = tasks;
-    const previousAllTasks = allTasksForStats;
-
-    setDeletingTaskIds((prev) => ({ ...prev, [taskId]: true }));
-    setTasks((prev) => removeTaskFromList(prev, taskId));
-    setAllTasksForStats((prev) => markTaskDeletedInList(prev, taskId));
-
-    try {
-      try {
-        const res = await fetch("/api/tasks/delete", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ taskId, mode: "permanent" }),
-        });
-
-        const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(data.error || "Failed to permanently delete task");
-        }
-      } catch (error) {
-        console.error(error);
-
-        setTasks(previousTasks);
-        setAllTasksForStats(previousAllTasks);
-        throw error;
-      }
+      const now = new Date().toISOString();
+      const updatedTask = restoring && data.task ? normalizeTaskFromApi(data.task) : {
+        ...task,
+        is_archived: !restoring,
+        archived_at: restoring ? null : now,
+        deleted_at: action === "delete" ? now : task.deleted_at,
+      };
+      setAllTasksForStats((current) => upsertTaskInList(current, updatedTask));
+      setTasks((current) => action !== "delete" &&
+        (archiveView === "all" || (archiveView === "archived") === Boolean(updatedTask.is_archived))
+        ? upsertTaskInList(current, updatedTask) : removeTaskFromList(current, taskId));
 
       try {
         await refreshTasks();
-      } catch (refreshError) {
-        console.error(
-          "Task deleted, but task list refresh failed:",
-          refreshError
-        );
-        toast.warning(
-          "Task deleted, but the task list could not refresh. Please refresh the workspace."
-        );
+      } catch {
+        showToast("Task updated. Refresh Projects to reload the task list.", "error");
       }
     } finally {
-      setDeletingTaskIds((prev) => {
-        const next = { ...prev };
+      setDeletingTaskIds((current) => {
+        const next = { ...current };
         delete next[taskId];
         return next;
       });
     }
+  }
+
+  async function archiveTask(taskId: number) {
+    await changeTaskArchive(taskId, "archive");
+    showToast("Task archived", "success");
+  }
+
+  async function restoreTask(taskId: number) {
+    await changeTaskArchive(taskId, "restore");
+    showToast("Task restored", "success");
+  }
+
+  function permanentlyDeleteTask(taskId: number) {
+    return changeTaskArchive(taskId, "delete");
   }
 
   function renderDashboard() {
@@ -1730,9 +1089,7 @@ export default function DashboardClient({
             visibleProjects={visibleProjects}
             visibleTasks={visibleTasks}
             savingTaskIds={projectSavingTaskIds}
-            savedTaskIds={savedTaskIds}
             deletingTaskIds={deletingTaskIds}
-            copiedTaskIds={copiedTaskIds}
             archiveView={archiveView}
             searchTerm={searchTerm}
             statusFilter={statusFilter}
@@ -1741,6 +1098,7 @@ export default function DashboardClient({
             sortOption={sortOption}
             statsTasks={allTasksForStats}
             highlightedTaskId={highlightedTaskId}
+            initialProjectId={projectEntry}
             onArchiveViewChange={handleArchiveViewChange}
             onSearchTermChange={setSearchTerm}
             onStatusFilterChange={setStatusFilter}
@@ -1748,10 +1106,12 @@ export default function DashboardClient({
             onClientFilterChange={setClientFilter}
             onSortOptionChange={setSortOption}
             onExportCsv={exportVisibleTasksToCsv}
-            updateTaskStatus={updateTaskStatus}
+            onMoveProjectStatus={moveProjectStatus}
             updateTaskField={updateTaskField}
             updateProjectField={updateProjectField}
+            addProjectTask={addProjectTask}
             copyTask={copyTask}
+            copyProject={copyProject}
             archiveTask={archiveTask}
             restoreTask={restoreTask}
             permanentlyDeleteTask={permanentlyDeleteTask}

@@ -74,6 +74,7 @@ describe("canonical Supabase baseline evidence", () => {
       "20261203130510_deduplicate_postgrest_ownership_relationships.sql",
       "20261205135931_project_update_budget_cas.sql",
       "20261205234957_pricing_ai_credits.sql",
+      "20261207120338_project_status_from_task_progress.sql",
     ]);
   });
 

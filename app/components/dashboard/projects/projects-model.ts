@@ -1,8 +1,9 @@
 import type { TaskPriorityFilter, TaskSortOption } from "../task-filters";
-import type { TaskProjectGroup } from "../tasks/task-types";
+import type { TaskProjectGroup, TaskRow } from "../tasks/task-types";
+import { buildTaskProjectGroups } from "../tasks/task-utils";
 import { matchesTaskSearch } from "../task-filters";
 import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
-import { compareDateOnly, dateOnlyToLocalDate, parseDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { compareDateOnly, dateOnlyToLocalDate, parseStoredDeadline, type DateOnly } from "@/lib/tasks/date-only";
 import { differenceInCalendarDays } from "@/lib/tasks/get-deadline-ui";
 import { parseAmount } from "@/lib/tasks/parse-amount";
 
@@ -38,6 +39,38 @@ export function getProjectClientKey(project: TaskProjectGroup) {
   return id ? `id:${id}` : `name:${project.clientName.trim().toLowerCase()}`;
 }
 
+export function getProjectDeadline(project: TaskProjectGroup) {
+  if (project.project) return project.project.deadline_date || project.project.deadline_text || null;
+  return project.deadline_date || project.deadline_original_text || project.deadline || null;
+}
+
+export function canCompleteProject(project: TaskProjectGroup) {
+  return Boolean(project.project_id && !project.project?.is_archived &&
+    getProjectBoardStatus(project.status) !== "done" && project.subtasks.length &&
+    project.subtasks.every(({ status }) => normalizeCanonicalTaskStatus(status) === "done"));
+}
+
+export function buildWorkspaceProjectGroups(tasks: TaskRow[], statsTasks: TaskRow[], archived: boolean) {
+  const groups = buildTaskProjectGroups(tasks.filter(({ project }) => !project?.deleted_at &&
+    (archived || !project?.is_archived)));
+  const known = new Set(groups.map(({ project_id }) => project_id));
+  const anchors: TaskRow[] = [];
+  for (const task of statsTasks) {
+    const project = task.project;
+    if (!project?.id || project.deleted_at || Boolean(project.is_archived) !== archived || known.has(project.id)) continue;
+    // Stats retain soft-deleted tasks. Use their owned project data to keep
+    // the project reachable after the last task is removed.
+    known.add(project.id);
+    anchors.push(task);
+  }
+  return [
+    ...groups,
+    ...buildTaskProjectGroups(anchors).map((group) => ({
+      ...group, tasks: [], taskIds: [], subtasks: [], subtaskCount: 0, completedSubtaskCount: 0,
+    })),
+  ];
+}
+
 type ProjectFilters = {
   search: string;
   status: ProjectStatus | "all";
@@ -53,8 +86,8 @@ function createdTime(project: TaskProjectGroup) {
 }
 
 function compareDeadlines(a: TaskProjectGroup, b: TaskProjectGroup, direction: number) {
-  const first = parseDateOnly(a.deadline_date);
-  const second = parseDateOnly(b.deadline_date);
+  const first = parseStoredDeadline(getProjectDeadline(a));
+  const second = parseStoredDeadline(getProjectDeadline(b));
   if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first));
   return direction * compareDateOnly(first, second);
 }
@@ -95,15 +128,20 @@ const DEADLINE_GROUPS = [
   { id: "week", label: "This week" },
   { id: "later", label: "Later" },
   { id: "none", label: "No deadline" },
+  { id: "completed", label: "Completed" },
 ] as const;
 
 export function groupProjectsByDeadline(projects: TaskProjectGroup[], today: DateOnly) {
   const base = dateOnlyToLocalDate(today);
   const entries: Record<(typeof DEADLINE_GROUPS)[number]["id"], TaskProjectGroup[]> = {
-    overdue: [], week: [], later: [], none: [],
+    overdue: [], week: [], later: [], none: [], completed: [],
   };
   for (const project of projects) {
-    const date = parseDateOnly(project.deadline_date);
+    if (getProjectBoardStatus(project.status) === "done") {
+      entries.completed.push(project);
+      continue;
+    }
+    const date = parseStoredDeadline(getProjectDeadline(project));
     if (!date) {
       entries.none.push(project);
       continue;

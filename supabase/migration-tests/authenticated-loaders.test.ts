@@ -264,6 +264,63 @@ describe("authenticated access after the ownership correction", () => {
     });
   });
 
+  it("promotes active owned projects from single and bulk task status changes without auto-completing them", async () => {
+    await asOwner(async (tx) => {
+      const projectIds = Array.from({ length: 4 }, () => crypto.randomUUID());
+      const cases = [
+        { initial: "New", final: "In Progress" },
+        { initial: "Not started", final: "In Progress" },
+        { initial: "Waiting on client", final: "Waiting on client" },
+        { initial: "Done", final: "Done" },
+      ];
+      const taskIds: number[] = [];
+      for (const [index, { initial }] of cases.entries()) {
+        const id = projectIds[index];
+        await tx.query("insert into public.projects (id,user_id,title,status) values ($1,auth.uid(),'Status fixture',$2)", [id, initial]);
+        const { rows } = await tx.query<{ id: number }>(
+          "insert into public.tasks (user_id,project_id,task_title,status) values (auth.uid(),$1,'Progress task','New') returning id",
+          [id],
+        );
+        taskIds.push(rows[0].id);
+      }
+      const getStatus = async (id: string) => (await tx.query<{ status: string; completed_at: string | null }>(
+        "select status, completed_at from public.projects where id=$1", [id],
+      )).rows[0];
+      await tx.query("select public.apply_task_bulk_status_transaction(array[$1::bigint],'In Progress')", [taskIds[0]]);
+      expect(await getStatus(projectIds[0])).toEqual({ status: "In Progress", completed_at: null });
+      const bulk = await tx.query("select public.apply_task_bulk_status_transaction($1::bigint[],'Done') as result", [taskIds]);
+      expect(bulk.rows).toEqual([{ result: expect.objectContaining({ completedProjectIds: [] }) }]);
+      for (const [index, { final }] of cases.entries()) {
+        expect(await getStatus(projectIds[index])).toEqual({ status: final, completed_at: null });
+      }
+    });
+  });
+
+  it("promotes the project in the reviewed AI task transaction and leaves completion to the owner", async () => {
+    await asOwner(async (tx) => {
+      const [projectId, updateId, attemptId, itemId] = Array.from({ length: 4 }, () => crypto.randomUUID());
+      await tx.query("insert into public.projects (id,user_id,title,status) values ($1,auth.uid(),'AI progress fixture','New')", [projectId]);
+      const task = await tx.query<{ id: number }>(
+        "insert into public.tasks (user_id,project_id,task_title,status) values (auth.uid(),$1,'Reviewed task','New') returning id", [projectId],
+      );
+      const taskId = task.rows[0].id;
+      await tx.query("insert into public.project_updates (id,user_id,project_id,raw_input,status) values ($1,auth.uid(),$2,'Reviewed progress','analyzed')", [updateId, projectId]);
+      await tx.query(`insert into public.project_update_items
+        (id,project_update_id,user_id,project_id,target_task_id,type,title,new_value)
+        values ($1,$2,auth.uid(),$3,$4,'update_subtask','Reviewed completion','{"status":"Done"}'::jsonb)`,
+      [itemId, updateId, projectId, taskId]);
+      await tx.query("update public.project_updates set status='applying',apply_attempt_id=$1 where id=$2", [attemptId, updateId]);
+      const payload = JSON.stringify([{ itemId, itemType: "update_subtask",
+        newValue: { status: "Done" }, mutation: { kind: "update_subtask", taskId, updates: { status: "Done" } },
+        event: { eventType: "subtask_updated", title: "Reviewed completion" } }]);
+      await tx.query("select public.apply_project_update_transaction($1,$2,array[$3::uuid],array[]::uuid[],'[]'::jsonb,$4::jsonb)",
+        [updateId, attemptId, itemId, payload]);
+      expect((await tx.query("select status from public.tasks where id=$1", [taskId])).rows).toEqual([{ status: "Done" }]);
+      expect((await tx.query("select status,completed_at from public.projects where id=$1", [projectId])).rows)
+        .toEqual([{ status: "In Progress", completed_at: null }]);
+    });
+  });
+
   it("uploads and deletes the storage metadata and file resource as the owner", async () => {
     await asOwner(async (transaction) => {
       const objectPath = `${owner}/fixture.pdf`;

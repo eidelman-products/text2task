@@ -129,6 +129,25 @@ export function parseDateOnly(value: unknown): DateOnly | null {
   return brandDateOnly(year, month, day);
 }
 
+const STORED_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i;
+
+/** A legacy timestamp in a deadline field still names the stored calendar day. */
+export function parseStoredDeadline(value: unknown): DateOnly | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return parseDateOnly(text) ?? parseDateOnly(STORED_TIMESTAMP.exec(text)?.[1]);
+}
+
+export function formatCalendarDate(value: DateOnly, style: "short" | "weekday" | "full" = "short") {
+  return calendarFormats[style].format(dateOnlyToLocalDate(value));
+}
+
+const calendarFormats = {
+  short: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }),
+  weekday: new Intl.DateTimeFormat("en-US", { weekday: "short" }),
+  full: new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }),
+};
+
 /**
  * Pure predicate wrapper around `parseDateOnly` for use as a type guard.
  */

@@ -1,7 +1,8 @@
 import {
   dateOnlyToLocalDate,
+  formatCalendarDate,
   formatDateOnlyForA11y,
-  parseDateOnly,
+  parseStoredDeadline,
   todayDateOnly,
   type DateOnly,
 } from "@/lib/tasks/date-only";
@@ -14,17 +15,27 @@ export function getDeadlineBadge(deadline: DateOnly, today: DateOnly) {
   if (days === 0) return { urgency: "today", label: "Due today" };
 
   const soon = days <= 3;
-  const absolute = new Intl.DateTimeFormat("en-US", days <= 7
-    ? { weekday: "short" }
-    : { month: "short", day: "numeric" }
-  ).format(date);
+  const absolute = formatCalendarDate(deadline, days <= 7 ? "weekday" : "short");
   const relative = days === 1 ? "In 1 day" : `In ${days} days`;
   return { urgency: soon ? "soon" : "later", label: `${relative} · ${absolute}` };
 }
 
-export function DeadlineBadge({ deadline, today }: { deadline: string | null; today?: DateOnly }) {
-  const date = parseDateOnly(deadline);
-  if (!date) return <span className="tt-deadline" dir="auto">{deadline?.trim() || "No deadline"}</span>;
+export function DeadlineBadge({ deadline, today, completed = false, emptyLabel = "No deadline", showCalendarDate = false }: {
+  deadline: string | null;
+  today?: DateOnly;
+  completed?: boolean;
+  emptyLabel?: string;
+  showCalendarDate?: boolean;
+}) {
+  const date = parseStoredDeadline(deadline);
+  if (completed) {
+    return (
+      <span className="tt-deadline">
+        Completed{date && <> · <time dateTime={date} title={`Deadline: ${formatDateOnlyForA11y(date)}`}>{formatCalendarDate(date)}</time></>}
+      </span>
+    );
+  }
+  if (!date) return <span className="tt-deadline" dir="auto">{deadline?.trim() || emptyLabel}</span>;
   const { urgency, label } = getDeadlineBadge(date, today ?? todayDateOnly());
 
   return (
@@ -34,7 +45,7 @@ export function DeadlineBadge({ deadline, today }: { deadline: string | null; to
       dateTime={date}
       title={formatDateOnlyForA11y(date)}
     >
-      {label}
+      {showCalendarDate ? `${label.split(" · ")[0]} · ${formatCalendarDate(date, "full")}` : label}
     </time>
   );
 }
