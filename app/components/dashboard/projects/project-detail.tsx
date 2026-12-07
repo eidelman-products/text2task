@@ -315,10 +315,10 @@ export function ProjectDetail(props: Props) {
             </section>
           </Card>
 
-          <Card className="tt-project-detail-card">
+          <Card className="tt-project-detail-card" interactive={Boolean(props.onOpenHistory)}>
             <header className="tt-project-panel-head">
               <h2 className="tt-heading">Recent activity</h2>
-              {props.onOpenHistory && <Button variant="text" size="sm" onClick={() => openExistingAction(props.onOpenHistory)}>Full history</Button>}
+              {props.onOpenHistory && <Button variant="text" size="sm" className="tt-surface-target" onClick={() => openExistingAction(props.onOpenHistory)}>Full history</Button>}
             </header>
             {events.length > 0 ? (
               <ul className="tt-project-activity">
@@ -364,18 +364,18 @@ export function ProjectDetail(props: Props) {
               </dd></div>
             </dl>
           </Card>
-          <Card className="tt-project-detail-card">
+          <Card className="tt-project-detail-card" interactive={Boolean(props.onOpenResources)}>
             <h2 className="tt-heading">Files &amp; links</h2>
             <p className="tt-project-detail-meta-text">{props.resourceCount === undefined ? "Resources" :
               `${props.resourceCount} ${props.resourceCount === 1 ? "item" : "items"}`}</p>
-            {props.onOpenResources && <Button variant="secondary" size="sm" onClick={() => openExistingAction(props.onOpenResources)}>Open resources</Button>}
+            {props.onOpenResources && <Button variant="secondary" size="sm" className="tt-surface-target" onClick={() => openExistingAction(props.onOpenResources)}>Open resources</Button>}
           </Card>
           {props.onOpenShare && (
-            <Card className="tt-project-detail-card">
+            <Card className="tt-project-detail-card" interactive>
               <h2 className="tt-heading">Client link</h2>
               <p className="tt-project-detail-meta-text">{share?.error ? "Link status unavailable" : !share ? "Loading link status…" :
                 share.value?.state ? shareStateLabels[share.value.state] : "No link created"}</p>
-              <Button variant="secondary" size="sm" onClick={() => openExistingAction(props.onOpenShare)}>
+              <Button variant="secondary" size="sm" className="tt-surface-target" onClick={() => openExistingAction(props.onOpenShare)}>
                 {share?.value?.linkId ? "Manage client link" : "Share with client"}
               </Button>
             </Card>

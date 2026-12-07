@@ -27,7 +27,24 @@ const WORD_TO_CURRENCY: Record<string, string> = {
   nis: "ILS",
   shekel: "ILS",
   shekels: "ILS",
+  sheqel: "ILS",
+  sheqels: "ILS",
+  שקל: "ILS",
+  שקלים: "ILS",
+  'ש"ח': "ILS",
 };
+
+function knownCurrency(value: string) {
+  const token = value.replace(/\p{Bidi_Control}/gu, "").replace(/[\u05F3\u05F4“”]/g, '"').trim().toLowerCase();
+  if (Object.hasOwn(SYMBOL_TO_CURRENCY, token)) return SYMBOL_TO_CURRENCY[token];
+  return Object.hasOwn(WORD_TO_CURRENCY, token) ? WORD_TO_CURRENCY[token] : null;
+}
+
+export function normalizeStoredCurrency(value: string | null | undefined) {
+  const code = value?.replace(/\p{Bidi_Control}/gu, "").trim();
+  if (!code) return null;
+  return knownCurrency(code) ?? (/^[a-z]{3}$/i.test(code) ? code.toUpperCase() : null);
+}
 
 function normalizeWhitespace(value: string) {
   return value.replace(/\s+/g, " ").trim();
@@ -103,48 +120,13 @@ export function parseAmount(input?: string | number | null): ParseAmountResult {
     };
   }
 
-  const lowered = rawText.toLowerCase();
-
-  // $300 / €450 / ₪1200 / £99
-  const symbolBeforeMatch = rawText.match(/^([$€£₪])\s*([\d,]+(?:\.\d+)?)$/);
-  if (symbolBeforeMatch) {
-    const currencyCode = SYMBOL_TO_CURRENCY[symbolBeforeMatch[1]] ?? null;
-    const amountValue = parseNumericValue(symbolBeforeMatch[2]);
-
-    return {
-      rawText,
-      amountValue,
-      currencyCode,
-      displayAmount: formatDisplayAmount(amountValue, currencyCode, rawText),
-      matched: amountValue !== null,
-    };
-  }
-
-  // 300 USD / 450 eur / 1200 ILS
-  const codeAfterMatch = lowered.match(
-    /^([\d,]+(?:\.\d+)?)\s*(usd|dollar|dollars|eur|euro|euros|gbp|pound|pounds|ils|nis|shekel|shekels)$/
-  );
-  if (codeAfterMatch) {
-    const amountValue = parseNumericValue(codeAfterMatch[1]);
-    const currencyCode = WORD_TO_CURRENCY[codeAfterMatch[2]] ?? null;
-
-    return {
-      rawText,
-      amountValue,
-      currencyCode,
-      displayAmount: formatDisplayAmount(amountValue, currencyCode, rawText),
-      matched: amountValue !== null,
-    };
-  }
-
-  // USD 300 / EUR 450 / ILS 1200
-  const codeBeforeMatch = lowered.match(
-    /^(usd|dollar|dollars|eur|euro|euros|gbp|pound|pounds|ils|nis|shekel|shekels)\s*([\d,]+(?:\.\d+)?)$/
-  );
-  if (codeBeforeMatch) {
-    const currencyCode = WORD_TO_CURRENCY[codeBeforeMatch[1]] ?? null;
-    const amountValue = parseNumericValue(codeBeforeMatch[2]);
-
+  const text = rawText.replace(/\p{Bidi_Control}/gu, "").trim();
+  const currencyBefore = text.match(/^([^\d]+?)\s*([\d,]+(?:\.\d+)?)$/);
+  const currencyAfter = text.match(/^([\d,]+(?:\.\d+)?)\s*([^\d]+?)$/);
+  const token = currencyBefore?.[1] ?? currencyAfter?.[2];
+  const currencyCode = token ? knownCurrency(token) : null;
+  if (currencyCode) {
+    const amountValue = parseNumericValue(currencyBefore?.[2] ?? currencyAfter?.[1] ?? "");
     return {
       rawText,
       amountValue,
@@ -155,9 +137,9 @@ export function parseAmount(input?: string | number | null): ParseAmountResult {
   }
 
   // plain number: 300 / 1,500 / 2500.50
-  const plainNumberMatch = rawText.match(/^[\d,]+(?:\.\d+)?$/);
+  const plainNumberMatch = text.match(/^[\d,]+(?:\.\d+)?$/);
   if (plainNumberMatch) {
-    const amountValue = parseNumericValue(rawText);
+    const amountValue = parseNumericValue(text);
 
     return {
       rawText,

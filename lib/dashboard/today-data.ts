@@ -26,6 +26,8 @@ export const todayMessageSchema = z.object({
 export const todayActivitySchema = z.object({
   id: z.string(),
   project_id: z.string(),
+  event_type: z.string().optional(),
+  next_status: z.string().nullable().optional(),
   event_title: z.string(),
   event_summary: z.string().nullable(),
   created_at: z.string(),

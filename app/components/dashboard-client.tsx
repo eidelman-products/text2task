@@ -30,6 +30,7 @@ import {
   DEFAULT_DASHBOARD_WORKSPACE_VIEW,
   getDashboardWorkspaceHref,
   getDashboardWorkspaceViewLabel,
+  getProjectPageHref,
   type DashboardWorkspaceView,
 } from "@/lib/dashboard/workspace-navigation";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
@@ -355,6 +356,7 @@ export default function DashboardClient({
     initialTaskId
   );
   const [projectEntry, setProjectEntry] = useState(initialProjectId);
+  const [shareProjectEntry, setShareProjectEntry] = useState<string | null>(null);
 
   const [savingTaskIds, setSavingTaskIds] = useState<Record<number, boolean>>(
     {}
@@ -425,7 +427,10 @@ export default function DashboardClient({
     if (nav !== "tasks" && new URLSearchParams(window.location.search).has("projectId")) {
       window.history.replaceState(null, "", getDashboardWorkspaceHref(nav));
     }
-    if (nav !== "tasks") setProjectEntry(null);
+    if (nav !== "tasks") {
+      setProjectEntry(null);
+      setShareProjectEntry(null);
+    }
     setIsMobileSidebarOpen(false);
   }
 
@@ -964,6 +969,15 @@ export default function DashboardClient({
           tasksError={tasksError} clientShareEnabled={clientShareEnabled} onSearch={(query) => {
             handleNavChange("tasks");
             setSearchTerm(query);
+          }}
+          onMarkTaskDone={(id) => updateTaskField(id, "status", "Done")}
+          onMarkProjectDone={(id) => updateProjectField(id, "status", "Done")}
+          onShareProject={(id) => {
+            handleArchiveViewChange("active");
+            setProjectEntry(id);
+            setShareProjectEntry(id);
+            window.history.replaceState(null, "", getProjectPageHref(id));
+            handleNavChange("tasks");
           }} />
       </div>
     );
@@ -1009,6 +1023,7 @@ export default function DashboardClient({
             statsTasks={allTasksForStats}
             highlightedTaskId={highlightedTaskId}
             initialProjectId={projectEntry}
+            shareProjectEntry={shareProjectEntry}
             onArchiveViewChange={handleArchiveViewChange}
             onSearchTermChange={setSearchTerm}
             onStatusFilterChange={setStatusFilter}

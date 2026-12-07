@@ -16,7 +16,7 @@ export async function GET() {
     .select("id,title,client_id,client_name,status,is_archived,amount,amount_value,currency_code,deadline_date,deadline_text,created_at")
     .eq("user_id", user.id).is("deleted_at", null).order("created_at", { ascending: false }).order("id");
   const activityQuery = supabase.from("project_timeline_events")
-    .select("id,project_id,event_title,event_summary,created_at,projects!inner(id)")
+    .select("id,project_id,event_type,event_title,event_summary,next_status:new_value->>status,created_at,projects!inner(id)")
     .eq("user_id", user.id).is("projects.deleted_at", null)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PREVIEW_SIZE);
   const messagesQuery = isClientShareEnabled() ? supabase.from("share_messages")

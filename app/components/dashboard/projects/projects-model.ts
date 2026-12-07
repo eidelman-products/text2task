@@ -5,7 +5,7 @@ import { matchesTaskSearch } from "../task-filters";
 import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
 import { compareDateOnly, dateOnlyToLocalDate, parseStoredDeadline, type DateOnly } from "@/lib/tasks/date-only";
 import { differenceInCalendarDays } from "@/lib/tasks/get-deadline-ui";
-import { parseAmount } from "@/lib/tasks/parse-amount";
+import { normalizeStoredCurrency, parseAmount } from "@/lib/tasks/parse-amount";
 
 export const PROJECT_STATUSES = [
   { id: "not-started", label: "Not started", value: "New" },
@@ -156,7 +156,7 @@ export function groupProjectsByDeadline(projects: TaskProjectGroup[], today: Dat
 const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function formatMoney(value: number, currency?: string | null) {
-  const code = currency?.trim().toUpperCase();
+  const code = normalizeStoredCurrency(currency);
   if (!code || !/^[A-Z]{3}$/.test(code)) return numberFormat.format(value);
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -170,25 +170,27 @@ export function formatProjectBudget({ project, tasks }: TaskProjectGroup) {
   return typeof budget === "string" ? budget : formatMoney(budget.value, budget.currency);
 }
 
-function getProjectBudget({ project, tasks }: Pick<TaskProjectGroup, "project" | "tasks">) {
+export function getProjectBudget({ project, tasks }: Pick<TaskProjectGroup, "project" | "tasks">) {
   const projectAmount = project?.amount;
   const parsedProjectAmount = parseAmount(projectAmount);
   const amount = project?.amount_value ?? parsedProjectAmount.amountValue;
   if (amount != null && Number.isFinite(amount)) {
-    return { value: amount, currency: project?.currency_code || parsedProjectAmount.currencyCode };
+    return { value: amount, currency: normalizeStoredCurrency(project?.currency_code) ?? parsedProjectAmount.currencyCode };
   }
   if (projectAmount?.trim()) return projectAmount.trim();
 
-  const raw = tasks.map((task) => task.amount.trim()).filter(Boolean);
-  if (!raw.length) return "—";
-
-  const amounts = raw.map(parseAmount);
+  const amounts = tasks.map((task) => {
+    const parsed = parseAmount(task.amount);
+    return { ...parsed, amountValue: task.amount_value ?? parsed.amountValue,
+      currencyCode: normalizeStoredCurrency(task.currency_code) ?? parsed.currencyCode };
+  }).filter(({ rawText, amountValue }) => rawText || amountValue !== null);
+  if (!amounts.length) return "—";
   const codes = new Set(amounts.map((part) => part.currencyCode));
   if (codes.size > 1) return "Mixed currencies";
   const [first] = amounts;
-  if (raw.length === 1 || amounts.every((part) =>
+  if (amounts.length === 1 || amounts.every((part) =>
     part.amountValue !== null && part.amountValue === first.amountValue)) {
-    return first.amountValue === null ? raw[0] : { value: first.amountValue, currency: first.currencyCode };
+    return first.amountValue === null ? first.rawText : { value: first.amountValue, currency: first.currencyCode };
   }
   if (!first.currencyCode || amounts.some((part) => part.amountValue === null)) return "—";
   return { value: amounts.reduce((total, part) => total + (part.amountValue ?? 0), 0), currency: first.currencyCode };
@@ -199,7 +201,7 @@ export function formatProjectBudgetTotals(projects: TaskProjectGroup[]) {
   for (const project of projects) {
     const budget = getProjectBudget(project);
     if (typeof budget === "string") continue;
-    const code = budget.currency?.trim().toUpperCase();
+    const code = normalizeStoredCurrency(budget.currency);
     if (code && /^[A-Z]{3}$/.test(code)) {
       byCurrency.set(code, (byCurrency.get(code) ?? 0) + budget.value);
     }

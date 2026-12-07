@@ -228,7 +228,7 @@ export function CalendarDayPreviews({ items, today, onOpen }: {
           {item.clientName && <ClientAvatar name={item.clientName} clientId={item.clientId} />}
           <span className="calendar-day-preview-text" dir="auto">{label}</span>
         </>;
-        const className = "tt-focus calendar-day-preview";
+        const className = "tt-focus tt-interactive-surface calendar-day-preview";
         return item.projectId || item.kind === "task_deadline"
           ? <Link key={item.id} href={getProjectPageHref(item.projectId, item.kind === "task_deadline" ? item.taskId : undefined)}
             className={className} data-urgency={urgency} data-kind={item.kind}

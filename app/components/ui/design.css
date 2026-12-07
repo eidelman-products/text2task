@@ -37,6 +37,7 @@
   --tt-radius-button: 8px;
   --tt-button-height: 36px;
   --tt-dialog-shadow: 0 24px 64px rgb(4 24 53 / 25%);
+  --tt-interactive-shadow: 0 4px 14px rgb(4 24 53 / 8%);
   --tt-scrim: rgb(4 24 53 / 45%);
 }
 
@@ -128,6 +129,53 @@
   border-radius: var(--tt-radius-card);
 }
 
+.tt-interactive-surface {
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.tt-surface-target::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: "";
+  border-radius: inherit;
+}
+
+.tt-surface-control { position: relative; z-index: 2; }
+
+.tt-interactive-surface:focus-visible,
+.tt-interactive-surface:has(.tt-surface-target:focus-visible) {
+  border-color: var(--tt-brand-on-soft);
+  outline: 2px solid var(--tt-brand-on-soft);
+  outline-offset: -2px;
+  box-shadow: var(--tt-interactive-shadow);
+}
+
+@media (hover: hover) {
+  .tt-interactive-surface:not(:disabled):hover {
+    border-color: var(--tt-brand);
+    box-shadow: var(--tt-interactive-shadow);
+    transform: translateY(-1px);
+  }
+}
+
+.tt-interactive-surface:not(:disabled):active {
+  border-color: var(--tt-brand-on-soft);
+  box-shadow: inset 0 1px 3px rgb(4 24 53 / 8%);
+  transform: none;
+}
+
+.tt-interactive-surface .tt-surface-target:focus-visible { outline: none; }
+.tt-interactive-surface:disabled { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-interactive-surface { transition: none; }
+  .tt-interactive-surface:not(:disabled):hover { transform: none; }
+}
+
 .tt-client-avatar {
   display: inline-grid;
   place-items: center;
@@ -196,6 +244,9 @@
   font-size: 14px;
 }
 .tt-control::placeholder { color: var(--tt-text-3); }
+.tt-input-with-icon { position: relative; min-width: 0; }
+.tt-input-with-icon > span { position: absolute; top: 50%; inset-inline-start: 10px; translate: 0 -50%; color: var(--tt-text-3); pointer-events: none; }
+.tt-input-with-icon .tt-control { padding-inline-start: 34px; }
 textarea.tt-control { min-height: 90px; resize: vertical; }
 .tt-control:disabled { background: var(--tt-divider); color: var(--tt-text-3); }
 .tt-control[aria-invalid="true"] { border-color: var(--tt-danger); }

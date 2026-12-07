@@ -15,9 +15,7 @@ import { DashboardButton } from "../ui/button";
 import {
   dashboardColors,
   dashboardRadii,
-  dashboardShadows,
   dashboardSpacing,
-  dashboardTransitions,
   dashboardTypography,
 } from "../ui/tokens";
 
@@ -45,12 +43,8 @@ function truncateNotes(notes: string): string {
 }
 
 /**
- * A single agenda row for one `CalendarItem`. `ProjectDeadlineRow` remains
- * fully read-only except for its existing "Open Projects" link.
- * `ManualEventRow` gains exactly one new interactive element, an explicit
- * Edit button -- never a whole-card click, never a Delete control here
- * (Delete lives entirely inside CalendarDayDialog's edit mode, i.e.
- * CalendarEventForm).
+ * The primary action spans the agenda item. A linked manual event
+ * keeps its Edit button available separately from the project link.
  */
 export function CalendarAgendaItem({
   item,
@@ -60,7 +54,8 @@ export function CalendarAgendaItem({
   onEditEvent?: CalendarAgendaItemEditCallback;
 }): JSX.Element {
   return (
-    <li style={itemShellStyle(item.kind)}>
+    <li className={`tt-calendar-agenda-surface${item.kind !== "manual_event" || item.projectId || onEditEvent ? " tt-interactive-surface" : ""}`}
+      style={itemShellStyle(item.kind)}>
       {item.kind !== "manual_event" ? (
         <ProjectDeadlineRow item={item} />
       ) : (
@@ -129,7 +124,7 @@ function ProjectDeadlineRow({ item }: { item: CalendarDeadlineItem }): JSX.Eleme
 
       <div>
         <Link href={getProjectPageHref(item.projectId, item.kind === "task_deadline" ? item.taskId : undefined)}
-          className="tt-focus" style={linkStyle}>
+          className="tt-focus tt-surface-target" style={linkStyle}>
           Open project
           <ExternalLinkIcon />
         </Link>
@@ -165,7 +160,7 @@ function ManualEventRow({
       ) : null}
 
       {item.projectTitle !== null ? <MetaRow icon={<FolderIcon />} caption="Project" value={item.projectTitle} /> : null}
-      {item.projectId && <Link className="tt-focus" href={getProjectPageHref(item.projectId)} style={linkStyle}>Open project</Link>}
+      {item.projectId && <Link className="tt-focus tt-surface-target" href={getProjectPageHref(item.projectId)} style={linkStyle}>Open project</Link>}
 
       {item.clientName !== null ? <MetaRow icon={<BuildingIcon />} caption="Client" value={item.clientName} /> : null}
 
@@ -174,6 +169,7 @@ function ManualEventRow({
       {onEditEvent ? (
         <div style={editButtonRowStyle}>
           <DashboardButton
+            className={item.projectId ? "tt-surface-control" : "tt-surface-target"}
             type="button"
             variant="soft"
             size="sm"
@@ -254,17 +250,12 @@ function ExternalLinkIcon(): JSX.Element {
  * both kinds.
  */
 function itemShellStyle(kind: CalendarItem["kind"]): CSSProperties {
-  const accent = kind === "project_deadline" ? "rgba(124, 58, 237, 0.55)" : "rgba(37, 99, 235, 0.55)";
   const wash = kind === "project_deadline" ? "rgba(124, 58, 237, 0.035)" : "rgba(37, 99, 235, 0.035)";
   return {
     listStyle: "none",
     borderRadius: dashboardRadii.lg,
-    border: `1px solid ${dashboardColors.border.subtle}`,
-    borderLeft: `3px solid ${accent}`,
     background: `linear-gradient(180deg, ${wash} 0%, ${dashboardColors.background.surface} 55%)`,
-    boxShadow: dashboardShadows.xs,
     padding: dashboardSpacing[4],
-    transition: `border-color ${dashboardTransitions.fast}, box-shadow ${dashboardTransitions.fast}`,
   };
 }
 

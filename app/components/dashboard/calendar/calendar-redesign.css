@@ -19,7 +19,7 @@
 .calendar-grid-day[data-selected="true"] .calendar-grid-day-button { background: var(--tt-brand-soft); }
 .calendar-grid-day[data-outside="true"] .calendar-day-number { color: var(--tt-text-3); }
 .calendar-day-previews { position: relative; display: grid; gap: 3px; min-width: 0; align-self: stretch; }
-.calendar-day-preview { display: flex; width: 100%; min-width: 0; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; }
+.calendar-day-preview { display: flex; width: 100%; min-width: 0; align-items: center; gap: 4px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; font-size: 12px; font-weight: 500; }
 .calendar-day-preview .tt-client-avatar { inline-size: 14px; block-size: 14px; font-size: 7px; }
 .calendar-day-preview-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-day-preview-more { color: var(--tt-text-2); justify-self: start; font-size: 11px; cursor: pointer; }
@@ -29,7 +29,8 @@
 .work-calendar-body [data-urgency="done"] { --calendar-bg: var(--tt-divider); --calendar-ink: var(--tt-text-3); }
 .work-calendar-body [data-urgency="event"] { --calendar-bg: var(--tt-ai-soft); --calendar-ink: var(--tt-ai-on-soft); }
 .calendar-day-preview { background: var(--calendar-bg, var(--tt-divider)); color: var(--calendar-ink, var(--tt-text-2)); }
-.calendar-day-preview[data-kind="task_deadline"] { border-inline-start: 2px solid var(--calendar-ink); }
+.calendar-day-preview:where([data-kind="task_deadline"]) { border-inline-start: 2px solid var(--calendar-ink); }
+.tt-calendar-agenda-surface { border: 1px solid var(--tt-border); }
 .tt-calendar-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--tt-text-3); }
 .tt-calendar-legend li { display: inline-flex; align-items: center; gap: 5px; }
 .tt-calendar-legend li::before { content: ""; width: 10px; height: 10px; border: 1px solid var(--calendar-ink, var(--tt-control-border)); border-radius: 3px; background: var(--calendar-bg, var(--tt-divider)); }
