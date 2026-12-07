@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DELETE, PATCH, POST } from "./route";
+import { DELETE, GET, PATCH, POST } from "./route";
 
 const USER_ID = "550e8400-e29b-41d4-a716-446655440000";
 const PROJECT_ID = "550e8400-e29b-41d4-a716-446655440001";
@@ -92,6 +92,19 @@ describe("POST /api/task-resources", () => {
     expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(fields));
     expect(await response.json()).toMatchObject({ resource: { id: RESOURCE_ID, ...fields } });
   });
+});
+
+it("loads every owner-scoped resource page with a stable order", async () => {
+  const resources = Array.from({ length: 1101 }, (_, id) => ({ id: `r${id}` }));
+  const chain = {
+    eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+    range: vi.fn(async (from: number, to: number) => ({ data: resources.slice(from, to + 1), error: null })),
+  };
+  from.mockReturnValue({ select: () => chain });
+  const response = await GET(new NextRequest(`http://localhost/api/task-resources?project_id=${PROJECT_ID}`));
+  expect(await response.json()).toEqual({ resources });
+  expect(chain.eq.mock.calls).toEqual([["user_id", USER_ID], ["project_id", PROJECT_ID]]);
+  expect(chain.order.mock.calls.map(([column]) => column)).toEqual(["created_at", "id"]);
 });
 
 describe("PATCH /api/task-resources", () => {

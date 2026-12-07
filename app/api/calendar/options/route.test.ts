@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { dashboardTasksNoStoreHeaders } from "@/lib/tasks/load-dashboard-tasks.server";
-import { OPTIONS_LIMIT } from "@/lib/calendar/load-calendar-options.server";
 
 const getUserMock = vi.fn();
+const LARGE_DIRECTORY = 1100;
 
 type ListScript = { data: Record<string, unknown>[] | null; error?: unknown };
 type SingleScript = { data: Record<string, unknown> | null; error?: unknown };
@@ -39,10 +39,10 @@ function makeChain(table: string) {
       callLog.push({ table, method: "count", args });
       return chain;
     },
-    limit(...args: unknown[]) {
-      callLog.push({ table, method: "limit", args });
+    range(from: number, to: number) {
+      callLog.push({ table, method: "range", args: [from, to] });
       const script = tables[table]?.list ?? { data: [] };
-      return Promise.resolve({ data: script.data, error: script.error ?? null });
+      return Promise.resolve({ data: script.data?.slice(from, to + 1) ?? null, error: script.error ?? null });
     },
     single() {
       callLog.push({ table, method: "single", args: [] });
@@ -239,24 +239,24 @@ describe("GET /api/calendar/options", () => {
     ]);
   });
 
-  it("11. exactly OPTIONS_LIMIT normal projects: all returned, projectsTruncated is false", async () => {
+  it("11. exactly LARGE_DIRECTORY normal projects: all returned, projectsTruncated is false", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
     tables = {
-      projects: { list: { data: buildProjectRows(OPTIONS_LIMIT) } },
+      projects: { list: { data: buildProjectRows(LARGE_DIRECTORY) } },
       clients: { list: { data: [] } },
     };
 
     const response = await GET(buildRequest());
     const body = await response.json();
 
-    expect(body.projects).toHaveLength(OPTIONS_LIMIT);
+    expect(body.projects).toHaveLength(LARGE_DIRECTORY);
     expect(body.projectsTruncated).toBe(false);
   });
 
-  it("12. exactly OPTIONS_LIMIT + 1 normal projects: query limit is OPTIONS_LIMIT + 1, 200 returned, projectsTruncated is true", async () => {
+  it("12. returns all project options with stable paging", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
     tables = {
-      projects: { list: { data: buildProjectRows(OPTIONS_LIMIT + 1) } },
+      projects: { list: { data: buildProjectRows(LARGE_DIRECTORY + 1) } },
       clients: { list: { data: [] } },
     };
 
@@ -264,41 +264,41 @@ describe("GET /api/calendar/options", () => {
     const body = await response.json();
 
     expect(
-      callLog.some((c) => c.table === "projects" && c.method === "limit" && c.args[0] === OPTIONS_LIMIT + 1)
+      callLog.some((c) => c.table === "projects" && c.method === "range" && c.args[0] === 1000)
     ).toBe(true);
-    expect(body.projects).toHaveLength(OPTIONS_LIMIT);
-    expect(body.projectsTruncated).toBe(true);
+    expect(body.projects).toHaveLength(LARGE_DIRECTORY + 1);
+    expect(body.projectsTruncated).toBe(false);
   });
 
-  it("13a. exactly OPTIONS_LIMIT normal clients: all returned, clientsTruncated is false", async () => {
+  it("13a. exactly LARGE_DIRECTORY normal clients: all returned, clientsTruncated is false", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
     tables = {
       projects: { list: { data: [] } },
-      clients: { list: { data: buildClientRows(OPTIONS_LIMIT) } },
+      clients: { list: { data: buildClientRows(LARGE_DIRECTORY) } },
     };
 
     const response = await GET(buildRequest());
     const body = await response.json();
 
-    expect(body.clients).toHaveLength(OPTIONS_LIMIT);
+    expect(body.clients).toHaveLength(LARGE_DIRECTORY);
     expect(body.clientsTruncated).toBe(false);
   });
 
-  it("13b. exactly OPTIONS_LIMIT + 1 normal clients: query limit is OPTIONS_LIMIT + 1, 200 returned, clientsTruncated is true", async () => {
+  it("13b. returns all client options with stable paging", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
     tables = {
       projects: { list: { data: [] } },
-      clients: { list: { data: buildClientRows(OPTIONS_LIMIT + 1) } },
+      clients: { list: { data: buildClientRows(LARGE_DIRECTORY + 1) } },
     };
 
     const response = await GET(buildRequest());
     const body = await response.json();
 
     expect(
-      callLog.some((c) => c.table === "clients" && c.method === "limit" && c.args[0] === OPTIONS_LIMIT + 1)
+      callLog.some((c) => c.table === "clients" && c.method === "range" && c.args[0] === 1000)
     ).toBe(true);
-    expect(body.clients).toHaveLength(OPTIONS_LIMIT);
-    expect(body.clientsTruncated).toBe(true);
+    expect(body.clients).toHaveLength(LARGE_DIRECTORY + 1);
+    expect(body.clientsTruncated).toBe(false);
   });
 
   it("14. an owned included project already present in the normal results is not duplicated", async () => {
@@ -333,9 +333,9 @@ describe("GET /api/calendar/options", () => {
     ]);
   });
 
-  it("16. an owned included project outside the first OPTIONS_LIMIT is appended", async () => {
+  it("16. an included project on a later page is not duplicated", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
-    const normalRows = buildProjectRows(OPTIONS_LIMIT + 1);
+    const normalRows = buildProjectRows(LARGE_DIRECTORY + 1);
     const cutOffRow = normalRows[normalRows.length - 1];
     tables = {
       projects: { list: { data: normalRows }, single: { data: cutOffRow } },
@@ -347,7 +347,7 @@ describe("GET /api/calendar/options", () => {
     );
     const body = await response.json();
 
-    expect(body.projects).toHaveLength(OPTIONS_LIMIT + 1);
+    expect(body.projects).toHaveLength(LARGE_DIRECTORY + 1);
     expect(body.projects.some((p: { id: string }) => p.id === cutOffRow.id)).toBe(true);
   });
 
@@ -385,7 +385,7 @@ describe("GET /api/calendar/options", () => {
 
   it("19. an appended included value never changes the truncation flags", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
-    const normalRows = buildProjectRows(OPTIONS_LIMIT);
+    const normalRows = buildProjectRows(LARGE_DIRECTORY);
     tables = {
       projects: {
         list: { data: normalRows },
@@ -399,7 +399,7 @@ describe("GET /api/calendar/options", () => {
     );
     const body = await response.json();
 
-    expect(body.projects).toHaveLength(OPTIONS_LIMIT + 1);
+    expect(body.projects).toHaveLength(LARGE_DIRECTORY + 1);
     expect(body.projectsTruncated).toBe(false);
   });
 
@@ -435,8 +435,8 @@ describe("GET /api/calendar/options", () => {
   it("21. never issues an exact-count query", async () => {
     getUserMock.mockResolvedValue(AUTHENTICATED_USER);
     tables = {
-      projects: { list: { data: buildProjectRows(OPTIONS_LIMIT + 1) } },
-      clients: { list: { data: buildClientRows(OPTIONS_LIMIT + 1) } },
+      projects: { list: { data: buildProjectRows(LARGE_DIRECTORY + 1) } },
+      clients: { list: { data: buildClientRows(LARGE_DIRECTORY + 1) } },
     };
 
     await GET(buildRequest());

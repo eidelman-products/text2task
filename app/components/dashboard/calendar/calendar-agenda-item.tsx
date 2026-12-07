@@ -3,9 +3,14 @@ import Link from "next/link";
 import type {
   CalendarItem,
   ManualCalendarEventItem,
-  ProjectDeadlineCalendarItem,
+  CalendarDeadlineItem,
 } from "@/lib/calendar/calendar-types";
 import { formatTimeOnlyForDisplay } from "@/lib/calendar/time-only";
+import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
+import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
+import { ClientAvatar } from "@/app/components/ui/client-avatar";
+import { getProjectPageHref } from "@/lib/dashboard/workspace-navigation";
+import { formatCalendarDate } from "@/lib/tasks/date-only";
 import { DashboardButton } from "../ui/button";
 import {
   dashboardColors,
@@ -34,10 +39,6 @@ const NOTES_TRUNCATE_LENGTH = 400;
  * lib/tasks/get-deadline-ui.ts's `normalizedStatus === "done"` check): a
  * case-insensitive, trimmed comparison against "done".
  */
-function isDoneStatus(status: string | null): boolean {
-  return status?.trim().toLowerCase() === "done";
-}
-
 function truncateNotes(notes: string): string {
   if (notes.length <= NOTES_TRUNCATE_LENGTH) return notes;
   return `${notes.slice(0, NOTES_TRUNCATE_LENGTH)}…`;
@@ -60,7 +61,7 @@ export function CalendarAgendaItem({
 }): JSX.Element {
   return (
     <li style={itemShellStyle(item.kind)}>
-      {item.kind === "project_deadline" ? (
+      {item.kind !== "manual_event" ? (
         <ProjectDeadlineRow item={item} />
       ) : (
         <ManualEventRow item={item} onEditEvent={onEditEvent} />
@@ -76,25 +77,26 @@ function MetaRow({ icon, caption, value }: { icon: ReactNode; caption: string; v
       {icon}
       <span style={metaTextStackStyle}>
         <span style={metaCaptionStyle}>{caption}</span>
-        <span style={metaValueStyle}>{value}</span>
+        <span style={metaValueStyle} dir="auto">{value}</span>
       </span>
     </div>
   );
 }
 
-function ProjectDeadlineRow({ item }: { item: ProjectDeadlineCalendarItem }): JSX.Element {
-  const completed = isDoneStatus(item.status);
+function ProjectDeadlineRow({ item }: { item: CalendarDeadlineItem }): JSX.Element {
+  const completed = normalizeCanonicalTaskStatus(item.status) === "done";
 
   return (
     <div style={rowStackStyle}>
       <div style={topRowStyle}>
-        <span style={kindLabelStyle}>Project deadline</span>
+        <span style={kindLabelStyle}>{item.kind === "task_deadline" ? "Task due date" : "Project deadline"}</span>
         {item.status !== null ? (
           <span style={completed ? completedStatusBadgeStyle : neutralStatusBadgeStyle}>{item.status}</span>
         ) : null}
       </div>
 
       <div
+        dir="auto"
         style={{
           ...titleStyle,
           color: completed ? dashboardColors.text.muted : dashboardColors.text.primary,
@@ -104,7 +106,9 @@ function ProjectDeadlineRow({ item }: { item: ProjectDeadlineCalendarItem }): JS
         {item.title}
       </div>
 
-      {item.clientName !== null ? <MetaRow icon={<BuildingIcon />} caption="Client" value={item.clientName} /> : null}
+      {item.clientName !== null ? <MetaRow icon={<ClientAvatar clientId={item.clientId} name={item.clientName} />} caption="Client" value={item.clientName} /> : null}
+      {completed ? <time className="tt-deadline" dateTime={item.date}>{formatCalendarDate(item.date, "full")}</time>
+        : <DeadlineBadge deadline={item.date} showCalendarDate />}
 
       {item.priority !== null || item.isOverdue ? (
         <div style={statusPillRowStyle}>
@@ -124,8 +128,9 @@ function ProjectDeadlineRow({ item }: { item: ProjectDeadlineCalendarItem }): JS
       ) : null}
 
       <div>
-        <Link href="/dashboard?view=tasks" style={linkStyle}>
-          Open Projects
+        <Link href={getProjectPageHref(item.projectId, item.kind === "task_deadline" ? item.taskId : undefined)}
+          className="tt-focus" style={linkStyle}>
+          Open project
           <ExternalLinkIcon />
         </Link>
       </div>
@@ -150,7 +155,7 @@ function ManualEventRow({
     <div style={rowStackStyle}>
       <div style={kindLabelStyle}>Manual event</div>
 
-      <div style={titleStyle}>{item.title}</div>
+      <div style={titleStyle} dir="auto">{item.title}</div>
 
       {item.time !== null ? (
         <div style={metaRowStyle}>
@@ -160,6 +165,7 @@ function ManualEventRow({
       ) : null}
 
       {item.projectTitle !== null ? <MetaRow icon={<FolderIcon />} caption="Project" value={item.projectTitle} /> : null}
+      {item.projectId && <Link className="tt-focus" href={getProjectPageHref(item.projectId)} style={linkStyle}>Open project</Link>}
 
       {item.clientName !== null ? <MetaRow icon={<BuildingIcon />} caption="Client" value={item.clientName} /> : null}
 

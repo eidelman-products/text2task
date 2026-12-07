@@ -141,7 +141,10 @@ describe("authenticated access after the ownership correction", () => {
               and (not $4 or t.deleted_at is null)
               and (not $5 or t.is_archived is not true)
               and (not $6 or t.is_archived is true)
-            order by t.created_at desc`, [owner, filterByProject, project, hideDeleted, active, archived]);
+            order by t.created_at desc, t.id desc limit $7 offset $8`, [
+              owner, filterByProject, project, hideDeleted, active, archived,
+              Number(url.searchParams.get("limit") ?? 500), Number(url.searchParams.get("offset") ?? 0),
+            ]);
           return Response.json(rows);
         } },
       });

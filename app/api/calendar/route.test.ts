@@ -27,7 +27,13 @@ const tableClient = {
         return chain;
       },
       lte() {
-        return Promise.resolve({ data: response.data, error: response.error ?? null });
+        return chain;
+      },
+      order() {
+        return chain;
+      },
+      range(from: number, to: number) {
+        return Promise.resolve({ data: response.data?.slice(from, to + 1) ?? null, error: response.error ?? null });
       },
     };
 

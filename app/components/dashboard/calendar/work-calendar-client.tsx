@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { compareDateOnly, dateOnlyToLocalDate, todayDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { compareDateOnly, dateOnlyToLocalDate, formatCalendarDate, localDateToDateOnly, todayDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { Button, EmptyState } from "@/app/components/ui/primitives";
 import {
   addMonthsClamped,
   getNextMonthDate,
@@ -27,12 +28,11 @@ import type {
   CalendarRangeQuery,
   ManualCalendarEventItem,
 } from "@/lib/calendar/calendar-types";
-import { CalendarToolbar } from "./calendar-toolbar";
-import { CalendarMonthGrid } from "./calendar-month-grid";
+import { CalendarToolbar, getCalendarWeek } from "./calendar-toolbar";
+import { CalendarDayPreviews, CalendarMonthGrid } from "./calendar-month-grid";
 import { CalendarCompactSelector } from "./calendar-compact-selector";
 import { CalendarDayDialog, type CalendarDialogMode } from "./calendar-day-dialog";
-import { DashboardEmptyState } from "../ui/empty-state";
-import { dashboardBreakpoints, dashboardColors, dashboardRadii, dashboardShadows, dashboardSpacing, dashboardTypography } from "../ui/tokens";
+import "./calendar-redesign.css";
 
 /*
   Top-level Work Calendar client. Owns all navigation/loading state, the
@@ -116,6 +116,7 @@ function removeManualEventItem(items: readonly CalendarItem[], itemId: string): 
 
 export function WorkCalendarClient() {
   const [selectedDate, setSelectedDate] = useState<DateOnly>(() => todayDateOnly());
+  const [view, setView] = useState<"month" | "week">("month");
   const [retryNonce, setRetryNonce] = useState(0);
 
   const today = todayDateOnly();
@@ -309,13 +310,14 @@ export function WorkCalendarClient() {
     setActiveDialog({ mode: "day", date });
   }, []);
 
-  const handlePrevious = useCallback(() => {
-    setSelectedDate((current) => getPreviousMonthDate(current));
-  }, []);
-
-  const handleNext = useCallback(() => {
-    setSelectedDate((current) => getNextMonthDate(current));
-  }, []);
+  function moveCalendar(direction: -1 | 1) {
+    setSelectedDate((current) => {
+      if (view === "month") return direction < 0 ? getPreviousMonthDate(current) : getNextMonthDate(current);
+      const date = dateOnlyToLocalDate(current);
+      date.setDate(date.getDate() + direction * 7);
+      return localDateToDateOnly(date);
+    });
+  }
 
   const handleToday = useCallback(() => {
     setSelectedDate(todayDateOnly());
@@ -511,45 +513,49 @@ export function WorkCalendarClient() {
 
   return (
     <div className="work-calendar-root">
-      <style>{responsiveCss}</style>
-
       <div className="work-calendar-panel">
         <div className="calendar-header-row">
           <CalendarToolbar
             visibleMonth={visibleMonth}
-            onPrevious={handlePrevious}
-            onNext={handleNext}
+            view={view}
+            onPrevious={() => moveCalendar(-1)}
+            onNext={() => moveCalendar(1)}
             onToday={handleToday}
           />
 
-          <button
-            ref={addEventButtonRef}
-            type="button"
-            className="calendar-add-event-button"
-            onClick={handleOpenCreate}
-          >
-            Add event
-          </button>
+          <div className="tt-calendar-actions">
+            <div role="group" aria-label="Calendar view" className="tt-calendar-view">
+              <Button size="sm" variant={view === "month" ? "secondary" : "text"} aria-pressed={view === "month"} onClick={() => setView("month")}>Month</Button>
+              <Button size="sm" variant={view === "week" ? "secondary" : "text"} aria-pressed={view === "week"} onClick={() => setView("week")}>Week</Button>
+            </div>
+            <Button ref={addEventButtonRef} variant="secondary" onClick={handleOpenCreate}>Add event</Button>
+          </div>
         </div>
 
         {loadState.status === "loading" ? (
-          <DashboardEmptyState
+          <EmptyState
             title="Loading your calendar..."
-            description="Fetching project deadlines and scheduled events for this month."
+            description="Fetching project deadlines, task due dates, and scheduled events."
           />
         ) : loadState.status === "error" ? (
-          <DashboardEmptyState
-            tone="danger"
+          <EmptyState
             title="Could not load your calendar"
             description={loadState.message}
             action={
-              <button type="button" onClick={handleRetry} className="calendar-retry-button">
-                Retry
-              </button>
+              <Button variant="secondary" onClick={handleRetry}>Retry</Button>
             }
           />
         ) : (
           <div className="work-calendar-body">
+            {view === "week" ? <ul className="tt-calendar-week" aria-label="Week calendar">
+              {getCalendarWeek(selectedDate).map((day) => <li key={day}>
+                <Button variant="text" size="sm" onClick={(event) => handleSelectDate(day, event.currentTarget)}>
+                  {formatCalendarDate(day, "full")}
+                </Button>
+                <CalendarDayPreviews items={gridDays.find(({ date }) => date === day)?.items ?? []}
+                  today={today} onOpen={(trigger) => handleSelectDate(day, trigger)} />
+              </li>)}
+            </ul> : <>
             <div className="calendar-desktop-grid">
               <CalendarMonthGrid
                 visibleMonth={visibleMonth}
@@ -560,8 +566,7 @@ export function WorkCalendarClient() {
                 onMonthChange={handleMonthChangeFromPicker}
               />
             </div>
-
-            <div className="calendar-mobile-selector">
+            <div className="calendar-mobile-selector" style={{ display: "none" }}>
               <CalendarCompactSelector
                 selectedDate={selectedDate}
                 visibleMonth={visibleMonth}
@@ -570,6 +575,16 @@ export function WorkCalendarClient() {
                 onMonthChange={handleMonthChangeFromPicker}
               />
             </div>
+            </>}
+
+            <ul className="tt-calendar-legend" aria-label="Calendar legend">
+              <li data-urgency="overdue">Overdue</li>
+              <li data-urgency="soon">Due this week</li>
+              <li data-urgency="later">Upcoming</li>
+              <li data-urgency="done">Done</li>
+              <li data-urgency="event">Event</li>
+              <li data-kind="task_deadline">Task due date</li>
+            </ul>
 
             {/* Defensive, last-resort focus-fallback target (see the effect
                 above): visually hidden, never part of the normal Tab order,
@@ -604,120 +619,3 @@ export function WorkCalendarClient() {
     </div>
   );
 }
-
-const responsiveCss = `
-  .work-calendar-root {
-    display: grid;
-    gap: ${dashboardSpacing[5]}px;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .work-calendar-panel {
-    display: grid;
-    gap: ${dashboardSpacing[6]}px;
-    min-width: 0;
-    max-width: 100%;
-    padding: ${dashboardSpacing[6]}px;
-    border-radius: ${dashboardRadii["3xl"]}px;
-    border: 1px solid ${dashboardColors.border.subtle};
-    background: linear-gradient(160deg, rgba(37, 99, 235, 0.05) 0%, rgba(255,255,255,0.98) 38%, rgba(255,255,255,0.98) 66%, rgba(124, 58, 237, 0.05) 100%);
-    box-shadow: ${dashboardShadows.sm}, ${dashboardShadows.inset};
-  }
-
-  .calendar-header-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: ${dashboardSpacing[4]}px;
-    flex-wrap: wrap;
-    border-bottom: 1px solid rgba(79, 70, 229, 0.14);
-  }
-
-  .calendar-add-event-button {
-    min-height: 44px;
-    padding: 0 22px;
-    border-radius: ${dashboardRadii.lg}px;
-    border: none;
-    background: linear-gradient(135deg, ${dashboardColors.primary[600]} 0%, ${dashboardColors.primary[500]} 100%);
-    box-shadow: ${dashboardShadows.primary};
-    color: ${dashboardColors.text.inverse};
-    font-family: ${dashboardTypography.fontFamily};
-    font-size: ${dashboardTypography.size.sm}px;
-    font-weight: ${dashboardTypography.weight.bold};
-    cursor: pointer;
-    transition: transform 140ms ease, box-shadow 140ms ease;
-  }
-
-  .calendar-add-event-button:hover {
-    transform: translateY(-1px);
-  }
-
-  .calendar-add-event-button:focus-visible {
-    outline: 3px solid ${dashboardColors.border.focus};
-    outline-offset: 2px;
-  }
-
-  .work-calendar-body {
-    display: grid;
-    min-width: 0;
-  }
-
-  .calendar-desktop-grid,
-  .calendar-mobile-selector {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .calendar-desktop-grid {
-    display: block;
-  }
-
-  .calendar-mobile-selector {
-    display: none;
-  }
-
-  .calendar-focus-fallback-heading {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .calendar-retry-button {
-    min-height: 40px;
-    padding: 0 18px;
-    border-radius: ${dashboardRadii.sm}px;
-    border: none;
-    background: ${dashboardColors.status.red};
-    color: ${dashboardColors.text.inverse};
-    font-family: ${dashboardTypography.fontFamily};
-    font-size: ${dashboardTypography.size.sm}px;
-    font-weight: ${dashboardTypography.weight.bold};
-    cursor: pointer;
-  }
-
-  .calendar-retry-button:focus-visible {
-    outline: 3px solid ${dashboardColors.border.focus};
-    outline-offset: 2px;
-  }
-
-  @media (max-width: ${dashboardBreakpoints.mobile}px) {
-    .work-calendar-panel {
-      padding: ${dashboardSpacing[4]}px;
-    }
-
-    .calendar-desktop-grid {
-      display: none !important;
-    }
-
-    .calendar-mobile-selector {
-      display: block !important;
-    }
-  }
-`;

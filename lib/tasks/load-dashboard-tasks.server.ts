@@ -1,5 +1,6 @@
 import { normalizeEmbeddedRelation } from "@/lib/supabase/joined-row";
 import type { EmbeddedClientRow } from "@/lib/supabase/joined-row";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 
 export function getQueryErrorMessage(error: unknown, fallback: string): string {
   if (
@@ -29,22 +30,12 @@ type DashboardTaskQueryResult = {
   error: unknown;
 };
 
-/*
-  Precise local shape of the query chain this loader actually builds --
-  distinct from lib/supabase/query-builder-like.ts's SupabaseFilterBuilderLike
-  because here order() is the terminal, awaited call (there is no limit()
-  after it), whereas the duplicate-detection queries always call limit()
-  last. Reusing the same shared interface for both would force order() to
-  serve two incompatible roles.
-*/
 interface DashboardTaskFilterBuilder {
   eq(column: string, value: unknown): this;
   is(column: string, value: unknown): this;
   or(filters: string): this;
-  order(
-    column: string,
-    options?: { ascending?: boolean }
-  ): PromiseLike<DashboardTaskQueryResult>;
+  order(column: string, options?: { ascending?: boolean }): this;
+  range(from: number, to: number): PromiseLike<DashboardTaskQueryResult>;
 }
 
 type DashboardTaskLoaderClient = {
@@ -146,9 +137,8 @@ export async function loadDashboardTasksForUser<Client>({
     query = query.eq("is_archived", true);
   }
 
-  const { data, error } = await query.order("created_at", {
-    ascending: false,
-  });
+  const ordered = query.order("created_at", { ascending: false }).order("id", { ascending: false });
+  const { data, error } = await readAllRows((from, to) => ordered.range(from, to));
 
   if (error) {
     throw new Error(getQueryErrorMessage(error, "Failed to load dashboard tasks."));

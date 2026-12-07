@@ -57,39 +57,8 @@ vi.mock("./dashboard/dashboard-sidebar-profile", () => ({
   ),
 }));
 
-vi.mock("./dashboard/overview-v3/dashboard-overview-v3", () => ({
-  default: ({
-    onGoToExtract,
-    onGoToTasks,
-  }: {
-    onGoToExtract: () => void;
-    onGoToTasks: () => void;
-  }) => (
-    <section>
-      <h1>Dashboard View</h1>
-      <button type="button" onClick={onGoToExtract}>
-        Overview to Extract
-      </button>
-      <button type="button" onClick={onGoToTasks}>
-        Overview to Tasks
-      </button>
-    </section>
-  ),
-}));
-
-vi.mock("./dashboard/first-run-dashboard", () => ({
-  default: ({
-    onExtractFirstRequest,
-  }: {
-    onExtractFirstRequest: () => void;
-  }) => (
-    <section>
-      <h1>First Run Dashboard</h1>
-      <button type="button" onClick={onExtractFirstRequest}>
-        First Run Extract
-      </button>
-    </section>
-  ),
+vi.mock("./dashboard/today/today-workspace", () => ({
+  TodayWorkspace: () => <h1>Today View</h1>,
 }));
 
 vi.mock("./dashboard/extract-workspace", () => ({
@@ -259,7 +228,7 @@ afterEach(() => {
 
 describe("DashboardClient authenticated view instrumentation", () => {
   it.each([
-    ["dashboard", "dashboard_viewed", "Dashboard View"],
+    ["dashboard", "dashboard_viewed", "Today View"],
     ["extract", "extract_viewed", "Extract View"],
     ["tasks", "tasks_viewed", "Tasks View"],
   ] as const)(
@@ -460,7 +429,7 @@ describe("DashboardClient authenticated view instrumentation", () => {
     const user = userEvent.setup();
 
     renderDashboard("dashboard");
-    expect(screen.getByRole("heading", { name: "Dashboard View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Today View" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "New request" }));
 

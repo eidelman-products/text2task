@@ -157,15 +157,15 @@ describe("SelectedDayAgenda", () => {
     expect(screen.getByText("New")).toHaveStyle({ color: "#334155" });
   });
 
-  it("renders an Open Projects link to the general Projects view", () => {
+  it("links the agenda deadline to its individual project", () => {
     const items: CalendarItem[] = [
       deadline({ id: "project:a", date: DAY, title: "Very Specific Project Name" }),
     ];
 
     render(<SelectedDayAgenda date={DAY} items={items} />);
 
-    const link = screen.getByRole("link", { name: "Open Projects" });
-    expect(link).toHaveAttribute("href", "/dashboard?view=tasks");
+    const link = screen.getByRole("link", { name: "Open project" });
+    expect(link).toHaveAttribute("href", "/dashboard?view=tasks&projectId=p1");
     expect(link.textContent).not.toContain("Very Specific Project Name");
   });
 

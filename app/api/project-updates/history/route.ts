@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 
 import type {
   ProjectTimelineEvent,
@@ -88,13 +89,27 @@ export async function GET(request: Request) {
     );
   }
 
-  const { data: updates, error: updatesError } = await supabase
+  const updateQuery = supabase
     .from("project_updates")
     .select("*")
     .eq("project_id", projectId)
     .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(50);
+    .order("created_at", { ascending: false }).order("id");
+  const itemQuery = supabase.from("project_update_items")
+    .select("*").eq("project_id", projectId).eq("user_id", user.id)
+    .order("created_at").order("id");
+  const eventQuery = supabase.from("project_timeline_events")
+    .select("*").eq("project_id", projectId).eq("user_id", user.id)
+    .order("created_at", { ascending: false }).order("id");
+  const [
+    { data: updates, error: updatesError },
+    { data: items, error: itemsError },
+    { data: events, error: eventsError },
+  ] = await Promise.all([
+    readAllRows((from, to) => updateQuery.range(from, to)),
+    readAllRows((from, to) => itemQuery.range(from, to)),
+    readAllRows((from, to) => eventQuery.range(from, to)),
+  ]);
 
   if (updatesError) {
     console.error("project_update_history_updates_failed");
@@ -109,17 +124,6 @@ export async function GET(request: Request) {
   }
 
   const updateRows = (updates ?? []) as ProjectUpdate[];
-  const updateIds = updateRows.map((update) => update.id);
-
-  const { data: items, error: itemsError } = updateIds.length
-    ? await supabase
-        .from("project_update_items")
-        .select("*")
-        .eq("project_id", projectId)
-        .eq("user_id", user.id)
-        .in("project_update_id", updateIds)
-        .order("created_at", { ascending: true })
-    : { data: [], error: null };
 
   if (itemsError) {
     console.error("project_update_history_items_failed");
@@ -132,14 +136,6 @@ export async function GET(request: Request) {
       { status: 500 }
     );
   }
-
-  const { data: events, error: eventsError } = await supabase
-    .from("project_timeline_events")
-    .select("*")
-    .eq("project_id", projectId)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(100);
 
   if (eventsError) {
     console.error("project_update_history_events_failed");

@@ -1,4 +1,5 @@
 import { normalizeEmbeddedRelation } from "@/lib/supabase/joined-row";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 import type {
   CalendarClientOption,
   CalendarOptionsResult,
@@ -36,7 +37,7 @@ interface CalendarOptionsFilterChain extends PromiseLike<CalendarOptionsListResu
   is(column: string, value: unknown): this;
   or(filters: string): this;
   order(column: string, options?: { ascending?: boolean }): this;
-  limit(count: number): this;
+  range(from: number, to: number): this;
   single(): PromiseLike<CalendarOptionsSingleResult>;
 }
 
@@ -49,15 +50,6 @@ type LoadCalendarOptionsSupabaseLikeClient = {
 export type LoadCalendarOptionsResult =
   | { ok: true; data: CalendarOptionsResult }
   | { ok: false; status: number; error: string };
-
-/**
- * The endpoint's locked per-type cap
- * (docs/TEXT2TASK_WORK_CALENDAR_MANUAL_EVENTS_MAPPING.md section 3, Locked
- * decision 9) -- a deliberate, explicit product decision, not inherited
- * from lib/calendar/load-unscheduled-projects.server.ts's unrelated,
- * much-smaller `DEFAULT_UNSCHEDULED_PROJECT_LIMIT`.
- */
-export const OPTIONS_LIMIT = 200;
 
 const PROJECT_OPTION_SELECT = `
   id,
@@ -226,11 +218,7 @@ export async function loadCalendarOptions<Client>({
 }): Promise<LoadCalendarOptionsResult> {
   const client = supabase as LoadCalendarOptionsSupabaseLikeClient;
 
-  // Requests OPTIONS_LIMIT + 1 rows so the truncation flag can be computed
-  // from whether that (OPTIONS_LIMIT + 1)th row actually came back, rather
-  // than from a separate, more expensive exact-COUNT query -- locked in
-  // docs/TEXT2TASK_WORK_CALENDAR_MANUAL_EVENTS_MAPPING.md section 10.
-  const { data: projectRows, error: projectsError } = await client
+  const projectQuery = client
     .from("projects")
     .select(PROJECT_OPTION_SELECT)
     .eq("user_id", userId)
@@ -243,14 +231,9 @@ export async function loadCalendarOptions<Client>({
     // would silently exclude legacy NULL rows under SQL's three-valued
     // logic).
     .or("is_archived.eq.false,is_archived.is.null")
-    .order("title", { ascending: true })
-    .limit(OPTIONS_LIMIT + 1);
+    .order("title", { ascending: true }).order("id");
 
-  if (projectsError) {
-    return { ok: false, status: 500, error: "Could not load project options." };
-  }
-
-  const { data: clientRows, error: clientsError } = await client
+  const clientQuery = client
     .from("clients")
     .select(CLIENT_OPTION_SELECT)
     .eq("user_id", userId)
@@ -260,21 +243,24 @@ export async function loadCalendarOptions<Client>({
     // docs/TEXT2TASK_WORK_CALENDAR_MANUAL_EVENTS_MAPPING.md section 10) --
     // inventing one would be exactly the kind of unsafe assumption this
     // implementation must avoid.
-    .order("name", { ascending: true })
-    .limit(OPTIONS_LIMIT + 1);
+    .order("name", { ascending: true }).order("id");
 
+  const [{ data: projectRows, error: projectsError }, { data: clientRows, error: clientsError }] = await Promise.all([
+    readAllRows((from, to) => projectQuery.range(from, to)),
+    readAllRows((from, to) => clientQuery.range(from, to)),
+  ]);
+  if (projectsError) {
+    return { ok: false, status: 500, error: "Could not load project options." };
+  }
   if (clientsError) {
     return { ok: false, status: 500, error: "Could not load client options." };
   }
 
   const projectRowsRaw = (projectRows ?? []) as ProjectOptionRow[];
-  const projectsTruncated = projectRowsRaw.length > OPTIONS_LIMIT;
-  const projects = projectRowsRaw.slice(0, OPTIONS_LIMIT).map(normalizeProjectOptionRow);
+  const projects = projectRowsRaw.map(normalizeProjectOptionRow);
 
   const clientRowsRaw = (clientRows ?? []) as ClientOptionRow[];
-  const clientsTruncated = clientRowsRaw.length > OPTIONS_LIMIT;
   const clients = clientRowsRaw
-    .slice(0, OPTIONS_LIMIT)
     .map(normalizeClientOptionRow)
     .filter((option): option is CalendarClientOption => option !== null);
 
@@ -285,11 +271,7 @@ export async function loadCalendarOptions<Client>({
       return included;
     }
 
-    // Appended only after the normal result was already sliced to
-    // OPTIONS_LIMIT, and never alters `projectsTruncated` -- that flag
-    // describes only whether the *normal* query was cut down, not whether
-    // an included value happened to be added on top of an already-full
-    // page.
+    // An event's currently linked project may be archived and still editable.
     if (included.option && !projects.some((project) => project.id === included.option!.id)) {
       projects.push(included.option);
     }
@@ -309,6 +291,6 @@ export async function loadCalendarOptions<Client>({
 
   return {
     ok: true,
-    data: { projects, clients, projectsTruncated, clientsTruncated },
+    data: { projects, clients, projectsTruncated: false, clientsTruncated: false },
   };
 }

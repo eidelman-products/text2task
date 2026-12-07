@@ -3,19 +3,16 @@
 import { createContext, useContext, useMemo, type ButtonHTMLAttributes, type MouseEvent as ReactMouseEvent } from "react";
 import type { CalendarDay, Modifiers } from "@daypicker/react";
 import { DayPicker } from "@daypicker/react";
+import Link from "next/link";
+import { ClientAvatar } from "@/app/components/ui/client-avatar";
+import { getProjectPageHref } from "@/lib/dashboard/workspace-navigation";
+import { getCalendarItemUrgency } from "@/lib/calendar/calendar-item-display";
 import { dateOnlyToLocalDate, localDateToDateOnly, type DateOnly } from "@/lib/tasks/date-only";
 import {
   buildCalendarDayAccessibleLabel,
   type CalendarGridDay,
 } from "@/lib/calendar/calendar-item-grouping";
 import type { CalendarItem } from "@/lib/calendar/calendar-types";
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardShadows,
-  dashboardSpacing,
-  dashboardTypography,
-} from "../ui/tokens";
 
 /*
   Desktop month grid for the Work Calendar. Built directly on DayPicker
@@ -72,6 +69,7 @@ export type CalendarMonthGridProps = {
  */
 const CalendarDayButtonContext = createContext<{
   gridDayByDate: Map<DateOnly, CalendarGridDay>;
+  today: DateOnly;
   onActivate: (date: DateOnly, triggerElement: HTMLElement) => void;
 } | null>(null);
 
@@ -98,8 +96,8 @@ export function CalendarMonthGrid({
   const gridDayByDate = useMemo(() => new Map(gridDays.map((day) => [day.date, day])), [gridDays]);
 
   const contextValue = useMemo(
-    () => ({ gridDayByDate, onActivate: onSelectDate }),
-    [gridDayByDate, onSelectDate]
+    () => ({ gridDayByDate, today, onActivate: onSelectDate }),
+    [gridDayByDate, onSelectDate, today]
   );
 
   // DayPicker's `selected`/`month`/`today` props are plain `Date` objects,
@@ -137,8 +135,6 @@ export function CalendarMonthGrid({
 
   return (
     <div className="calendar-month-grid-root" role="region" aria-label="Month calendar">
-      <style>{gridCss}</style>
-
       <CalendarDayButtonContext.Provider value={contextValue}>
         <DayPicker
           mode="single"
@@ -164,8 +160,8 @@ export function CalendarMonthGrid({
             root: {
               margin: 0,
               width: "100%",
-              fontFamily: dashboardTypography.fontFamily,
-              color: dashboardColors.text.primary,
+              fontFamily: "var(--font-body)",
+              color: "var(--tt-ink)",
             },
             months: { display: "block", width: "100%" },
             month: { display: "block", width: "100%" },
@@ -196,211 +192,56 @@ type CalendarDayButtonProps = {
  */
 function CalendarDayButton({ day, modifiers, ...buttonProps }: CalendarDayButtonProps) {
   const context = useContext(CalendarDayButtonContext);
-  const dateOnly = localDateToDateOnly(day.date);
-  const gridDay = context?.gridDayByDate.get(dateOnly);
-  const items = gridDay?.items ?? [];
-  const visibleItems = items.slice(0, MAX_VISIBLE_ITEMS_PER_DAY);
-  const hiddenCount = items.length - visibleItems.length;
+  const date = localDateToDateOnly(day.date);
+  const items = context?.gridDayByDate.get(date)?.items ?? [];
 
-  function handleClick(clickEvent: ReactMouseEvent<HTMLButtonElement>) {
-    buttonProps.onClick?.(clickEvent);
-    context?.onActivate(dateOnly, clickEvent.currentTarget);
+  function handleClick(event: ReactMouseEvent<HTMLButtonElement>) {
+    buttonProps.onClick?.(event);
+    context?.onActivate(date, event.currentTarget);
   }
 
   return (
-    <button {...buttonProps} onClick={handleClick} type="button">
-      <span className="calendar-day-number">{day.date.getDate()}</span>
-
-      {visibleItems.length > 0 ? (
-        <span className="calendar-day-previews">
-          {visibleItems.map((item) => (
-            <CalendarDayPreviewChip key={item.id} item={item} />
-          ))}
-          {hiddenCount > 0 ? (
-            <span className="calendar-day-preview-more">+{hiddenCount} more</span>
-          ) : null}
-        </span>
-      ) : null}
-    </button>
+    <div className="tt-calendar-cell">
+      <button {...buttonProps} onClick={handleClick} type="button">
+        <span className="calendar-day-number">{day.date.getDate()}</span>
+      </button>
+      {items.length > 0 && context && (
+        <CalendarDayPreviews items={items} today={context.today} onOpen={(trigger) => context.onActivate(date, trigger)} />
+      )}
+    </div>
   );
 }
 
-function CalendarDayPreviewChip({ item }: { item: CalendarItem }) {
-  const kindLabel = item.kind === "project_deadline" ? "Deadline" : "Event";
-
+export function CalendarDayPreviews({ items, today, onOpen }: {
+  items: CalendarItem[];
+  today: DateOnly;
+  onOpen: (trigger: HTMLElement) => void;
+}) {
+  const hidden = items.length - MAX_VISIBLE_ITEMS_PER_DAY;
   return (
-    <span className={`calendar-day-preview calendar-day-preview--${item.kind}`}>
-      <span aria-hidden="true" className="calendar-day-preview-dot" />
-      <span className="calendar-day-preview-text">
-        {kindLabel}: {item.title}
-      </span>
-    </span>
+    <div className="calendar-day-previews">
+      {items.slice(0, MAX_VISIBLE_ITEMS_PER_DAY).map((item) => {
+        const kindLabel = item.kind === "project_deadline" ? "Deadline" : item.kind === "task_deadline" ? "Task" : "Event";
+        const urgency = getCalendarItemUrgency(item, today);
+        const label = kindLabel + ": " + item.title;
+        const contents = <>
+          {item.clientName && <ClientAvatar name={item.clientName} clientId={item.clientId} />}
+          <span className="calendar-day-preview-text" dir="auto">{label}</span>
+        </>;
+        const className = "tt-focus calendar-day-preview";
+        return item.projectId || item.kind === "task_deadline"
+          ? <Link key={item.id} href={getProjectPageHref(item.projectId, item.kind === "task_deadline" ? item.taskId : undefined)}
+            className={className} data-urgency={urgency} data-kind={item.kind}
+            aria-label={label + ", " + urgencyLabel[urgency]} title={label}>{contents}</Link>
+          : <button key={item.id} type="button" className={className} data-urgency={urgency} data-kind={item.kind}
+            onClick={(event) => onOpen(event.currentTarget)} title={label}>{contents}</button>;
+      })}
+      {hidden > 0 && <button type="button" className="calendar-day-preview-more tt-focus"
+        onClick={(event) => onOpen(event.currentTarget)}>+{hidden} more</button>}
+    </div>
   );
 }
 
-const gridCss = `
-  .calendar-month-grid-root {
-    width: 100%;
-  }
-
-  .calendar-grid-weekdays {
-    display: table-row;
-  }
-
-  .calendar-grid-weekday {
-    color: ${dashboardColors.text.muted};
-    font-size: ${dashboardTypography.size.xs}px;
-    font-weight: ${dashboardTypography.weight.black};
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    padding-bottom: ${dashboardSpacing[3]}px;
-    text-align: center;
-  }
-
-  .calendar-grid-week {
-    display: table-row;
-  }
-
-  .calendar-grid-day {
-    display: table-cell;
-    vertical-align: top;
-    padding: 4px;
-    width: 14.2857%;
-  }
-
-  .calendar-grid-day-button {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    width: 100%;
-    min-height: 128px;
-    padding: 10px;
-    border-radius: ${dashboardRadii.lg}px;
-    border: 1px solid ${dashboardColors.border.subtle};
-    background: ${dashboardColors.background.surface};
-    color: inherit;
-    font-family: ${dashboardTypography.fontFamily};
-    cursor: pointer;
-    text-align: left;
-    transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
-  }
-
-  .calendar-grid-day-button:hover {
-    background: linear-gradient(165deg, rgba(37, 99, 235, 0.07) 0%, rgba(124, 58, 237, 0.05) 100%);
-    border-color: rgba(99, 102, 241, 0.35);
-    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.14);
-    transform: translateY(-1px);
-  }
-
-  .calendar-grid-day-button:focus-visible {
-    outline: 3px solid ${dashboardColors.border.focus};
-    outline-offset: 2px;
-  }
-
-  .calendar-day-number {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 26px;
-    height: 26px;
-    padding: 0 6px;
-    border-radius: ${dashboardRadii.full}px;
-    font-size: ${dashboardTypography.size.sm}px;
-    font-weight: ${dashboardTypography.weight.bold};
-    color: ${dashboardColors.text.secondary};
-  }
-
-  .calendar-grid-day[data-today="true"] .calendar-day-number {
-    color: ${dashboardColors.primary[700]};
-    background: ${dashboardColors.primary[50]};
-  }
-
-  .calendar-grid-day[data-today="true"] .calendar-grid-day-button {
-    border-color: ${dashboardColors.primary[500]};
-    background: linear-gradient(165deg, ${dashboardColors.primary[50]} 0%, ${dashboardColors.background.surface} 72%);
-  }
-
-  .calendar-grid-day[data-selected="true"] .calendar-grid-day-button {
-    border-color: transparent;
-    background: linear-gradient(165deg, ${dashboardColors.primary[50]} 0%, ${dashboardColors.background.surface} 78%);
-    box-shadow: 0 0 0 2px ${dashboardColors.primary[500]} inset, ${dashboardShadows.sm};
-  }
-
-  .calendar-grid-day[data-selected="true"] .calendar-day-number {
-    color: ${dashboardColors.text.inverse};
-    background: linear-gradient(135deg, ${dashboardColors.primary[600]} 0%, ${dashboardColors.primary[500]} 100%);
-  }
-
-  .calendar-grid-day[data-outside="true"] .calendar-grid-day-button {
-    background: ${dashboardColors.background.surfaceSoft};
-  }
-
-  .calendar-grid-day[data-outside="true"] .calendar-day-number,
-  .calendar-grid-day[data-outside="true"] .calendar-day-preview-text {
-    color: ${dashboardColors.text.muted};
-  }
-
-  .calendar-day-previews {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
-  }
-
-  .calendar-day-preview {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    padding: 3px 6px;
-    border-radius: ${dashboardRadii.sm}px;
-  }
-
-  .calendar-day-preview--project_deadline {
-    background: rgba(124, 58, 237, 0.14);
-  }
-
-  .calendar-day-preview--manual_event {
-    background: rgba(37, 99, 235, 0.13);
-  }
-
-  .calendar-day-preview-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: ${dashboardRadii.full}px;
-    flex-shrink: 0;
-  }
-
-  .calendar-day-preview--project_deadline .calendar-day-preview-dot {
-    background: ${dashboardColors.accent.purple};
-  }
-
-  .calendar-day-preview--manual_event .calendar-day-preview-dot {
-    background: ${dashboardColors.primary[600]};
-  }
-
-  .calendar-day-preview-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: ${dashboardTypography.size.xs}px;
-    font-weight: ${dashboardTypography.weight.semibold};
-    color: ${dashboardColors.text.secondary};
-  }
-
-  .calendar-day-preview-more {
-    padding: 2px 6px;
-    font-size: ${dashboardTypography.size.xs}px;
-    font-weight: ${dashboardTypography.weight.bold};
-    color: ${dashboardColors.text.muted};
-  }
-
-  @media (max-width: 700px) {
-    .calendar-grid-day-button {
-      min-height: 76px;
-      padding: 6px;
-      gap: 3px;
-    }
-  }
-`;
+const urgencyLabel = {
+  overdue: "overdue", soon: "due this week", later: "upcoming", done: "completed", event: "event",
+};

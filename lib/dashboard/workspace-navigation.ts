@@ -66,6 +66,13 @@ export function getDashboardWorkspaceHref(view: DashboardWorkspaceView): string 
   return `/dashboard?view=${view}`;
 }
 
+export function getProjectPageHref(projectId: string | null, taskId?: number) {
+  const query = new URLSearchParams({ view: "tasks" });
+  if (projectId) query.set("projectId", projectId);
+  if (taskId !== undefined) query.set("taskId", String(taskId));
+  return `/dashboard?${query}`;
+}
+
 const ROUTED_DESTINATION_HREFS: Record<DashboardRoutedDestination, string> = {
   calendar: "/dashboard/calendar",
   billing: "/dashboard/billing",

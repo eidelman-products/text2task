@@ -123,16 +123,14 @@ describe("CalendarMonthGrid", () => {
     expect(screen.getByRole("button", { name: /2 items scheduled/ })).toBeInTheDocument();
   });
 
-  it("does not render a nested interactive element inside any day cell", () => {
+  it("keeps the project link separate from the day button", () => {
     renderGrid([deadline("project:a", toDateOnly("2027-01-12"), "Website redesign")]);
 
-    for (const gridcell of screen.getAllByRole("gridcell")) {
-      const nestedButtons = within(gridcell).queryAllByRole("button");
-      const nestedLinks = within(gridcell).queryAllByRole("link");
-      // The gridcell's own day button is itself the sole interactive element.
-      expect(nestedButtons.length).toBeLessThanOrEqual(1);
-      expect(nestedLinks).toHaveLength(0);
-    }
+    const item = screen.getByRole("link", { name: /Deadline: Website redesign/ });
+    const day = screen.getByRole("button", { name: /January 12, 2027/ });
+    expect(within(day).queryByRole("link")).toBeNull();
+    expect(item).toHaveAttribute("href", expect.stringMatching(/\/dashboard\?view=tasks&projectId=/));
+    expect(item.closest("td")).toBe(day.closest("td"));
   });
 
   it("selecting a day via click calls onSelectDate with that date", async () => {

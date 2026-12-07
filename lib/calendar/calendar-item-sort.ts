@@ -20,7 +20,7 @@ import type { TimeOnly } from "@/lib/calendar/time-only";
  * a stable calendar UI that shouldn't reshuffle items on every re-render).
  */
 function isAllDay(item: CalendarItem): boolean {
-  return item.kind === "project_deadline" || item.time === null;
+  return item.kind !== "manual_event" || item.time === null;
 }
 
 function timeOf(item: CalendarItem): TimeOnly | null {

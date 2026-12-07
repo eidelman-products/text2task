@@ -48,8 +48,16 @@ function buildFakeClient(tables: Record<string, TableScript>) {
             },
             lte(...args: unknown[]) {
               calls.push({ table, method: "lte", args });
+              return chain;
+            },
+            order(...args: unknown[]) {
+              calls.push({ table, method: "order", args });
+              return chain;
+            },
+            range(from: number, to: number) {
+              calls.push({ table, method: "range", args: [from, to] });
               return Promise.resolve({
-                data: script.data,
+                data: script.data?.slice(from, Math.min(to + 1, from + 300)) ?? null,
                 error: script.error ?? null,
               });
             },
@@ -131,6 +139,20 @@ describe("loadCalendarRange - query scoping", () => {
 });
 
 describe("loadCalendarRange - merged item shape", () => {
+  it("returns all task deadlines beyond 1,000 rows, including the last day and neutral completed items", async () => {
+    const data = Array.from({ length: 1201 }, (_, index) => ({
+      id: index + 1, project_id: "p1", client_id: null, client_name: "Client",
+      task_title: "Task", priority: "High", status: index ? "New" : "Done",
+      deadline_date: "2027-01-31T23:59:00+00:00", deadline_text: null, projects: null,
+    }));
+    const { client, calls } = buildFakeClient({ tasks: { data } });
+    const result = await loadCalendarRange({ supabase: client, userId: USER_ID, range: RANGE });
+    expect(result.ok && result.items.map(({ id }) => id)).toEqual(data.map(({ id }) => `task:${id}`));
+    expect(result.ok && result.items[0]).toMatchObject({ kind: "task_deadline", status: "Done", isOverdue: false, date: "2027-01-31" });
+    expect(calls).toContainEqual({ table: "tasks", method: "order", args: ["id"] });
+    expect(calls).toContainEqual({ table: "tasks", method: "range", args: [1201, 1700] });
+    expect(calls).toContainEqual({ table: "tasks", method: "or", args: [expect.stringContaining("deadline_date.lt.2027-02-01T00:00:00Z")] });
+  });
   it("normalizes a project deadline row into a project_deadline item", async () => {
     const { client } = buildFakeClient({
       projects: {
