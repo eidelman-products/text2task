@@ -17,11 +17,11 @@ type FirstRunDashboardProps = {
 const workflowSteps = [
   "Paste / upload",
   "Review",
-  "Save to CRM",
+  "Save to Projects",
   "Track progress",
 ];
 
-const flowImageSrc = "/landing/website-homepage-update-flow.png";
+const flowImageSrc = "/landing/website-homepage-update-flow-projects.png";
 
 export default function FirstRunDashboard({
   onExtractFirstRequest,

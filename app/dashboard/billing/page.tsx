@@ -215,7 +215,7 @@ function BillingContent() {
         <div className="tt-billing-features">
           <Feature title="AI text extraction" enabled />
           <Feature title="AI image extraction" enabled />
-          <Feature title="Task CRM" enabled />
+          <Feature title="Projects" enabled />
           <Feature title="Archive & restore" enabled />
           <Feature title="Dashboard analytics" enabled />
           <Feature title="CSV export" enabled={isPro} />

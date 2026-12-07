@@ -4,8 +4,8 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const crmImage = {
-  src: "/landing/text2task-crm-workspace.png",
-  alt: "Text2Task Task CRM showing client projects, tasks, budgets, deadlines, priorities, statuses, and project actions in one workspace.",
+  src: "/landing/text2task-projects-workspace.png",
+  alt: "Text2Task Projects list showing client projects with deadlines, budgets, statuses, and task progress.",
   width: 1238,
   height: 911,
 } as const;
@@ -62,7 +62,7 @@ export default function HomepageCrmImageViewer() {
       <button
         ref={triggerButtonRef}
         type="button"
-        aria-label="Enlarge the Text2Task project CRM screenshot"
+        aria-label="Enlarge the Text2Task Projects screenshot"
         onClick={() => setIsOpen(true)}
         className="group relative block w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition duration-200 hover:border-blue-200 hover:shadow-md focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
       >
@@ -97,7 +97,7 @@ export default function HomepageCrmImageViewer() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Enlarged Text2Task project CRM screenshot"
+          aria-label="Enlarged Text2Task Projects screenshot"
           className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 px-3 py-6 sm:px-6"
           onClick={closeViewer}
         >

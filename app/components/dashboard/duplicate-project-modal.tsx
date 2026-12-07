@@ -31,8 +31,8 @@ export default function DuplicateProjectModal({
 
   const confidenceText =
     duplicate.confidence === "high"
-      ? "This looks very similar to a project already saved in your CRM."
-      : "This may be similar to an existing project in your CRM.";
+      ? "This looks very similar to a project already saved in Projects."
+      : "This may be similar to an existing project in Projects.";
 
   const amount = formatDuplicateProjectAmount(duplicate);
   const deadline = formatDuplicateProjectDeadline(duplicate);
@@ -131,8 +131,8 @@ export default function DuplicateProjectModal({
           </div>
 
           <div style={noticeStyle}>
-            This is not an error. Text2Task is protecting your CRM from
-            accidental duplicate projects. You can still save this project if
+            Text2Task checks for accidental duplicates in Projects.
+            You can still save this project if
             it is intentionally separate.
           </div>
         </div>

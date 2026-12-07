@@ -535,7 +535,7 @@ export default function FreelancerProjectManagementSoftwarePage() {
 
           <div className={styles.workspaceImageWrap}>
             <Image
-              src="/landing/text2task-crm-workspace.png"
+              src="/landing/text2task-projects-workspace.png"
               alt="Text2Task workspace showing organized freelance clients, projects, tasks, and progress"
               width={1238}
               height={911}

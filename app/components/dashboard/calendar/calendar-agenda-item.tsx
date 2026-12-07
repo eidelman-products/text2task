@@ -45,7 +45,7 @@ function truncateNotes(notes: string): string {
 
 /**
  * A single agenda row for one `CalendarItem`. `ProjectDeadlineRow` remains
- * fully read-only except for its existing "Open Task CRM" link.
+ * fully read-only except for its existing "Open Projects" link.
  * `ManualEventRow` gains exactly one new interactive element, an explicit
  * Edit button -- never a whole-card click, never a Delete control here
  * (Delete lives entirely inside CalendarDayDialog's edit mode, i.e.
@@ -125,7 +125,7 @@ function ProjectDeadlineRow({ item }: { item: ProjectDeadlineCalendarItem }): JS
 
       <div>
         <Link href="/dashboard?view=tasks" style={linkStyle}>
-          Open Task CRM
+          Open Projects
           <ExternalLinkIcon />
         </Link>
       </div>

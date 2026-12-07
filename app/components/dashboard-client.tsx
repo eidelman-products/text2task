@@ -823,8 +823,8 @@ export default function DashboardClient({
     toast.success("Tasks saved", {
       description:
         rows.length === 1
-          ? "1 task was added to your CRM."
-          : `${rows.length} tasks were added to your CRM.`,
+          ? "1 task was added to Projects."
+          : `${rows.length} tasks were added to Projects.`,
     });
   }
 

@@ -1,10 +1,10 @@
 "use client";
 
 import type React from "react";
+import Link from "next/link";
+import { getDashboardWorkspaceHref } from "@/lib/dashboard/workspace-navigation";
 import {
   dashboardColors,
-  dashboardRadii,
-  dashboardShadows,
   dashboardSpacing,
   dashboardTypography,
 } from "../ui/tokens";
@@ -44,13 +44,9 @@ export default function DashboardOverviewV3({
           </div>
 
           <div className="dashboard-v3-actions" style={heroActionsStyle}>
-            <button type="button" onClick={onGoToExtract} style={primaryButtonStyle}>
-              + Extract New Request
-            </button>
-
-            <button type="button" onClick={onGoToTasks} style={secondaryButtonStyle}>
-              Open Task CRM
-            </button>
+            <Link href={getDashboardWorkspaceHref("tasks")} className="tt-button tt-focus" data-variant="secondary">
+              Open Projects
+            </Link>
           </div>
         </div>
       </header>
@@ -93,7 +89,7 @@ const responsiveCss = `
     font-family: inherit;
   }
 
-  .dashboard-v3-actions button {
+  .dashboard-v3-actions a {
     transition:
       transform 160ms ease,
       box-shadow 160ms ease,
@@ -102,7 +98,7 @@ const responsiveCss = `
       opacity 160ms ease;
   }
 
-  .dashboard-v3-actions button:hover {
+  .dashboard-v3-actions a:hover {
     transform: translateY(-1px);
   }
 
@@ -149,7 +145,7 @@ const responsiveCss = `
       align-items: stretch !important;
     }
 
-    .dashboard-v3-actions button {
+    .dashboard-v3-actions a {
       width: 100% !important;
     }
 
@@ -226,32 +222,6 @@ const heroActionsStyle: React.CSSProperties = {
   gap: dashboardSpacing[3],
   flexWrap: "wrap",
   paddingTop: 4,
-};
-
-const primaryButtonStyle: React.CSSProperties = {
-  border: `1px solid ${dashboardColors.primary[600]}`,
-  borderRadius: dashboardRadii.full,
-  padding: "12px 18px",
-  cursor: "pointer",
-  color: dashboardColors.text.inverse,
-  fontSize: 13,
-  fontWeight: dashboardTypography.weight.black,
-  background: dashboardColors.primary[600],
-  boxShadow: "0 16px 30px rgba(37, 99, 235, 0.22)",
-  whiteSpace: "nowrap",
-};
-
-const secondaryButtonStyle: React.CSSProperties = {
-  border: `1px solid ${dashboardColors.border.default}`,
-  borderRadius: dashboardRadii.full,
-  padding: "12px 18px",
-  cursor: "pointer",
-  color: dashboardColors.text.primary,
-  fontSize: 13,
-  fontWeight: dashboardTypography.weight.bold,
-  background: "#ffffff",
-  boxShadow: dashboardShadows.xs,
-  whiteSpace: "nowrap",
 };
 
 const secondaryGridStyle: React.CSSProperties = {

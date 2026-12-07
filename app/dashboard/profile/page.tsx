@@ -263,7 +263,7 @@ export default function ProfilePage() {
 
             <div style={styles.detailList}>
               <InfoRow label="Email" value={displayEmail} />
-              <InfoRow label="Workspace" value="Text2Task CRM" />
+              <InfoRow label="Workspace" value="Text2Task Projects" />
               <InfoRow label="Member since" value={memberSince} />
             </div>
           </section>

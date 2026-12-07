@@ -33,8 +33,8 @@ export const smallAgenciesUseCase = {
       "href": "#workflow"
     },
     "visual": {
-      "src": "/landing/New-Task-CRM.png",
-      "alt": "Text2Task Task CRM showing multiple client projects with tasks, budgets, deadlines, priorities, statuses, resources, and update controls for agency delivery.",
+      "src": "/landing/text2task-agency-projects-board.png",
+      "alt": "Text2Task Projects board showing client projects by status with budgets, deadlines, and task progress.",
       "label": "Organized multi-client agency work",
       "width": 1241,
       "height": 746,
