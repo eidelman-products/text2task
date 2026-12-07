@@ -49,6 +49,8 @@ type DashboardClientProps = {
   initialView?: DashboardWorkspaceView;
   initialTaskId?: number | null;
   initialProjectId?: string | null;
+  initialUpdateId?: string;
+  initialMessage?: { id: string; linkId: string; canReply: boolean };
   /**
    * Server-computed Client Share availability (lib/share/share-availability
    * .server.ts, evaluated in app/dashboard/page.tsx), threaded down as a
@@ -331,6 +333,8 @@ export default function DashboardClient({
   initialView,
   initialTaskId = null,
   initialProjectId = null,
+  initialUpdateId,
+  initialMessage,
   clientShareEnabled,
 }: DashboardClientProps) {
   const [activeNav, setActiveNav] = useState<DashboardNav>(
@@ -1023,6 +1027,8 @@ export default function DashboardClient({
             statsTasks={allTasksForStats}
             highlightedTaskId={highlightedTaskId}
             initialProjectId={projectEntry}
+            initialUpdateId={projectEntry === initialProjectId ? initialUpdateId : undefined}
+            initialMessage={projectEntry === initialProjectId ? initialMessage : undefined}
             shareProjectEntry={shareProjectEntry}
             onArchiveViewChange={handleArchiveViewChange}
             onSearchTermChange={setSearchTerm}

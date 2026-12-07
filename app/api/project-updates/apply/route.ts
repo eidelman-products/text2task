@@ -45,6 +45,7 @@ const ApplyProjectUpdateRequestSchema = z
     projectUpdateId: z.string().min(1, "Project update id is required."),
     acceptedItemIds: z.array(z.string().min(1)).default([]),
     rejectedItemIds: z.array(z.string().min(1)).default([]),
+    captureUndo: z.boolean().default(false),
     editedItems: z
       .array(
         z.object({
@@ -75,6 +76,7 @@ type ApplyProjectUpdateResponse =
       appliedItems: ProjectUpdateItem[];
       rejectedItems: ProjectUpdateItem[];
       timelineEvents: ProjectTimelineEvent[];
+      undoAvailable?: boolean;
     }
   | {
       ok: false;
@@ -1016,7 +1018,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { projectUpdateId, acceptedItemIds, rejectedItemIds, editedItems } = parsedBody.data;
+  const { projectUpdateId, acceptedItemIds, rejectedItemIds, editedItems, captureUndo } = parsedBody.data;
 
   const supabase = await createClient();
 
@@ -1252,11 +1254,18 @@ export async function POST(request: NextRequest) {
 
     const appliesBudget = acceptedItemsForApply.some((item) => item.type === "budget_change");
     const { data: rpcData, error: rpcError } = await supabase.rpc(
-      appliesBudget ? "apply_project_update_budget_transaction" : "apply_project_update_transaction",
+      captureUndo ? "apply_project_update_with_undo" :
+        appliesBudget ? "apply_project_update_budget_transaction" : "apply_project_update_transaction",
       rpcArgs
     );
 
     const staleBudget = rpcError?.code === "P0001" && rpcError.message === "PROJECT_UPDATE_BUDGET_CHANGED";
+    if (captureUndo && rpcError?.code === "PGRST202") {
+      await markProjectUpdateApplyFailed({ supabase, userId: user.id, updateId, attemptId: applyAttemptId, errorCode: "undo_apply_unavailable" });
+      return NextResponse.json<ApplyProjectUpdateResponse>({
+        ok: false, code: "undo_apply_unavailable", error: "Client updates with Undo are temporarily unavailable.",
+      }, { status: 503, headers: dashboardTasksNoStoreHeaders });
+    }
     const budgetMigrationMissing = appliesBudget && rpcError?.code === "PGRST202";
     if (staleBudget || budgetMigrationMissing) {
       const code = staleBudget ? "stale_project_budget" : "budget_apply_unavailable";
@@ -1365,6 +1374,7 @@ export async function POST(request: NextRequest) {
       appliedItems: transactionalResult.appliedItems,
       rejectedItems: transactionalResult.rejectedItems,
       timelineEvents: transactionalResult.timelineEvents,
+      ...(captureUndo ? { undoAvailable: acceptedItemIds.length > 0 } : {}),
     }, {
       headers: dashboardTasksNoStoreHeaders,
     });

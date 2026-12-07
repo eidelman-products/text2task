@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
 import { DashboardButton } from "../../ui/button";
 import {
@@ -44,6 +44,7 @@ const STATUS_LABELS: Record<OwnerShareMessageStatus, string> = {
 
 export type ClientCommunicationHistoryModalProps = {
   shareLinkId: string;
+  initialMessageId?: string;
   onClose: () => void;
   /** PHASE 5F -- true when `shareLinkId` is a historical (no longer
    * active/manageable) link resolved as a fallback, not the project's
@@ -74,6 +75,7 @@ export type ClientCommunicationHistoryModalProps = {
 
 export function ClientCommunicationHistoryModal({
   shareLinkId,
+  initialMessageId,
   onClose,
   isHistorical = false,
   canReply = true,
@@ -92,6 +94,10 @@ export function ClientCommunicationHistoryModal({
   const busy = mutation.status === "pending";
   const messages = state.status === "loaded" ? state.messages : [];
   const unreadCount = state.status === "loaded" ? state.unreadCount : null;
+  useEffect(() => {
+    if (!initialMessageId || state.status !== "loaded") return;
+    document.getElementById("client-message-" + initialMessageId)?.scrollIntoView?.({ block: "nearest" });
+  }, [initialMessageId, state]);
 
   async function handleAnalyzeMessage(messageId: string) {
     if (busy || analyzingMessageId) return;
@@ -194,7 +200,7 @@ export function ClientCommunicationHistoryModal({
       ) : (
         <ul style={listStyle} aria-label="Client message history">
           {messages.map((message) => (
-            <li key={message.id} style={itemStyle}>
+            <li key={message.id} id={"client-message-" + message.id} style={itemStyle}>
               <MessageCard
                 message={message}
                 busy={busy}

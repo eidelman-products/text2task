@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import CreditPackButtons from "@/app/components/credit-pack-buttons";
+import CreditPackButtons, { CREDIT_CHECKOUT_BALANCE } from "@/app/components/credit-pack-buttons";
+import { showToast } from "@/app/components/ui/toast";
 import { useAiUsageSummary } from "@/lib/ai/use-ai-usage-summary";
 import { formatBillingDate } from "@/lib/ai/format-billing-date";
 import RoutedDashboardShell from "@/app/components/dashboard/routed-dashboard-shell";
@@ -299,6 +300,16 @@ function BillingUsage({ purchaseComplete }: { purchaseComplete: boolean }) {
     const timers = [2000, 5000, 10000].map((delay) => window.setTimeout(() => void refresh(), delay));
     return () => timers.forEach(window.clearTimeout);
   }, [purchaseComplete, refresh]);
+  useEffect(() => {
+    if (!purchaseComplete || !summary) return;
+    try {
+      const previous = sessionStorage.getItem(CREDIT_CHECKOUT_BALANCE);
+      if (previous !== null && summary.creditBalance > Number(previous)) {
+        sessionStorage.removeItem(CREDIT_CHECKOUT_BALANCE);
+        showToast(`AI actions added. ${summary.actionsLeft} AI actions left.`, "success");
+      }
+    } catch { /* Billing shows the live refreshed balance if storage is unavailable. */ }
+  }, [purchaseComplete, summary]);
 
   return (
     <section aria-labelledby="ai-usage-title" style={{ margin: "20px 0" }}>
@@ -316,7 +327,7 @@ function BillingUsage({ purchaseComplete }: { purchaseComplete: boolean }) {
         <button type="button" onClick={() => void refresh()}>Refresh AI usage</button>
       )}
       <p>Credit packs are available on both plans, last 12 months, and are used after your plan allowance. Failed AI actions are free.</p>
-      <CreditPackButtons />
+      <CreditPackButtons balance={summary?.creditBalance} />
     </section>
   );
 }

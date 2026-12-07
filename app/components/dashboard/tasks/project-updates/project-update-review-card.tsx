@@ -1,8 +1,9 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Button, Card, Input, Select } from "@/app/components/ui/primitives";
 
-import { parseDateOnly, formatDateOnlyForDisplay } from "@/lib/tasks/date-only";
+import { parseDateOnly, formatDateOnlyForDisplay, parseStoredDeadline, formatCalendarDate } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import { parseAmount } from "@/lib/tasks/parse-amount";
 import { getBudgetReviewOptions, getBudgetReviewTitle } from "@/lib/project-updates/budget-review-options";
@@ -63,16 +64,20 @@ export default function ProjectUpdateReviewCard({
   isBusy,
   onToggleSuggestedItem,
   onUpdateSuggestedItemValue,
+  manualTasks,
+  onResolveDeadline,
 }: ProjectUpdateReviewV2Props) {
   const reviewModel = buildProjectUpdateReviewModel(form);
   const selectedItemIds = new Set(form.selectedItemIds);
   const mismatch = reviewModel.needsReviewItems.find(item => item.target_field === "client_identity");
+  const needsReview = reviewModel.needsReviewItems.filter(item => item.target_field !== "client_identity");
+  const source = form.analysisResult?.update.raw_input ?? "";
 
   const handledCount =
     reviewModel.alreadyExistsItems.length + reviewModel.alreadyMatchesItems.length;
 
   return (
-    <aside className={ui.responsiveClassNames.reviewCard} style={reviewPanelStyle}>
+    <Card className="tt-round-b-stack">
       <Header
         title="Suggested update plan"
         text={
@@ -104,12 +109,12 @@ export default function ProjectUpdateReviewCard({
 
       {!form.isAnalyzing && !form.analysisError && form.analysisResult ? (
         <div style={reviewBodyStyle}>
-          {mismatch ? <div role="alert" style={ui.errorBox}>{mismatch.description || mismatch.title}</div> : null}
+          {mismatch ? <div role="alert" className="tt-request-quote" dir="auto">{mismatch.description || mismatch.title}</div> : null}
           <CompactSummary
             readyItems={reviewModel.readyItems}
             selectedItemIds={selectedItemIds}
             handledCount={handledCount}
-            needsReviewCount={reviewModel.needsReviewItems.length}
+            needsReviewCount={needsReview.length}
           />
 
           {reviewModel.readyItems.length > 0 ? (
@@ -132,6 +137,7 @@ export default function ProjectUpdateReviewCard({
                     isSelected={selectedItemIds.has(item.id)}
                     editedValue={form.editedItemValues[item.id] || item.new_value || {}}
                     isBusy={isBusy || Boolean(form.applySuccessMessage)}
+                    source={source}
                     onToggleSuggestedItem={onToggleSuggestedItem}
                     onUpdateSuggestedItemValue={onUpdateSuggestedItemValue}
                   />
@@ -140,7 +146,11 @@ export default function ProjectUpdateReviewCard({
             </section>
           ) : null}
 
-          <NeedsReviewFindings items={reviewModel.needsReviewItems} />
+          <NeedsReviewFindings items={needsReview} manualTasks={manualTasks} onResolveDeadline={onResolveDeadline} />
+          {manualTasks?.length && onResolveDeadline ? <details>
+            <summary className="tt-focus">Add a change manually</summary>
+            <ManualDateReview tasks={manualTasks} onResolve={onResolveDeadline} />
+          </details> : null}
 
           <SecondaryFindings
             alreadyExistsItems={reviewModel.alreadyExistsItems}
@@ -167,7 +177,7 @@ export default function ProjectUpdateReviewCard({
           ) : null}
         </div>
       ) : null}
-    </aside>
+    </Card>
   );
 }
 
@@ -272,6 +282,7 @@ function CompactSummary({
 
 function ReadyUpdateRow({
   item,
+  source,
   isSelected,
   editedValue,
   isBusy,
@@ -279,6 +290,7 @@ function ReadyUpdateRow({
   onUpdateSuggestedItemValue,
 }: {
   item: SuggestedProjectUpdateItem;
+  source: string;
   isSelected: boolean;
   editedValue: JsonRecord;
   isBusy: boolean;
@@ -292,14 +304,16 @@ function ReadyUpdateRow({
   const disabled = !isSelected || isBusy;
   const itemTypeLabel = getReadyItemTypeLabel(item);
   const budgetOptions = item.type === "budget_change" ? getBudgetReviewOptions(item.new_value) : null;
+  const quote = getSourceQuote(item, source);
 
   if (budgetOptions) {
     const choice = editedValue.budget_choice;
     return (
-      <article style={readyItemStyle}>
+      <article className="tt-update-change">
+        <span className="tt-update-tag">{itemTypeLabel}</span>
         <fieldset disabled={isBusy}>
-          <legend>{item.title}</legend>
-          {item.description ? <blockquote dir="auto">{item.description}</blockquote> : null}
+          <legend>{typeof choice === "string" && choice ? getBudgetReviewTitle(item.old_value, editedValue) : item.title}</legend>
+          {quote ? <blockquote dir="auto">{quote}</blockquote> : item.description && <p dir="auto">{item.description}</p>}
           {budgetOptions.map(option => {
             const formatter = new Intl.NumberFormat("en-US", option.currency_code
               ? { style: "currency", currency: option.currency_code, minimumFractionDigits: 0, maximumFractionDigits: 2 }
@@ -317,23 +331,25 @@ function ReadyUpdateRow({
               </label>
             );
           })}
-          {choice ? <button type="button" onClick={() => onUpdateSuggestedItemValue(item.id, "budget_choice", "")}>Clear choice</button> : null}
+          {choice ? <Button variant="text" size="sm" onClick={() => onUpdateSuggestedItemValue(item.id, "budget_choice", "")}>Clear choice</Button> : null}
         </fieldset>
       </article>
     );
   }
 
-  const title = item.type === "budget_change" ? getBudgetReviewTitle(item.old_value, editedValue) : item.title;
+  const title = getProjectUpdateChangeTitle(item, editedValue);
   return (
-    <article style={{ ...readyItemStyle, opacity: isSelected ? 1 : 0.58 }}>
+    <article className="tt-update-change" data-selected={isSelected}>
       <div
         className={ui.responsiveClassNames.reviewItemHeader}
         style={readyItemHeaderStyle}
       >
         <div style={readyItemMainStyle}>
-          <span style={typeChipStyle}>{itemTypeLabel}</span>
+          <span className="tt-update-tag">{itemTypeLabel}</span>
 
-          <h5 style={readyItemTitleStyle}>{title}</h5>
+          <h5 className="tt-heading" dir="auto">{item.type === "new_subtask"
+            ? <>New task: <span>{title.slice("New task: ".length)}</span></>
+            : title}</h5>
         </div>
 
         <label
@@ -348,10 +364,12 @@ function ReadyUpdateRow({
             disabled={isBusy}
             onChange={() => onToggleSuggestedItem(item.id)}
             style={ui.checkbox}
+            className="tt-focus"
           />
           <span>{isSelected ? "Will be saved" : "Not saved"}</span>
         </label>
       </div>
+      {quote ? <blockquote dir="auto">{quote}</blockquote> : item.description && <p dir="auto">{item.description}</p>}
 
       <details style={detailsWrapStyle}>
         <summary style={detailsSummaryStyle}>Edit saved details</summary>
@@ -367,6 +385,28 @@ function ReadyUpdateRow({
       </details>
     </article>
   );
+}
+
+export function getProjectUpdateChangeTitle(item: SuggestedProjectUpdateItem, proposed = item.new_value ?? {}) {
+  if (item.type === "budget_change") return getBudgetReviewTitle(item.old_value, proposed);
+  if (item.type === "new_subtask") return "New task: " + (getStringValue(proposed, ["task_title"]) || item.title);
+  const nextDate = parseStoredDeadline(getStringValue(proposed, ["deadline_date", "deadline_text", "deadline"]));
+  if (nextDate && (item.type === "deadline_change" || item.type === "update_subtask")) {
+    const previous = parseStoredDeadline(getStringValue(item.old_value, ["deadline_date", "deadline_text", "deadline"]));
+    const context = item.type === "deadline_change" ? "Project deadline" :
+      getStringValue(item.old_value, ["existing_title", "task_title"]) || item.title;
+    return `${context}: ${previous ? formatCalendarDate(previous, "short") : "No date"} → ${formatCalendarDate(nextDate, "short")}`;
+  }
+  return item.title;
+}
+
+function getSourceQuote(item: SuggestedProjectUpdateItem, source: string) {
+  const clean = item.description?.trim();
+  if (clean && (source.includes(clean) || (!source && item.type === "budget_change"))) return clean;
+  const evidence = getStringValue(item.new_value, ["task_title", "deadline_text"]);
+  return evidence?.length && evidence.length > 3
+    ? source.split(/\r?\n|(?<=[.!?])\s+/u).find(line => line.toLowerCase().includes(evidence.toLowerCase()))?.trim()
+    : undefined;
 }
 
 function EditableFields({
@@ -687,8 +727,12 @@ function SecondaryFindings({
 
 function NeedsReviewFindings({
   items,
+  manualTasks,
+  onResolveDeadline,
 }: {
   items: SuggestedProjectUpdateItem[];
+  manualTasks?: ProjectUpdateReviewV2Props["manualTasks"];
+  onResolveDeadline?: ProjectUpdateReviewV2Props["onResolveDeadline"];
 }) {
   if (items.length === 0) {
     return null;
@@ -750,6 +794,8 @@ function NeedsReviewFindings({
                     Nearest existing task: {nearestTaskTitle}
                   </p>
                 ) : null}
+                {manualTasks?.length && onResolveDeadline && item.target_field?.startsWith("deadline") ? <ManualDateReview
+                  tasks={manualTasks} onResolve={(taskId, date) => onResolveDeadline(taskId, date, item.id)} /> : null}
               </div>
             </div>
           );
@@ -757,6 +803,34 @@ function NeedsReviewFindings({
       </div>
     </section>
   );
+}
+
+function ManualDateReview({ tasks, onResolve }: {
+  tasks: { id: number; title: string }[];
+  onResolve: (taskId: number, date: string) => Promise<void>;
+}) {
+  const [taskId, setTaskId] = useState("");
+  const [date, setDate] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function add() {
+    setPending(true);
+    setError("");
+    try {
+      await onResolve(Number(taskId), date);
+      setDate("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add this change.");
+    } finally { setPending(false); }
+  }
+  return <div className="tt-round-b-stack">
+    <Select label="Task" value={taskId} onChange={event => setTaskId(event.target.value)}>
+      <option value="">Choose a task</option>{tasks.map(task => <option key={task.id} value={task.id}>{task.title}</option>)}
+    </Select>
+    <Input type="date" label="New due date" value={date} onChange={event => setDate(event.target.value)} />
+    <Button variant="secondary" loading={pending} disabled={!taskId || !parseDateOnly(date)} onClick={() => void add()}>Add date change</Button>
+    {error && <p role="alert" className="tt-round-b-error">{error}</p>}
+  </div>;
 }
 
 function CompletionConflictEvidence({
@@ -948,18 +1022,6 @@ function getReadyItemTypeLabel(item: SuggestedProjectUpdateItem) {
   return getProjectUpdateItemLabel(item);
 }
 
-const reviewPanelStyle: CSSProperties = {
-  minWidth: 0,
-  borderRadius: 22,
-  border: "1px solid rgba(191, 219, 254, 0.72)",
-  background: "#ffffff",
-  padding: 20,
-  display: "grid",
-  alignContent: "start",
-  gap: 16,
-  boxShadow: "0 18px 44px rgba(15, 23, 42, 0.06)",
-  boxSizing: "border-box",
-};
 
 const headerStyle: CSSProperties = {
   display: "flex",
@@ -970,7 +1032,7 @@ const headerStyle: CSSProperties = {
 
 const reviewTitleStyle: CSSProperties = {
   margin: 0,
-  color: "#0f172a",
+  color: "var(--tt-ink)",
   fontSize: 17,
   lineHeight: 1.2,
   fontWeight: 950,
@@ -979,7 +1041,7 @@ const reviewTitleStyle: CSSProperties = {
 
 const reviewTextStyle: CSSProperties = {
   margin: "5px 0 0",
-  color: "#64748b",
+  color: "var(--tt-text-3)",
   fontSize: 12,
   lineHeight: 1.45,
   fontWeight: 700,
@@ -992,9 +1054,9 @@ const reviewBodyStyle: CSSProperties = {
 };
 
 const emptyStateStyle: CSSProperties = {
-  borderRadius: 18,
-  border: "1px solid rgba(226, 232, 240, 0.9)",
-  background: "#f8fafc",
+  borderRadius: "var(--tt-radius-card)",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-bg)",
   padding: "32px 18px",
   display: "grid",
   justifyItems: "center",
@@ -1005,19 +1067,19 @@ const emptyStateStyle: CSSProperties = {
 const emptyIconStyle: CSSProperties = {
   width: 42,
   height: 42,
-  borderRadius: 14,
+  borderRadius: "var(--tt-radius-card)",
   display: "grid",
   placeItems: "center",
-  background: "#eff6ff",
-  border: "1px solid #bfdbfe",
-  color: "#2563eb",
+  background: "var(--tt-brand-soft)",
+  border: "1px solid var(--tt-border)",
+  color: "var(--tt-brand-on-soft)",
   fontSize: 18,
   fontWeight: 900,
 };
 
 const emptyTitleStyle: CSSProperties = {
   margin: "6px 0 0",
-  color: "#0f172a",
+  color: "var(--tt-ink)",
   fontSize: 14,
   lineHeight: 1.25,
   fontWeight: 900,
@@ -1026,7 +1088,7 @@ const emptyTitleStyle: CSSProperties = {
 const emptyTextStyle: CSSProperties = {
   margin: 0,
   maxWidth: 340,
-  color: "#64748b",
+  color: "var(--tt-text-3)",
   fontSize: 12,
   lineHeight: 1.45,
   fontWeight: 650,
@@ -1038,7 +1100,7 @@ const summaryRowStyle: CSSProperties = {
   justifyContent: "space-between",
   gap: 14,
   padding: "0 0 14px",
-  borderBottom: "1px solid rgba(226, 232, 240, 0.92)",
+  borderBottom: "1px solid var(--tt-border)",
 };
 
 const summaryLeftStyle: CSSProperties = {
@@ -1051,28 +1113,26 @@ const summaryLeftStyle: CSSProperties = {
 const summaryIconReadyStyle: CSSProperties = {
   width: 30,
   height: 30,
-  borderRadius: 12,
+  borderRadius: "var(--tt-radius-card)",
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
-  color: "#ffffff",
-  background: "#2563eb",
-  border: "1px solid rgba(37, 99, 235, 0.3)",
-  boxShadow: "0 8px 18px rgba(37, 99, 235, 0.18)",
+  color: "var(--tt-surface)",
+  background: "var(--tt-brand-on-soft)",
+  border: "1px solid var(--tt-border)",
   fontSize: 13,
   fontWeight: 950,
 };
 
 const summaryIconDoneStyle: CSSProperties = {
   ...summaryIconReadyStyle,
-  background: "#16a34a",
-  border: "1px solid rgba(22, 163, 74, 0.28)",
-  boxShadow: "0 8px 18px rgba(22, 163, 74, 0.14)",
+  background: "var(--tt-success-on-soft)",
+  border: "1px solid var(--tt-border)",
 };
 
 const summaryTitleStyle: CSSProperties = {
   margin: 0,
-  color: "#0f172a",
+  color: "var(--tt-ink)",
   fontSize: 16,
   lineHeight: 1.15,
   fontWeight: 950,
@@ -1081,7 +1141,7 @@ const summaryTitleStyle: CSSProperties = {
 
 const summaryTextStyle: CSSProperties = {
   margin: "4px 0 0",
-  color: "#475569",
+  color: "var(--tt-text-2)",
   fontSize: 12,
   lineHeight: 1.4,
   fontWeight: 700,
@@ -1093,9 +1153,9 @@ const summaryMetaPillStyle: CSSProperties = {
   minHeight: 24,
   padding: "0 9px",
   borderRadius: 999,
-  border: "1px solid #dbeafe",
-  background: "#eff6ff",
-  color: "#1d4ed8",
+  border: "1px solid var(--tt-brand-soft)",
+  background: "var(--tt-brand-soft)",
+  color: "var(--tt-brand-on-soft)",
   fontSize: 10.5,
   fontWeight: 850,
   whiteSpace: "nowrap",
@@ -1103,23 +1163,22 @@ const summaryMetaPillStyle: CSSProperties = {
 
 const summaryDonePillStyle: CSSProperties = {
   ...summaryMetaPillStyle,
-  border: "1px solid #bbf7d0",
-  background: "#f0fdf4",
-  color: "#15803d",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-success-soft)",
+  color: "var(--tt-success-on-soft)",
 };
 
 const summaryIconReviewStyle: CSSProperties = {
   ...summaryIconReadyStyle,
-  background: "#d97706",
-  border: "1px solid rgba(217, 119, 6, 0.28)",
-  boxShadow: "0 8px 18px rgba(217, 119, 6, 0.14)",
+  background: "var(--tt-warning-on-soft)",
+  border: "1px solid var(--tt-border)",
 };
 
 const summaryReviewPillStyle: CSSProperties = {
   ...summaryMetaPillStyle,
-  border: "1px solid #fde68a",
-  background: "#fffbeb",
-  color: "#b45309",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-warning-soft)",
+  color: "var(--tt-warning-on-soft)",
 };
 
 const readySectionStyle: CSSProperties = {
@@ -1136,7 +1195,7 @@ const sectionHeaderStyle: CSSProperties = {
 
 const sectionTitleStyle: CSSProperties = {
   margin: 0,
-  color: "#0f172a",
+  color: "var(--tt-ink)",
   fontSize: 13.5,
   lineHeight: 1.25,
   fontWeight: 950,
@@ -1151,9 +1210,9 @@ const countPillStyle: CSSProperties = {
   placeItems: "center",
   flexShrink: 0,
   borderRadius: 999,
-  border: "1px solid #e2e8f0",
-  background: "#ffffff",
-  color: "#94a3b8",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-surface)",
+  color: "var(--tt-text-3)",
   fontSize: 10,
   fontWeight: 850,
 };
@@ -1163,14 +1222,6 @@ const readyListStyle: CSSProperties = {
   gap: 12,
 };
 
-const readyItemStyle: CSSProperties = {
-  display: "grid",
-  gap: 10,
-  padding: "0 0 15px",
-  borderBottom: "1px solid rgba(226, 232, 240, 0.92)",
-  background: "transparent",
-  boxShadow: "none",
-};
 
 const readyItemHeaderStyle: CSSProperties = {
   display: "grid",
@@ -1186,19 +1237,6 @@ const readyItemMainStyle: CSSProperties = {
   minWidth: 0,
 };
 
-const typeChipStyle: CSSProperties = {
-  display: "none",
-  width: "fit-content",
-  flexShrink: 0,
-  borderRadius: 999,
-  padding: "4px 8px",
-  background: "#eff6ff",
-  border: "1px solid #bfdbfe",
-  color: "#1d4ed8",
-  fontSize: 10,
-  lineHeight: 1,
-  fontWeight: 850,
-};
 
 const selectedControlStyle: CSSProperties = {
   width: "fit-content",
@@ -1207,35 +1245,26 @@ const selectedControlStyle: CSSProperties = {
   gap: 6,
   padding: "5px 9px",
   borderRadius: 999,
-  border: "1px solid #bfdbfe",
-  background: "#eff6ff",
-  color: "#1d4ed8",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-brand-soft)",
+  color: "var(--tt-brand-on-soft)",
   fontSize: 10.5,
   fontWeight: 850,
   cursor: "pointer",
-  boxShadow: "none",
 };
 
 const selectedControlActiveStyle: CSSProperties = {
-  border: "1px solid #bfdbfe",
-  background: "#eff6ff",
-  color: "#1d4ed8",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-brand-soft)",
+  color: "var(--tt-brand-on-soft)",
 };
 
 const selectedControlInactiveStyle: CSSProperties = {
-  border: "1px solid rgba(226, 232, 240, 0.86)",
-  background: "#ffffff",
-  color: "#64748b",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-surface)",
+  color: "var(--tt-text-3)",
 };
 
-const readyItemTitleStyle: CSSProperties = {
-  margin: 0,
-  color: "#0f172a",
-  fontSize: 20,
-  lineHeight: 1.22,
-  fontWeight: 950,
-  letterSpacing: "-0.04em",
-};
 
 const detailsWrapStyle: CSSProperties = {
   marginTop: 2,
@@ -1244,7 +1273,7 @@ const detailsWrapStyle: CSSProperties = {
 const detailsSummaryStyle: CSSProperties = {
   width: "fit-content",
   cursor: "pointer",
-  color: "#2563eb",
+  color: "var(--tt-brand-on-soft)",
   fontSize: 11.5,
   lineHeight: 1.3,
   fontWeight: 850,
@@ -1257,7 +1286,7 @@ const inlineEditStyle: CSSProperties = {
   gap: 9,
   marginTop: 8,
   padding: "12px 0 0",
-  borderTop: "1px solid rgba(226, 232, 240, 0.9)",
+  borderTop: "1px solid var(--tt-border)",
   background: "transparent",
 };
 
@@ -1275,7 +1304,7 @@ const fieldStyle: CSSProperties = {
 };
 
 const fieldLabelStyle: CSSProperties = {
-  color: "#64748b",
+  color: "var(--tt-text-3)",
   fontSize: 9.5,
   fontWeight: 850,
   textTransform: "uppercase",
@@ -1287,30 +1316,29 @@ const inputStyle: CSSProperties = {
   minHeight: 36,
   minWidth: 0,
   boxSizing: "border-box",
-  border: "1px solid #cbd5e1",
+  border: "1px solid var(--tt-control-border)",
   borderRadius: 10,
-  background: "#ffffff",
-  color: "#0f172a",
+  background: "var(--tt-surface)",
+  color: "var(--tt-ink)",
   fontSize: 12.5,
   fontWeight: 680,
   padding: "8px 10px",
   outline: "none",
-  boxShadow: "none",
 };
 
 const inputDisabledStyle: CSSProperties = {
   ...inputStyle,
   cursor: "not-allowed",
-  background: "#f8fafc",
-  borderColor: "#e2e8f0",
-  color: "#64748b",
+  background: "var(--tt-bg)",
+  borderColor: "var(--tt-border)",
+  color: "var(--tt-text-3)",
 };
 
 const readOnlyValueStyle: CSSProperties = {
   minHeight: 36,
   display: "flex",
   alignItems: "center",
-  color: "#334155",
+  color: "var(--tt-text-2)",
   fontSize: 12.5,
   fontWeight: 780,
   lineHeight: 1.35,
@@ -1319,11 +1347,10 @@ const readOnlyValueStyle: CSSProperties = {
 const handledSectionStyle: CSSProperties = {
   display: "grid",
   gap: 12,
-  borderRadius: 18,
-  border: "1px solid rgba(134, 239, 172, 0.8)",
-  background: "linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%)",
+  borderRadius: "var(--tt-radius-card)",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-success-soft)",
   padding: 14,
-  boxShadow: "0 12px 28px rgba(22, 163, 74, 0.06)",
 };
 
 const handledSectionCompactStyle: CSSProperties = {
@@ -1348,20 +1375,20 @@ const handledTitleGroupStyle: CSSProperties = {
 const handledIconStyle: CSSProperties = {
   width: 30,
   height: 30,
-  borderRadius: 12,
+  borderRadius: "var(--tt-radius-card)",
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
-  border: "1px solid rgba(134, 239, 172, 0.9)",
-  background: "#dcfce7",
-  color: "#15803d",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-success-soft)",
+  color: "var(--tt-success-on-soft)",
   fontSize: 13,
   fontWeight: 950,
 };
 
 const handledTitleStyle: CSSProperties = {
   margin: 0,
-  color: "#166534",
+  color: "var(--tt-success-on-soft)",
   fontSize: 15,
   lineHeight: 1.2,
   fontWeight: 950,
@@ -1370,7 +1397,7 @@ const handledTitleStyle: CSSProperties = {
 
 const handledTextStyle: CSSProperties = {
   margin: "4px 0 0",
-  color: "#334155",
+  color: "var(--tt-text-2)",
   fontSize: 12,
   lineHeight: 1.4,
   fontWeight: 720,
@@ -1384,9 +1411,9 @@ const handledCountStyle: CSSProperties = {
   placeItems: "center",
   flexShrink: 0,
   borderRadius: 999,
-  border: "1px solid rgba(134, 239, 172, 0.9)",
-  background: "#ffffff",
-  color: "#15803d",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-surface)",
+  color: "var(--tt-success-on-soft)",
   fontSize: 11,
   fontWeight: 900,
 };
@@ -1412,13 +1439,13 @@ const findingDotStyle: CSSProperties = {
   placeItems: "center",
   fontSize: 10,
   fontWeight: 950,
-  border: "1px solid rgba(134, 239, 172, 0.9)",
-  background: "#ffffff",
-  color: "#15803d",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-surface)",
+  color: "var(--tt-success-on-soft)",
 };
 
 const findingTitleStyle: CSSProperties = {
-  color: "#0f172a",
+  color: "var(--tt-ink)",
   fontSize: 12,
   lineHeight: 1.35,
   fontWeight: 780,
@@ -1427,11 +1454,10 @@ const findingTitleStyle: CSSProperties = {
 const needsReviewSectionStyle: CSSProperties = {
   display: "grid",
   gap: 12,
-  borderRadius: 18,
-  border: "1px solid rgba(253, 230, 138, 0.9)",
-  background: "linear-gradient(180deg, #fffbeb 0%, #ffffff 100%)",
+  borderRadius: "var(--tt-radius-card)",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-warning-soft)",
   padding: 14,
-  boxShadow: "0 12px 28px rgba(217, 119, 6, 0.06)",
 };
 
 const needsReviewHeaderStyle: CSSProperties = {
@@ -1451,20 +1477,20 @@ const needsReviewTitleGroupStyle: CSSProperties = {
 const needsReviewIconStyle: CSSProperties = {
   width: 30,
   height: 30,
-  borderRadius: 12,
+  borderRadius: "var(--tt-radius-card)",
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
-  border: "1px solid rgba(253, 230, 138, 0.9)",
-  background: "#fef3c7",
-  color: "#b45309",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-warning-soft)",
+  color: "var(--tt-warning-on-soft)",
   fontSize: 13,
   fontWeight: 950,
 };
 
 const needsReviewTitleStyle: CSSProperties = {
   margin: 0,
-  color: "#92400e",
+  color: "var(--tt-warning-on-soft)",
   fontSize: 15,
   lineHeight: 1.2,
   fontWeight: 950,
@@ -1473,7 +1499,7 @@ const needsReviewTitleStyle: CSSProperties = {
 
 const needsReviewTextStyle: CSSProperties = {
   margin: "4px 0 0",
-  color: "#334155",
+  color: "var(--tt-text-2)",
   fontSize: 12,
   lineHeight: 1.4,
   fontWeight: 720,
@@ -1487,9 +1513,9 @@ const needsReviewCountStyle: CSSProperties = {
   placeItems: "center",
   flexShrink: 0,
   borderRadius: 999,
-  border: "1px solid rgba(253, 230, 138, 0.9)",
-  background: "#ffffff",
-  color: "#b45309",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-surface)",
+  color: "var(--tt-warning-on-soft)",
   fontSize: 11,
   fontWeight: 900,
 };
@@ -1515,13 +1541,13 @@ const needsReviewDotStyle: CSSProperties = {
   placeItems: "center",
   fontSize: 10,
   fontWeight: 950,
-  border: "1px solid rgba(253, 230, 138, 0.9)",
-  background: "#ffffff",
-  color: "#b45309",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-surface)",
+  color: "var(--tt-warning-on-soft)",
 };
 
 const needsReviewItemTitleStyle: CSSProperties = {
-  color: "#0f172a",
+  color: "var(--tt-ink)",
   fontSize: 12,
   lineHeight: 1.35,
   fontWeight: 780,
@@ -1529,7 +1555,7 @@ const needsReviewItemTitleStyle: CSSProperties = {
 
 const needsReviewReasonStyle: CSSProperties = {
   margin: "3px 0 0",
-  color: "#64748b",
+  color: "var(--tt-text-3)",
   fontSize: 11,
   lineHeight: 1.4,
   fontWeight: 650,
@@ -1540,14 +1566,14 @@ const completionConflictBoxStyle: CSSProperties = {
   display: "grid",
   gap: 6,
   padding: "8px 10px",
-  borderRadius: 12,
-  border: "1px solid rgba(253, 230, 138, 0.9)",
-  background: "#fffbeb",
+  borderRadius: "var(--tt-radius-card)",
+  border: "1px solid var(--tt-border)",
+  background: "var(--tt-warning-soft)",
 };
 
 const completionConflictLabelStyle: CSSProperties = {
   margin: 0,
-  color: "#92400e",
+  color: "var(--tt-warning-on-soft)",
   fontSize: 11,
   lineHeight: 1.35,
   fontWeight: 850,
@@ -1559,7 +1585,7 @@ const completionEvidenceGroupStyle: CSSProperties = {
 };
 
 const completionEvidenceGroupLabelStyle: CSSProperties = {
-  color: "#92400e",
+  color: "var(--tt-warning-on-soft)",
   fontSize: 9.5,
   fontWeight: 850,
   textTransform: "uppercase",
@@ -1574,7 +1600,7 @@ const completionEvidenceListStyle: CSSProperties = {
 };
 
 const completionEvidenceItemStyle: CSSProperties = {
-  color: "#334155",
+  color: "var(--tt-text-2)",
   fontSize: 11,
   lineHeight: 1.4,
   fontWeight: 650,

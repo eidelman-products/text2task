@@ -6,6 +6,8 @@ import {
 import { scheduleFirstExtractAnalytics } from "@/lib/analytics/seo-funnel-events.server";
 import { aiQuotaErrorResponse, extractUsageResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
 import { createClient } from "@/lib/supabase/server";
+import { respondWithExtractionProgress } from "@/lib/extraction/extraction-progress.server";
+import type { ReportExtractionStep } from "@/lib/extraction/extraction-progress";
 
 function getImageExtractionErrorStatus(error: ImageExtractionError) {
   if (error.code === "image_extraction_timeout") {
@@ -48,7 +50,11 @@ function logExtractImageFailure({
   });
 }
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return respondWithExtractionProgress(req, (signal, progress) => handlePost(req, signal, progress));
+}
+
+async function handlePost(req: NextRequest, signal: AbortSignal, progress?: ReportExtractionStep) {
   const startedAt = Date.now();
 
   try {
@@ -92,9 +98,10 @@ export async function POST(req: NextRequest) {
       email: user.email,
       requestId: readAiRequestId(req),
       action: "extract_image",
+      signal,
     }, (provider) => {
       const timeZone = formData.get("timeZone");
-      return extractProjectFromImage({ dataUrl, timeZone: typeof timeZone === "string" && timeZone.length <= 100 ? timeZone : undefined }, provider);
+      return extractProjectFromImage({ dataUrl, timeZone: typeof timeZone === "string" && timeZone.length <= 100 ? timeZone : undefined }, provider, progress);
     });
     const extractUsage = extractUsageResponse(usage);
 

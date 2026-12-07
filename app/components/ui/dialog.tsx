@@ -10,6 +10,7 @@ export function Dialog({
   title,
   description,
   className = "",
+  closeLabel = "Close",
   children,
 }: {
   id?: string;
@@ -18,6 +19,7 @@ export function Dialog({
   title: string;
   description?: string;
   className?: string;
+  closeLabel?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -73,7 +75,7 @@ export function Dialog({
         <div className="tt-dialog-inner">
           <header className="tt-dialog-header">
             <h2 id={titleId} className="tt-heading" dir="auto">{title}</h2>
-            <Button variant="text" className="tt-dialog-close" aria-label="Close" onClick={onClose}>
+            <Button variant="text" className="tt-dialog-close" aria-label={closeLabel} onClick={onClose}>
               ×
             </Button>
           </header>

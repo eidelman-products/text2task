@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { AiActionsMeter } from "@/app/components/ui/ai-actions-meter";
 import { useAiUsageSummary } from "@/lib/ai/use-ai-usage-summary";
 import DashboardUserMenu from "./dashboard-user-menu";
@@ -29,6 +30,7 @@ const iconPaths = {
   dashboard: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   tasks: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 10v10" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+  updates: <path d="M4 4h16v12H9l-5 4V4Zm4 4h8m-8 4h6" />,
 };
 
 function NavigationIcon({ name }: { name: keyof typeof iconPaths }) {
@@ -42,6 +44,30 @@ function NavigationIcon({ name }: { name: keyof typeof iconPaths }) {
 export default function DashboardSidebarProfile(props: DashboardSidebarProfileProps) {
   const { email, plan, activeItem } = props;
   const { summary, hasLoaded } = useAiUsageSummary();
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let request: AbortController | undefined;
+    const load = () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      void fetch("/api/dashboard/client-messages", { cache: "no-store", signal: controller.signal })
+        .then(async response => {
+          if (!response.ok) return;
+          const data: unknown = await response.json();
+          if (!controller.signal.aborted && data && typeof data === "object" && "count" in data &&
+            typeof data.count === "number" && Number.isInteger(data.count) && data.count >= 0) setUnread(data.count);
+        }).catch(() => undefined);
+    };
+    load();
+    window.addEventListener("focus", load);
+    window.addEventListener("tt:client-messages-changed", load);
+    return () => {
+      request?.abort();
+      window.removeEventListener("focus", load);
+      window.removeEventListener("tt:client-messages-changed", load);
+    };
+  }, []);
 
   function renderView(view: DashboardWorkspaceView) {
     const active = isWorkspaceViewActive(activeItem, view);
@@ -74,6 +100,11 @@ export default function DashboardSidebarProfile(props: DashboardSidebarProfilePr
       <nav className="tt-shell-nav" aria-label="Workspace navigation">
         {renderView("dashboard")}
         {renderView("tasks")}
+        <Link href={getDashboardRoutedHref("client-updates")} className="tt-shell-nav-item tt-focus"
+          aria-current={isRoutedDestinationActive(activeItem, "client-updates") ? "page" : undefined}>
+          <NavigationIcon name="updates" />Client updates
+          {unread > 0 && <span className="tt-shell-unread" aria-label={unread + " unread client messages"}>{unread > 99 ? "99+" : unread}</span>}
+        </Link>
         <Link
           href={getDashboardRoutedHref("calendar")}
           className="tt-shell-nav-item tt-focus"

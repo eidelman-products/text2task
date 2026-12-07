@@ -111,6 +111,8 @@ export function judgeProjectUpdateFacts({
     const existing = decisions.find(decision => decision.targetTaskId === taskId && decision.kind === "apply");
     if (existing) {
       existing.newValue = { ...existing.newValue, deadline_text: date, deadline_date: date };
+      existing.oldValue = { ...existing.oldValue, deadline_date: task.deadline_date };
+      existing.description = entries[0].quote;
     } else {
       decisions.push({
         ...reviewRequired(`milestone-deadline-${taskId}`, `Move ${task.task_title} to ${date}`, entries[0].quote, "deadline_text"),
@@ -144,6 +146,7 @@ export function judgeProjectUpdateFacts({
   });
 
   if (deadlineDecision) {
+    if (reviewDates?.project) deadlineDecision.description = reviewDates.project.quote;
     decisions.push(deadlineDecision);
   }
   const modelQuote = facts.deadlineReview?.sourceQuote;

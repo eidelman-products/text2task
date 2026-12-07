@@ -26,7 +26,7 @@ export const DEFAULT_DASHBOARD_WORKSPACE_VIEW: DashboardWorkspaceView = "dashboa
 /**
  * Dashboard destinations with their own routes.
  */
-export type DashboardRoutedDestination = "calendar" | "billing" | "profile";
+export type DashboardRoutedDestination = "calendar" | "billing" | "profile" | "client-updates";
 
 /**
  * What the shared sidebar currently has selected -- either a workspace view
@@ -66,10 +66,15 @@ export function getDashboardWorkspaceHref(view: DashboardWorkspaceView): string 
   return `/dashboard?view=${view}`;
 }
 
-export function getProjectPageHref(projectId: string | null, taskId?: number) {
+export type ProjectActivityEntry = { updateId?: string; messageId?: string; messageLinkId?: string };
+
+export function getProjectPageHref(projectId: string | null, taskId?: number, activity: ProjectActivityEntry = {}) {
   const query = new URLSearchParams({ view: "tasks" });
   if (projectId) query.set("projectId", projectId);
   if (taskId !== undefined) query.set("taskId", String(taskId));
+  if (activity.updateId) query.set("updateId", activity.updateId);
+  if (activity.messageId) query.set("messageId", activity.messageId);
+  if (activity.messageLinkId) query.set("messageLinkId", activity.messageLinkId);
   return `/dashboard?${query}`;
 }
 
@@ -77,6 +82,7 @@ const ROUTED_DESTINATION_HREFS: Record<DashboardRoutedDestination, string> = {
   calendar: "/dashboard/calendar",
   billing: "/dashboard/billing",
   profile: "/dashboard/profile",
+  "client-updates": "/dashboard/client-updates",
 };
 
 export function getDashboardRoutedHref(destination: DashboardRoutedDestination): string {

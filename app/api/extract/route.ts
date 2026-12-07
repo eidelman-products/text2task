@@ -7,6 +7,8 @@ import {
 import { scheduleFirstExtractAnalytics } from "@/lib/analytics/seo-funnel-events.server";
 import { aiQuotaErrorResponse, extractUsageResponse, readAiRequestId, runAiAction } from "@/lib/ai/quota.server";
 import { createClient } from "@/lib/supabase/server";
+import { respondWithExtractionProgress } from "@/lib/extraction/extraction-progress.server";
+import type { ReportExtractionStep } from "@/lib/extraction/extraction-progress";
 
 const ExtractRequestSchema = z.object({
   timeZone: z.string().trim().min(1).max(100).optional(),
@@ -42,7 +44,11 @@ function buildExtractionErrorResponse(error: TextExtractionError) {
   );
 }
 
-export async function POST(req: NextRequest) {
+export function POST(req: NextRequest) {
+  return respondWithExtractionProgress(req, (signal, progress) => handlePost(req, signal, progress));
+}
+
+async function handlePost(req: NextRequest, signal: AbortSignal, progress?: ReportExtractionStep) {
   try {
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
@@ -72,7 +78,8 @@ export async function POST(req: NextRequest) {
       email: user.email,
       requestId: readAiRequestId(req),
       action: "extract_text",
-    }, (provider) => extractProjectFromText(parsedBody.data, provider));
+      signal,
+    }, (provider) => extractProjectFromText(parsedBody.data, provider, progress));
     const extractUsage = extractUsageResponse(usage);
 
     try {

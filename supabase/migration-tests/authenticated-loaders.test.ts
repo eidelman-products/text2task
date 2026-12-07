@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { pg_stat_statements } from "@electric-sql/pglite/contrib/pg_stat_statements";
@@ -14,6 +15,7 @@ const otherOwner = "00000000-0000-4000-a000-000000000002";
 const client = "00000000-0000-4000-a000-000000000003";
 const project = "00000000-0000-4000-a000-000000000004";
 const otherProject = "00000000-0000-4000-a000-000000000005";
+const undoOwner = "00000000-0000-4000-a000-000000000006";
 
 // PGlite provides PostgreSQL, while the hosted auth and storage schemas normally
 // exist before application migrations. Only their dependencies are bootstrapped.
@@ -73,9 +75,9 @@ const relationships = [
   ["project_timeline_events", "tasks", "target_task_id"],
 ];
 
-async function asOwner<T>(run: (transaction: Transaction) => Promise<T>) {
+async function asOwner<T>(run: (transaction: Transaction) => Promise<T>, userId = owner) {
   return db.transaction(async (transaction) => {
-    await transaction.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: owner, role: "authenticated" })]);
+    await transaction.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: userId, role: "authenticated" })]);
     await transaction.exec("set local role authenticated");
     return run(transaction);
   });
@@ -99,6 +101,8 @@ beforeAll(async () => {
   }
 
   await db.query("insert into auth.users (id) values ($1), ($2)", [owner, otherOwner]);
+  await db.query("insert into auth.users (id) values ($1)", [undoOwner]);
+  await db.query("insert into public.users (id,email) values ($1,'undo@example.test')", [undoOwner]);
   await db.query("insert into public.users (id, email) values ($1, 'fixture@example.test')", [owner]);
   await db.query("insert into public.clients (id, user_id, name) values ($1, $2, 'Fixture client')", [client, owner]);
   await db.query("insert into public.projects (id, user_id, client_id, title) values ($1,$2,$3,'Fixture project'), ($4,$5,null,'Other project')", [project, owner, client, otherProject, otherOwner]);
@@ -106,6 +110,71 @@ beforeAll(async () => {
 }, 45_000);
 
 afterAll(async () => { await db.close(); });
+
+describe("atomic client update Undo", () => {
+  it.each(["none", "project", "task"] as const)("preserves later work and restores an unchanged batch (%s)", async (laterEdit) => {
+    const projectId = randomUUID();
+    const updateId = randomUUID();
+    const attemptId = randomUUID();
+    const budgetItemId = randomUUID();
+    const taskItemId = randomUUID();
+    const oldBudget = { amount: "650 USD", amount_value: 650, currency_code: "USD" };
+    const budget = { amount: "785 USD", amount_value: 785, currency_code: "USD" };
+    await db.query("insert into public.projects (id,user_id,title,amount,amount_value,currency_code) values ($1,$2,'Undo fixture','650 USD',650,'USD')",
+      [projectId, undoOwner]);
+    const { rows: [task] } = await db.query<{ id: number }>(
+      "insert into public.tasks (user_id,project_id,task_title) values ($1,$2,'Fixture deliverable') returning id", [undoOwner, projectId]);
+    await db.query("insert into public.project_updates (id,user_id,project_id,source_type,raw_input,status,apply_attempt_id,apply_started_at) values ($1,$2,$3,'text','Fixture','applying',$4,now())",
+      [updateId, undoOwner, projectId, attemptId]);
+    await db.query(`insert into public.project_update_items
+      (id,project_update_id,user_id,project_id,target_task_id,type,title,old_value,new_value)
+      values ($1,$2,$3,$4,null,'budget_change','Budget',$5,$6), ($7,$2,$3,$4,$8,'update_subtask','Task status','{"status":"New"}','{"status":"Done"}')`,
+      [budgetItemId, updateId, undoOwner, projectId, JSON.stringify(oldBudget), JSON.stringify(budget), taskItemId, task.id]);
+    const payload = [
+      { itemId: budgetItemId, itemType: "budget_change", newValue: budget,
+        mutation: { kind: "project_field", updates: budget }, event: { eventType: "budget_updated", title: "Budget updated" } },
+      { itemId: taskItemId, itemType: "update_subtask", newValue: { status: "Done" },
+        mutation: { kind: "update_subtask", taskId: task.id, updates: { status: "Done" } },
+        event: { eventType: "subtask_updated", title: "Task completed" } },
+    ];
+    const apply = await asOwner(tx => tx.query<{ result: { undoAvailable: boolean } }>(
+      "select public.apply_project_update_with_undo($1,$2,$3::uuid[],'{}','[]',$4) as result",
+      [updateId, attemptId, [budgetItemId, taskItemId], JSON.stringify(payload)],
+    ), undoOwner);
+    expect(apply.rows[0].result.undoAvailable).toBe(true);
+    const undo = (actor = undoOwner) => asOwner(tx => tx.query<{ result: { status: string } }>(
+      "select public.undo_project_update($1) as result", [updateId]), actor).then(result => result.rows[0].result.status);
+    await expect(undo(otherOwner)).resolves.toBe("not_found");
+    if (laterEdit === "project") {
+      await db.query("update public.projects set title = 'Later edit' where id = $1", [projectId]);
+    }
+    if (laterEdit === "task") {
+      await db.query("update public.tasks set task_title = 'Later edit' where id = $1", [task.id]);
+    }
+    await expect(undo()).resolves.toBe(laterEdit === "none" ? "undone" : laterEdit + "_changed");
+    if (laterEdit === "none") await expect(undo()).resolves.toBe("undone");
+    const result = await db.query(
+      "select p.status as project_status, p.amount, t.status as task_status from public.projects p join public.tasks t on t.project_id = p.id where p.id = $1",
+      [projectId],
+    );
+    expect(result.rows).toEqual([laterEdit === "none"
+      ? { project_status: "New", amount: "650 USD", task_status: "New" }
+      : { project_status: "In Progress", amount: "785 USD", task_status: "Done" }]);
+  });
+
+  it("gives only authenticated callers execution and keeps snapshots closed", async () => {
+    const result = await db.query(`select role,
+      has_function_privilege(role, 'public.undo_project_update(uuid)', 'execute') as can_undo,
+      has_schema_privilege(role, 'text2task_private', 'usage') as can_use,
+      has_table_privilege(role, 'text2task_private.project_update_undo_batches', 'select') as can_read
+      from unnest(array['anon', 'authenticated', 'service_role']) role order by role`);
+    expect(result.rows).toEqual([
+      { role: "anon", can_undo: false, can_use: false, can_read: false },
+      { role: "authenticated", can_undo: true, can_use: false, can_read: false },
+      { role: "service_role", can_undo: false, can_use: false, can_read: false },
+    ]);
+  });
+});
 
 describe("authenticated access after the ownership correction", () => {
   it("retains exactly one validated composite foreign key with each original embed name", async () => {

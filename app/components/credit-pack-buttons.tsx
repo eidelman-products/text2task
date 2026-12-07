@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { CREDIT_PACKS, type CreditPack } from "@/lib/billing/credit-packs";
+import { Button } from "./ui/primitives";
 
-export default function CreditPackButtons() {
+export const CREDIT_CHECKOUT_BALANCE = "tt-credit-checkout-balance";
+
+export default function CreditPackButtons({ bestValue = false, balance }: { bestValue?: boolean; balance?: number } = {}) {
   const [buying, setBuying] = useState<CreditPack | null>(null);
   const [error, setError] = useState("");
 
@@ -21,6 +24,9 @@ export default function CreditPackButtons() {
       if (!response.ok || !data || typeof data !== "object" || !("url" in data) || typeof data.url !== "string") {
         throw new Error("Credit checkout unavailable");
       }
+      if (balance !== undefined) {
+        try { sessionStorage.setItem(CREDIT_CHECKOUT_BALANCE, String(balance)); } catch { /* Checkout can proceed without storage. */ }
+      }
       window.location.assign(data.url);
     } catch {
       setBuying(null);
@@ -30,17 +36,18 @@ export default function CreditPackButtons() {
 
   return (
     <>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className={bestValue ? "tt-request-quota-packs" : "flex flex-wrap gap-2"}>
         {(["credits_100", "credits_300"] as const).map((pack) => (
-          <button
+          <Button
             key={pack}
-            type="button"
+            variant="secondary"
+            loading={buying === pack}
             disabled={buying !== null}
             onClick={() => void buy(pack)}
-            className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 disabled:opacity-60"
           >
-            {buying === pack ? "Opening checkout…" : `Buy ${CREDIT_PACKS[pack].actions} actions — ${CREDIT_PACKS[pack].price}`}
-          </button>
+            {buying === pack ? "Opening checkout…" : `Buy ${CREDIT_PACKS[pack].actions} actions · ${CREDIT_PACKS[pack].price}`}
+            {bestValue && pack === "credits_300" && <span className="tt-request-pack-best">Best value</span>}
+          </Button>
         ))}
       </div>
       {error && <p role="alert">{error}</p>}

@@ -99,6 +99,26 @@ it("shows the reviewed budget increase in the collapsed row", () => {
   expect(screen.getByRole("heading", { name: "Budget: $650 → $785 (+$135)" })).toBeVisible();
 });
 
+it("shows the actual deadline and new-task changes as titles and only one sender warning", () => {
+  const deadline = buildDeadlineChangeItem({ type: "update_subtask",
+    old_value: { existing_title: "Logo concepts", deadline_date: "2026-12-11" },
+    new_value: { deadline_date: "2026-12-07" }, description: "Deadline moved to next week" });
+  const task = buildDeadlineChangeItem({ id: "new", type: "new_subtask", title: "Add a banner",
+    new_value: { task_title: "Add a banner" } });
+  const warning = buildDeadlineChangeItem({ id: "warning", type: "needs_review", target_field: "client_identity",
+    description: "This appears to be for Dana at Studio Gefen (Logo refresh)." });
+  const form = buildFormState(deadline);
+  if (!form.analysisResult) throw new Error("Missing analysis");
+  form.analysisResult.items = [warning, deadline, task];
+  form.selectedItemIds = getDefaultSelectedItemIds(form.analysisResult.items);
+  render(<ProjectUpdateReviewCard form={form} isBusy={false}
+    onToggleSuggestedItem={vi.fn()} onUpdateSuggestedItemValue={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Logo concepts: Dec 11 → Dec 7" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "New task: Add a banner" })).toBeVisible();
+  expect(screen.getAllByText(warning.description ?? "")).toHaveLength(1);
+  for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).not.toBeChecked();
+});
+
 it("preselects nothing when a different client or unverified sender is detected", () => {
   const ready = buildDeadlineChangeItem();
   const warning = buildDeadlineChangeItem({ id: "warning", type: "needs_review", target_field: "client_identity" });

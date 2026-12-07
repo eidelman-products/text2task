@@ -35,6 +35,8 @@ export type ProjectUpdateV2SharedProps = {
 };
 
 export type ProjectUpdateReviewV2Props = ProjectUpdateV2SharedProps & {
+  manualTasks?: { id: number; title: string }[];
+  onResolveDeadline?: (taskId: number, date: string, sourceItemId?: string) => Promise<void>;
   onToggleSuggestedItem: (itemId: string) => void;
   onUpdateSuggestedItemValue: (
     itemId: string,

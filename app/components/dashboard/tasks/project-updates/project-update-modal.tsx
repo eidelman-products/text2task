@@ -5,6 +5,7 @@ import type {
   ProjectUpdateUIState,
 } from "./project-update-types";
 import ProjectUpdateShell from "./project-update-shell";
+import type { ComponentProps } from "react";
 
 type ProjectUpdateModalProps = {
   uiState: ProjectUpdateUIState;
@@ -22,6 +23,9 @@ type ProjectUpdateModalProps = {
     value: string
   ) => void;
   onApply: () => void;
+  onResolveDeadline?: ComponentProps<typeof ProjectUpdateShell>["onResolveDeadline"];
+  onUndo?: () => Promise<void>;
+  onShare?: () => void;
 };
 
 export default function ProjectUpdateModal({
@@ -36,6 +40,9 @@ export default function ProjectUpdateModal({
   onToggleSuggestedItem,
   onUpdateSuggestedItemValue,
   onApply,
+  onResolveDeadline,
+  onUndo,
+  onShare,
 }: ProjectUpdateModalProps) {
   const { modal, form } = uiState;
 
@@ -50,6 +57,9 @@ export default function ProjectUpdateModal({
       onClose={onClose}
       onAnalyzeUpdate={onAnalyze}
       onApplySelectedChanges={onApply}
+      onResolveDeadline={onResolveDeadline}
+      onUndo={onUndo}
+      onShare={onShare}
       onRawInputChange={onRawInputChange}
       onInputMethodChange={(value) => onInputMethodChange(value)}
       onImageSelected={onImageSelected}

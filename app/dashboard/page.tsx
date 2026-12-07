@@ -3,32 +3,49 @@ import { requireDashboardUser } from "@/lib/supabase/requireDashboardUser";
 import { parseDashboardWorkspaceView } from "@/lib/dashboard/workspace-navigation";
 import { isClientShareEnabled } from "@/lib/share/share-availability.server";
 import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
 
 type DashboardPageProps = {
-  searchParams: Promise<{ view?: string | string[]; taskId?: string | string[]; projectId?: string | string[] }>;
+  searchParams: Promise<{ view?: string | string[]; taskId?: string | string[]; projectId?: string | string[];
+    updateId?: string | string[]; messageId?: string | string[]; messageLinkId?: string | string[] }>;
 };
 
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const appUser = await requireDashboardUser();
 
-  const { view, taskId, projectId } = await searchParams;
+  const { view, taskId, projectId, updateId, messageId, messageLinkId } = await searchParams;
   const rawView = Array.isArray(view) ? view[0] : view;
   const rawTaskId = Array.isArray(taskId) ? taskId[0] : taskId;
   const parsedTaskId = rawTaskId ? Number(rawTaskId) : NaN;
   const initialTaskId = Number.isFinite(parsedTaskId) ? parsedTaskId : null;
   const initialProjectId = z.string().uuid().safeParse(Array.isArray(projectId) ? projectId[0] : projectId).data ?? null;
   const initialView = initialTaskId === null && !initialProjectId ? parseDashboardWorkspaceView(rawView) : "tasks";
+  const clientShareEnabled = isClientShareEnabled();
+  const update = z.uuid().safeParse(updateId).data;
+  const message = z.uuid().safeParse(messageId).data;
+  const link = z.uuid().safeParse(messageLinkId).data;
+  let initialMessage: { id: string; linkId: string; canReply: boolean } | undefined;
+  if (clientShareEnabled && initialProjectId && message && link) {
+    const supabase = await createClient();
+    const { data } = await supabase.from("share_messages").select("id,project_share_links!inner(state)")
+      .eq("user_id", appUser.id).eq("project_id", initialProjectId).eq("id", message)
+      .eq("share_link_id", link).eq("author_type", "client").maybeSingle();
+    const share = Array.isArray(data?.project_share_links) ? data.project_share_links[0] : data?.project_share_links;
+    if (data && share) initialMessage = { id: message, linkId: link, canReply: share.state !== "revoked" };
+  }
 
   return (
     <DashboardClient
-      key={`${initialView}:${initialTaskId ?? ""}:${initialProjectId ?? ""}`}
+      key={`${initialView}:${initialTaskId ?? ""}:${initialProjectId ?? ""}:${update ?? ""}:${initialMessage?.id ?? ""}`}
       email={appUser.email}
       userId={appUser.id}
       initialPlan={appUser.plan}
       initialView={initialView}
       initialTaskId={initialTaskId}
       initialProjectId={initialProjectId}
-      clientShareEnabled={isClientShareEnabled()}
+      initialUpdateId={update}
+      initialMessage={initialMessage}
+      clientShareEnabled={clientShareEnabled}
     />
   );
 }

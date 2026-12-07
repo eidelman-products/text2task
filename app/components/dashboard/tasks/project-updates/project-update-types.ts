@@ -92,6 +92,7 @@ export type ApplyProjectUpdateResult = {
   appliedItems: SuggestedProjectUpdateItem[];
   rejectedItems: SuggestedProjectUpdateItem[];
   timelineEvents: ProjectTimelineEventRecord[];
+  undoAvailable?: boolean;
 };
 
 export type ProjectUpdateModalState = {
@@ -116,6 +117,7 @@ export type ProjectUpdateFormState = {
     proposedTitle: string;
   } | null;
   applySuccessMessage: string | null;
+  undoAvailable?: boolean;
   analysisResult: AnalyzeProjectUpdateResult | null;
   selectedItemIds: string[];
   editedItemValues: Record<string, JsonRecord>;

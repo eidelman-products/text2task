@@ -22,6 +22,7 @@ import ProjectUpdateHistoryModal from "./tasks/project-updates/project-update-hi
 import { useProjectUpdate } from "./tasks/project-updates/use-project-update";
 import { useProjectUpdateHistory } from "./tasks/project-updates/use-project-update-history";
 import { ShareLinkPanel } from "./tasks/share-link/share-link-panel";
+import { ClientCommunicationHistoryModal } from "./tasks/share-link/client-communication-history-modal";
 import { useShareLink } from "./tasks/share-link/use-share-link";
 import type { AnalyzeProjectUpdateResult } from "./tasks/project-updates/project-update-types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -70,6 +71,8 @@ type TasksViewProps = {
   statsTasks: TaskRow[];
   highlightedTaskId?: number | null;
   initialProjectId?: string | null;
+  initialUpdateId?: string;
+  initialMessage?: { id: string; linkId: string; canReply: boolean };
   shareProjectEntry?: string | null;
   onArchiveViewChange: (value: TaskArchiveView) => void;
   onSearchTermChange: (value: string) => void;
@@ -139,6 +142,8 @@ export default function TasksView({
   statsTasks,
   highlightedTaskId,
   initialProjectId,
+  initialUpdateId,
+  initialMessage,
   shareProjectEntry,
   onArchiveViewChange,
   onSearchTermChange,
@@ -267,6 +272,18 @@ export default function TasksView({
   const [quotaNotice, setQuotaNotice] = useState<AiQuotaNotice | null>(null);
   const projectUpdateState = useProjectUpdate(setQuotaNotice);
   const projectUpdateHistoryState = useProjectUpdateHistory();
+  const openUpdateHistory = projectUpdateHistoryState.openHistory;
+  const openedUpdate = useRef<string | null>(null);
+  const [activityMessageOpen, setActivityMessageOpen] = useState(Boolean(initialMessage));
+  useEffect(() => {
+    if (!initialUpdateId || !detailProject || detailProject.project_id !== initialProjectId ||
+      openedUpdate.current === initialUpdateId) return;
+    const frame = requestAnimationFrame(() => {
+      openedUpdate.current = initialUpdateId;
+      openUpdateHistory(detailProject);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialProjectId, initialUpdateId, detailProject, openUpdateHistory]);
   const shareLink = useShareLink();
   const openedShareEntry = useRef<string | null>(null);
   const openSharePanel = shareLink.openPanel;
@@ -527,9 +544,10 @@ export default function TasksView({
    */
   async function handleAnalyzeShareMessage(
     shareLinkId: string,
-    messageId: string
+    messageId: string,
+    fromProject?: TaskProjectGroup,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const project = shareLink.state.project;
+    const project = fromProject ?? shareLink.state.project;
 
     if (!project) {
       return { ok: false, error: "Text2Task could not find this project. Refresh and try again." };
@@ -576,6 +594,7 @@ export default function TasksView({
       }
 
       shareLink.closePanel();
+      if (fromProject) setActivityMessageOpen(false);
       projectUpdateState.openModal(project);
       projectUpdateState.setAnalysisResult({
         update: payload.update,
@@ -750,6 +769,17 @@ export default function TasksView({
         onImageError={projectUpdateState.setImageError}
         onToggleSuggestedItem={projectUpdateState.toggleSuggestedItem}
         onUpdateSuggestedItemValue={projectUpdateState.updateSuggestedItemValue}
+        onResolveDeadline={projectUpdateState.resolveDeadline}
+        onUndo={async () => {
+          await onRefreshTasks();
+          setActivityRevision((revision) => revision + 1);
+        }}
+        onShare={clientShareEnabled && projectUpdateState.uiState.modal.project ? () => {
+          const project = projectUpdateState.uiState.modal.project;
+          if (!project) return;
+          projectUpdateState.closeModal();
+          openShareLinkPanel(project);
+        } : undefined}
         onApply={() => projectUpdateState.applySelectedChanges(async (result) => {
           await onProjectUpdateApplied(result);
           setActivityRevision((revision) => revision + 1);
@@ -758,9 +788,16 @@ export default function TasksView({
 
       <ProjectUpdateHistoryModal
         state={projectUpdateHistoryState.state}
+        initialUpdateId={initialUpdateId}
         onClose={projectUpdateHistoryState.closeHistory}
         onRefresh={projectUpdateHistoryState.refreshHistory}
       />
+
+      {clientShareEnabled && activityMessageOpen && initialMessage && detailProject?.project_id === initialProjectId && detailProject &&
+        <ClientCommunicationHistoryModal shareLinkId={initialMessage.linkId} initialMessageId={initialMessage.id}
+          canReply={initialMessage.canReply} isHistorical={!initialMessage.canReply}
+          onClose={() => setActivityMessageOpen(false)}
+          onAnalyzeMessage={(id) => handleAnalyzeShareMessage(initialMessage.linkId, id, detailProject)} />}
 
       <UpgradeModal
         notice={quotaNotice}

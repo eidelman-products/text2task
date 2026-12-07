@@ -48,7 +48,7 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
     );
   });
 
-  it("renders exactly two workspace buttons, Calendar, and a separate New request action", () => {
+  it("renders two workspace buttons, two routed links, and a separate New request action", () => {
     render(
       <DashboardSidebarProfile
         email="person@example.com"
@@ -62,7 +62,8 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
     expect(nav.querySelectorAll("button")).toHaveLength(2);
     expect(nav).not.toContainElement(screen.getByRole("button", { name: "New request" }));
-    expect(nav.querySelectorAll("a")).toHaveLength(1);
+    expect(nav.querySelectorAll("a")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Client updates" })).toHaveAttribute("href", "/dashboard/client-updates");
   });
 
   it("renders Calendar as a real link, never active, in workspace mode", () => {
@@ -97,7 +98,7 @@ describe("DashboardSidebarProfile - workspace mode (rendered inside DashboardCli
     const items = Array.from(nav.querySelectorAll("button, a")).map(
       (el) => el.textContent
     );
-    expect(items).toEqual(["Today", "Projects", "Calendar"]);
+    expect(items).toEqual(["Today", "Projects", "Client updates", "Calendar"]);
   });
 });
 
@@ -155,7 +156,7 @@ describe("DashboardSidebarProfile - routed mode (rendered inside a routed shell)
 
     const nav = screen.getByRole("navigation", { name: "Workspace navigation" });
     const labels = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-    expect(labels).toEqual(["Today", "Projects", "Calendar"]);
+    expect(labels).toEqual(["Today", "Projects", "Client updates", "Calendar"]);
   });
 
   it("marks the Calendar link active with aria-current when it is the active routed destination", () => {
