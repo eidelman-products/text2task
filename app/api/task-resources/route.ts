@@ -2,6 +2,7 @@ import { publicApiError } from "@/lib/http/public-api-error.server";
 import { retryResourceMutation } from "@/lib/resources/retry-resource-mutation.server";
 import { isStoragePathOwnedBy } from "@/lib/share/share-storage-path.server";
 import { NextRequest, NextResponse } from "next/server";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
@@ -135,7 +136,7 @@ export async function GET(req: NextRequest) {
       .from("task_resources")
       .select("*")
       .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }).order("id");
 
     if (projectId) {
       query = query.eq("project_id", projectId);
@@ -154,7 +155,7 @@ export async function GET(req: NextRequest) {
       query = query.eq("task_id", taskId);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await readAllRows((from, to) => query.range(from, to));
 
     if (error) {
       console.error("task resources GET error");

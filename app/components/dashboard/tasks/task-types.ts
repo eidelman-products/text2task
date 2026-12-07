@@ -40,6 +40,8 @@ export type TaskRow = {
   project?: ProjectEntity | null;
   task: string;
   amount: string;
+  amount_value?: number | null;
+  currency_code?: string | null;
   deadline: string;
   priority: string;
   status: string;

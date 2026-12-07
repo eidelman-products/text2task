@@ -1,6 +1,7 @@
 "use client";
 
-import { dateOnlyToLocalDate, localDateToDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { dateOnlyToLocalDate, localDateToDateOnly, todayDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { getCalendarItemUrgency } from "@/lib/calendar/calendar-item-display";
 import {
   buildCalendarDayAccessibleLabel,
   type CalendarGridDay,
@@ -59,6 +60,14 @@ export function CalendarCompactSelector({
   const hasItemsDates = gridDays
     .filter((day) => day.items.length > 0)
     .map((day) => dateOnlyToLocalDate(day.date));
+  const today = todayDateOnly();
+  const tones = ["overdue", "soon", "later", "done", "event"] as const;
+  const urgencyDates = Object.fromEntries(tones.map((tone) => [tone, [] as Date[]]));
+  for (const day of gridDays) {
+    const dayTones = day.items.map((item) => getCalendarItemUrgency(item, today));
+    const tone = tones.find((candidate) => dayTones.includes(candidate));
+    if (tone) urgencyDates[tone].push(dateOnlyToLocalDate(day.date));
+  }
 
   return (
     <div className="calendar-compact-selector">
@@ -66,13 +75,14 @@ export function CalendarCompactSelector({
 
       <Calendar
         value={selectedDate}
-        onSelect={(next) => {
-          if (next) onSelectDate(next);
-        }}
+        onSelect={(next) => onSelectDate(next ?? selectedDate)}
         month={visibleMonth}
         onMonthChange={onMonthChange}
-        modifiers={{ hasItems: hasItemsDates }}
-        modifiersClassNames={{ hasItems: "t2t-cal-day-has-items" }}
+        modifiers={{ hasItems: hasItemsDates, ...urgencyDates }}
+        modifiersClassNames={{
+          hasItems: "t2t-cal-day-has-items",
+          ...Object.fromEntries(tones.map((tone) => [tone, `tt-cal-day-${tone}`])),
+        }}
         labels={{
           labelDayButton: (date, modifiers) => {
             const dateOnly = localDateToDateOnly(date);
@@ -146,8 +156,14 @@ const compactSelectorCss = `
     width: 5px;
     height: 5px;
     border-radius: 999px;
-    background: ${dashboardColors.primary[500]};
+    background: var(--calendar-day-tone, var(--tt-brand-on-soft));
   }
+
+  .tt-cal-day-overdue { --calendar-day-tone: var(--tt-danger-on-soft); }
+  .tt-cal-day-soon { --calendar-day-tone: var(--tt-warning-on-soft); }
+  .tt-cal-day-later { --calendar-day-tone: var(--tt-brand-on-soft); }
+  .tt-cal-day-done { --calendar-day-tone: var(--tt-text-3); }
+  .tt-cal-day-event { --calendar-day-tone: var(--tt-ai-on-soft); }
 
   .t2t-cal-day[data-selected="true"].t2t-cal-day-has-items .t2t-cal-day-button::after {
     background: ${dashboardColors.text.inverse};

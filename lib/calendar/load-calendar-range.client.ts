@@ -29,28 +29,34 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-function narrowProjectDeadlineItem(raw: Record<string, unknown>): CalendarItem | null {
+function narrowDeadlineItem(raw: Record<string, unknown>): CalendarItem | null {
   const date = parseDateOnly(raw.date);
   if (!date) return null;
   if (!isNonEmptyString(raw.id)) return null;
-  if (!isNonEmptyString(raw.projectId)) return null;
   if (!isNonEmptyString(raw.title)) return null;
   if (!isNullableString(raw.clientName)) return null;
   if (!isNullableString(raw.status)) return null;
   if (!isNullableString(raw.priority)) return null;
   if (typeof raw.isOverdue !== "boolean") return null;
 
-  return {
-    kind: "project_deadline",
+  const fields = {
     id: raw.id,
     date,
-    projectId: raw.projectId,
     title: raw.title,
+    ...(typeof raw.clientId === "string" ? { clientId: raw.clientId } : {}),
     clientName: raw.clientName,
     status: raw.status,
     priority: raw.priority,
     isOverdue: raw.isOverdue,
   };
+  if (raw.kind === "project_deadline" && isNonEmptyString(raw.projectId)) {
+    return { ...fields, kind: "project_deadline", projectId: raw.projectId };
+  }
+  if (raw.kind === "task_deadline" && isNullableString(raw.projectId) &&
+    typeof raw.taskId === "number" && Number.isSafeInteger(raw.taskId) && raw.taskId > 0) {
+    return { ...fields, kind: "task_deadline", projectId: raw.projectId, taskId: raw.taskId };
+  }
+  return null;
 }
 
 function narrowManualEventItem(raw: Record<string, unknown>): CalendarItem | null {
@@ -96,7 +102,7 @@ function narrowCalendarItem(value: unknown): CalendarItem | null {
   if (typeof value !== "object" || value === null) return null;
   const raw = value as Record<string, unknown>;
 
-  if (raw.kind === "project_deadline") return narrowProjectDeadlineItem(raw);
+  if (raw.kind === "project_deadline" || raw.kind === "task_deadline") return narrowDeadlineItem(raw);
   if (raw.kind === "manual_event") return narrowManualEventItem(raw);
   return null;
 }

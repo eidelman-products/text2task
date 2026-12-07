@@ -30,8 +30,12 @@ function buildRecordingFakeClient(rows: unknown[], error: unknown = null) {
     },
     order(...args: unknown[]) {
       calls.push({ method: "order", args });
+      return builder;
+    },
+    range(from: number, to: number) {
+      calls.push({ method: "range", args: [from, to] });
       return Promise.resolve(
-        error ? { data: null, error } : { data: rows, error: null }
+        error ? { data: null, error } : { data: rows.slice(from, Math.min(to + 1, from + 300)), error: null }
       );
     },
   };
@@ -164,6 +168,14 @@ describe("loadDashboardTasksForUser - view filter contract", () => {
 });
 
 describe("loadDashboardTasksForUser - row shape and error handling", () => {
+  it("reads over 1,000 rows across short capped pages with a stable ID tiebreaker", async () => {
+    const source = Array.from({ length: 1201 }, (_, index) => ({ id: 1201 - index, created_at: "2027-01-01" }));
+    const { client, calls } = buildRecordingFakeClient(source);
+    const tasks = await loadDashboardTasksForUser({ supabase: client, userId: "user-1", view: "stats" });
+    expect(tasks.map(({ id }) => id)).toEqual(source.map(({ id }) => id));
+    expect(calls.filter(({ method }) => method === "order").map(({ args }) => args[0])).toEqual(["created_at", "id"]);
+    expect(calls.filter(({ method }) => method === "range").map(({ args }) => args[0])).toEqual([0, 300, 600, 900, 1200, 1201]);
+  });
   it("normalizes an embedded single-element clients/projects array into client/project fields", async () => {
     const { client } = buildRecordingFakeClient([
       {

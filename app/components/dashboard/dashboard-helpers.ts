@@ -176,6 +176,8 @@ export function normalizeTaskFromApi(rawItem: unknown): TaskRow {
       item.amount !== null && item.amount !== undefined
         ? String(item.amount)
         : "",
+    ...(typeof item.amount_value === "number" ? { amount_value: item.amount_value } : {}),
+    ...(typeof item.currency_code === "string" ? { currency_code: item.currency_code } : {}),
 
     deadline: displayDeadline,
     deadline_date: rawDeadlineDate,

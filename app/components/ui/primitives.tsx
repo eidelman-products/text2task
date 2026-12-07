@@ -35,8 +35,8 @@ export function Button({
   );
 }
 
-export function Card({ className = "", ...props }: ComponentProps<"div">) {
-  return <div {...props} className={`tt-card ${className}`} />;
+export function Card({ className = "", interactive = false, ...props }: ComponentProps<"div"> & { interactive?: boolean }) {
+  return <div {...props} className={`tt-card ${interactive ? "tt-interactive-surface " : ""}${className}`} />;
 }
 
 const statusLabels = {
@@ -80,6 +80,7 @@ type FieldProps = {
   label: string;
   hint?: string;
   error?: string;
+  hideLabel?: boolean;
 };
 
 function Field({
@@ -87,11 +88,12 @@ function Field({
   label,
   hint,
   error,
+  hideLabel,
   children,
 }: FieldProps & { id: string; children: ReactNode }) {
   return (
     <div className="tt-field">
-      <label htmlFor={id} dir="auto">{label}</label>
+      <label htmlFor={id} dir="auto" className={hideLabel ? "sr-only" : undefined}>{label}</label>
       {children}
       {hint && <span className="tt-field-message" id={`${id}-hint`} dir="auto">{hint}</span>}
       {error && <span className="tt-field-message tt-field-error" id={`${id}-error`} dir="auto">{error}</span>}
@@ -122,11 +124,15 @@ function useControlProps(
   };
 }
 
-export function Input({ label, hint, error, dir = "auto", ...props }: FieldProps & ComponentProps<"input">) {
+export function Input({ label, hint, error, hideLabel, leadingIcon, dir = "auto", ...props }:
+  FieldProps & ComponentProps<"input"> & { leadingIcon?: ReactNode }) {
   const control = useControlProps(props, { label, hint, error });
+  const input = <input {...props} {...control} dir={dir} />;
   return (
-    <Field id={control.id} label={label} hint={hint} error={error}>
-      <input {...props} {...control} dir={dir} />
+    <Field id={control.id} label={label} hint={hint} error={error} hideLabel={hideLabel}>
+      {leadingIcon ? <div className="tt-input-with-icon">
+        <span aria-hidden="true">{leadingIcon}</span>{input}
+      </div> : input}
     </Field>
   );
 }

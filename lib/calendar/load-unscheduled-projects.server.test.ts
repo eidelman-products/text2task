@@ -27,6 +27,10 @@ function buildFakeClient(data: Record<string, unknown>[] | null, error: unknown 
       calls.push({ method: "limit", args });
       return Promise.resolve({ data, error });
     },
+    range(from: number, to: number) {
+      calls.push({ method: "range", args: [from, to] });
+      return Promise.resolve({ data: data?.slice(from, to + 1) ?? null, error });
+    },
   };
 
   const client = {
@@ -85,16 +89,13 @@ describe("loadUnscheduledProjects - query scoping", () => {
     expect(calls).toContainEqual({ method: "limit", args: [10] });
   });
 
-  it("uses a default bounded limit when none is provided (never loads the user's full project history)", async () => {
-    const { client, calls } = buildFakeClient([]);
-
-    await loadUnscheduledProjects({ supabase: client, userId: USER_ID });
-
-    const limitCall = calls.find((call) => call.method === "limit");
-    expect(limitCall).toBeDefined();
-    expect(typeof limitCall?.args[0]).toBe("number");
-    expect(limitCall?.args[0] as number).toBeGreaterThan(0);
-    expect(limitCall?.args[0] as number).toBeLessThanOrEqual(100);
+  it("returns all unscheduled projects, with a stable ID tiebreaker", async () => {
+    const data = Array.from({ length: 1201 }, (_, id) => ({ id: `p${id}`, title: "Project" }));
+    const { client, calls } = buildFakeClient(data);
+    const result = await loadUnscheduledProjects({ supabase: client, userId: USER_ID });
+    expect(result.ok && result.items.map(({ id }) => id)).toEqual(data.map(({ id }) => id));
+    expect(calls).toContainEqual({ method: "order", args: ["id", { ascending: false }] });
+    expect(calls.filter(({ method }) => method === "range")).toHaveLength(4);
   });
 });
 

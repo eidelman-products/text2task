@@ -120,12 +120,12 @@ describe("CalendarAgendaItem — Project Deadline", () => {
     expect(screen.queryByText("Completed")).not.toBeInTheDocument();
   });
 
-  it("renders an Open Projects link to the Projects view", () => {
+  it("opens the matching project from its deadline", () => {
     const item = deadline({ id: "project:a", title: "Redesign site" });
     render(<CalendarAgendaItem item={item} onEditEvent={vi.fn()} />);
 
-    const link = screen.getByRole("link", { name: "Open Projects" });
-    expect(link).toHaveAttribute("href", "/dashboard?view=tasks");
+    const link = screen.getByRole("link", { name: "Open project" });
+    expect(link).toHaveAttribute("href", "/dashboard?view=tasks&projectId=p1");
   });
 });
 

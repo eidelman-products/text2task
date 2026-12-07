@@ -1,4 +1,5 @@
 import type { UnscheduledProjectCalendarItem } from "@/lib/calendar/calendar-types";
+import { readAllRows } from "@/lib/supabase/read-all-rows";
 
 /**
  * Matches the generic-client pattern documented in
@@ -15,6 +16,7 @@ interface UnscheduledFilterChain extends PromiseLike<CalendarQueryResult> {
   or(filters: string): this;
   order(column: string, options?: { ascending?: boolean }): this;
   limit(count: number): this;
+  range(from: number, to: number): this;
 }
 
 type LoadUnscheduledProjectsSupabaseLikeClient = {
@@ -58,8 +60,6 @@ function normalizeUnscheduledProjectRow(
   };
 }
 
-const DEFAULT_UNSCHEDULED_PROJECT_LIMIT = 50;
-
 /**
  * Active (non-archived, non-deleted), non-Done projects with no deadline
  * set, for the Unscheduled Projects panel -- per
@@ -71,7 +71,7 @@ const DEFAULT_UNSCHEDULED_PROJECT_LIMIT = 50;
 export async function loadUnscheduledProjects<Client>({
   supabase,
   userId,
-  limit = DEFAULT_UNSCHEDULED_PROJECT_LIMIT,
+  limit,
 }: {
   supabase: Client;
   userId: string;
@@ -86,7 +86,7 @@ export async function loadUnscheduledProjects<Client>({
   // row this panel exists to surface, so "not Done" is expressed as an
   // explicit not-Done-or-null OR, mirroring the same is_archived pattern
   // above rather than a bare `.neq()`.
-  const { data, error } = await client
+  const query = client
     .from("projects")
     .select(UNSCHEDULED_PROJECT_SELECT)
     .eq("user_id", userId)
@@ -94,8 +94,10 @@ export async function loadUnscheduledProjects<Client>({
     .or("is_archived.eq.false,is_archived.is.null")
     .is("deadline_date", null)
     .or("status.neq.Done,status.is.null")
-    .order("created_at", { ascending: false })
-    .limit(limit);
+    .order("created_at", { ascending: false }).order("id", { ascending: false });
+  const { data, error } = limit === undefined
+    ? await readAllRows((from, to) => query.range(from, to))
+    : await query.limit(limit);
 
   if (error) {
     return { ok: false, status: 500, error: "Could not load unscheduled projects." };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, StatusPill } from "@/app/components/ui/primitives";
 import { ClientAvatar } from "@/app/components/ui/client-avatar";
 import { Dialog } from "@/app/components/ui/dialog";
@@ -104,7 +104,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
 
   function actions(project: TaskProjectGroup) {
     return (
-      <Button variant="text" size="sm" className="tt-project-overflow"
+      <Button variant="text" size="sm" className="tt-project-overflow tt-surface-control"
         aria-label={`More actions for ${project.projectTitle}`}
         aria-haspopup="dialog" onClick={() => setActionKey(project.key)}>
         ⋯
@@ -115,7 +115,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
   function selectionControl(project: TaskProjectGroup) {
     const selected = project.taskIds.filter((id) => selection.has(id)).length;
     return (
-      <input type="checkbox" className="tt-focus tt-project-checkbox"
+      <input type="checkbox" className="tt-focus tt-project-checkbox tt-surface-control"
         aria-label={`Select ${project.projectTitle}`}
         checked={selected > 0 && selected === project.taskIds.length}
         ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < project.taskIds.length; }}
@@ -127,10 +127,6 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
   function move(project: TaskProjectGroup, destination: (typeof PROJECT_STATUSES)[number]) {
     if (archived || props.busy || !project.project_id || props.savingTaskIds[project.primaryTask.id]) return;
     if (getProjectBoardStatus(project.status) !== destination.id) props.onMove(project, destination.value);
-  }
-
-  function openFromRow(event: MouseEvent, project: TaskProjectGroup) {
-    if (event.target instanceof Element && !event.target.closest("button, input, a")) onOpen(project);
   }
 
   return (
@@ -210,7 +206,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
                 <h2 className="tt-project-group" data-urgency={group.id}>{group.label} · {group.projects.length}</h2>
                 <ul>
                   {group.projects.map((project) => (
-                    <li className="tt-project-row tt-project-list-item" key={project.key} onClick={(event) => openFromRow(event, project)}>
+                    <li className="tt-project-row tt-project-list-item tt-interactive-surface" key={project.key}>
                       {selectionControl(project)}
                       <ProjectIdentity project={project} onOpen={onOpen} />
                       <div className="tt-project-status"><StatusPill status={getProjectBoardStatus(project.status)} /></div>
@@ -265,10 +261,9 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
                       const canDrag = !archived && !props.busy && Boolean(project.project_id) && !props.savingTaskIds[project.primaryTask.id];
                       const deadline = parseStoredDeadline(getProjectDeadline(project));
                       return (
-                        <Card key={project.key} className="tt-project-board-card"
+                        <Card key={project.key} className="tt-project-board-card" interactive
                           data-overdue={Boolean(destination.id !== "done" && deadline && deadline < today) || undefined}
                           draggable={canDrag}
-                          onClick={(event) => openFromRow(event, project)}
                           onDragStart={(event) => {
                             if (!canDrag) { event.preventDefault(); return; }
                             event.dataTransfer.setData(DRAG_TYPE, project.key);
@@ -347,7 +342,7 @@ function ProjectIdentity({ project, onOpen }: { project: TaskProjectGroup; onOpe
     <div className="tt-project-identity">
       <ClientAvatar name={project.clientName} clientId={project.project?.client_id || project.primaryTask.client?.id} />
       <div className="tt-project-identity-copy">
-        <Button variant="text" size="sm" className="tt-project-name"
+        <Button variant="text" size="sm" className="tt-project-name tt-surface-target"
           aria-label={`Open ${project.projectTitle}`} onClick={() => onOpen(project)}>
           {project.projectTitle}
         </Button>

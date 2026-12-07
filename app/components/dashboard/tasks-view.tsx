@@ -70,6 +70,7 @@ type TasksViewProps = {
   statsTasks: TaskRow[];
   highlightedTaskId?: number | null;
   initialProjectId?: string | null;
+  shareProjectEntry?: string | null;
   onArchiveViewChange: (value: TaskArchiveView) => void;
   onSearchTermChange: (value: string) => void;
   onStatusFilterChange: (value: ProjectStatus | "all") => void;
@@ -138,6 +139,7 @@ export default function TasksView({
   statsTasks,
   highlightedTaskId,
   initialProjectId,
+  shareProjectEntry,
   onArchiveViewChange,
   onSearchTermChange,
   onStatusFilterChange,
@@ -266,6 +268,18 @@ export default function TasksView({
   const projectUpdateState = useProjectUpdate(setQuotaNotice);
   const projectUpdateHistoryState = useProjectUpdateHistory();
   const shareLink = useShareLink();
+  const openedShareEntry = useRef<string | null>(null);
+  const openSharePanel = shareLink.openPanel;
+
+  useEffect(() => {
+    if (!clientShareEnabled || !shareProjectEntry || detailProject?.project_id !== shareProjectEntry ||
+      openedShareEntry.current === shareProjectEntry) return;
+    const frame = requestAnimationFrame(() => {
+      openedShareEntry.current = shareProjectEntry;
+      openSharePanel(detailProject);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [clientShareEnabled, detailProject, openSharePanel, shareProjectEntry]);
 
   useEffect(() => {
     if (isLoadingTasks) return;

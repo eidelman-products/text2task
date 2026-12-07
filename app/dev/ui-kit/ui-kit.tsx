@@ -51,6 +51,7 @@ function KitSection({ title, children }: { title: string; children: ReactNode })
 
 export default function UiKit() {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [surfaceSelected, setSurfaceSelected] = useState(false);
 
   return (
     <main className="tt-kit">
@@ -79,6 +80,17 @@ export default function UiKit() {
           <Button variant="secondary" size="lg">Large</Button>
           <Button disabled>Disabled</Button>
           <Button loading>Saving…</Button>
+        </div>
+      </KitSection>
+      <KitSection title="Interactive surfaces">
+        <div className="tt-kit-grid">
+          <Card interactive>
+            <Button className="tt-surface-target" variant={surfaceSelected ? "primary" : "text"}
+              aria-pressed={surfaceSelected} onClick={() => setSurfaceSelected((value) => !value)}>
+              Select project card
+            </Button>
+          </Card>
+          <Card>Read-only summary</Card>
         </div>
       </KitSection>
       <KitSection title="Status, deadlines and progress">

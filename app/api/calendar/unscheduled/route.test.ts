@@ -19,8 +19,8 @@ const tableClient = {
       order() {
         return chain;
       },
-      limit() {
-        return Promise.resolve({ data: tableResponse.data, error: tableResponse.error ?? null });
+      range(from: number, to: number) {
+        return Promise.resolve({ data: tableResponse.data?.slice(from, to + 1) ?? null, error: tableResponse.error ?? null });
       },
     };
 

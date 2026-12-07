@@ -18,10 +18,17 @@ export type ProjectDeadlineCalendarItem = {
   date: DateOnly;
   projectId: string;
   title: string;
+  clientId?: string | null;
   clientName: string | null;
   status: string | null;
   priority: string | null;
   isOverdue: boolean;
+};
+
+export type TaskDeadlineCalendarItem = Omit<ProjectDeadlineCalendarItem, "kind" | "projectId"> & {
+  kind: "task_deadline";
+  taskId: number;
+  projectId: string | null;
 };
 
 export type ManualCalendarEventItem = {
@@ -58,7 +65,8 @@ export type ManualCalendarEventItem = {
   clientName: string | null;
 };
 
-export type CalendarItem = ProjectDeadlineCalendarItem | ManualCalendarEventItem;
+export type CalendarDeadlineItem = ProjectDeadlineCalendarItem | TaskDeadlineCalendarItem;
+export type CalendarItem = CalendarDeadlineItem | ManualCalendarEventItem;
 
 /** An active project with no deadline, for the Unscheduled Projects panel. */
 export type UnscheduledProjectCalendarItem = {

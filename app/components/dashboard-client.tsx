@@ -11,8 +11,7 @@ import { trackBeginCheckout } from "@/lib/analytics/events";
 import ExtractWorkspace from "./dashboard/extract-workspace";
 import DashboardShell from "./dashboard/dashboard-shell";
 import DashboardSidebarProfile from "./dashboard/dashboard-sidebar-profile";
-import FirstRunDashboard from "./dashboard/first-run-dashboard";
-import DashboardOverviewV3 from "./dashboard/overview-v3/dashboard-overview-v3";
+import { TodayWorkspace } from "./dashboard/today/today-workspace";
 import {
   type TaskPriorityFilter,
   type TaskSortOption,
@@ -22,18 +21,16 @@ import type { TaskProjectGroup } from "./dashboard/tasks/task-types";
 import { ProjectUpdateError, requestProjectUpdate, useProjectStatusMove } from "./dashboard/projects/use-project-status-move";
 import { showToast } from "@/app/components/ui/toast";
 import type { ProjectBudgetEdit } from "@/lib/tasks/project-edits";
-import { getIncomeAnalytics } from "@/lib/tasks/get-income-analytics";
-import { buildPriorityProjectSummary } from "./dashboard/overview-v3/dashboard-priority-work-utils";
 import {
   buildTaskCopyText,
   escapeCsvValue,
-  getPaidCompletedProgress,
   normalizeTaskFromApi,
 } from "./dashboard/dashboard-helpers";
 import {
   DEFAULT_DASHBOARD_WORKSPACE_VIEW,
   getDashboardWorkspaceHref,
   getDashboardWorkspaceViewLabel,
+  getProjectPageHref,
   type DashboardWorkspaceView,
 } from "@/lib/dashboard/workspace-navigation";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
@@ -71,13 +68,6 @@ type TasksSnapshot = {
   activeTasks: TaskRow[];
   archivedTasks: TaskRow[];
   statsTasks: TaskRow[];
-  savedWork: SavedWorkState | null;
-};
-
-type SavedWorkState = {
-  projectCount: number;
-  taskCount: number;
-  hasSavedWork: boolean;
 };
 
 type ProjectUpdateAppliedResult = {
@@ -105,10 +95,6 @@ type ProjectTaskSnapshotPatch = {
 type DashboardTaskSnapshotPatch = {
   tasks: TaskRow[];
 };
-
-function isDoneTask(task: TaskRow) {
-  return String(task.status || "").trim().toLowerCase() === "done";
-}
 
 function isDeletedTask(task: TaskRow) {
   return Boolean(task.deleted_at);
@@ -330,27 +316,11 @@ async function fetchTasksSnapshot(
 
   const normalizeRows = (rows: unknown) =>
     Array.isArray(rows) ? rows.map(normalizeTaskFromApi) : [];
-  const rawSavedWork =
-    data.savedWork && typeof data.savedWork === "object"
-      ? data.savedWork
-      : null;
-  const projectCount = Number(rawSavedWork?.projectCount);
-  const taskCount = Number(rawSavedWork?.taskCount);
-  const normalizedSavedWork =
-    Number.isFinite(projectCount) && Number.isFinite(taskCount)
-      ? {
-          projectCount,
-          taskCount,
-          hasSavedWork: projectCount > 0 || taskCount > 0,
-        }
-      : null;
-
   return {
     tasks: normalizeRows(data.tasks),
     activeTasks: normalizeRows(data.activeTasks),
     archivedTasks: normalizeRows(data.archivedTasks),
     statsTasks: normalizeRows(data.statsTasks),
-    savedWork: normalizedSavedWork,
   };
 }
 
@@ -371,7 +341,6 @@ export default function DashboardClient({
 
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [allTasksForStats, setAllTasksForStats] = useState<TaskRow[]>([]);
-  const [savedWork, setSavedWork] = useState<SavedWorkState | null>(null);
   const [archiveView, setArchiveView] = useState<TaskArchiveView>("active");
 
   const [isLoadingTasks, setIsLoadingTasks] = useState(true);
@@ -387,6 +356,7 @@ export default function DashboardClient({
     initialTaskId
   );
   const [projectEntry, setProjectEntry] = useState(initialProjectId);
+  const [shareProjectEntry, setShareProjectEntry] = useState<string | null>(null);
 
   const [savingTaskIds, setSavingTaskIds] = useState<Record<number, boolean>>(
     {}
@@ -418,39 +388,6 @@ export default function DashboardClient({
         ? { eventName: "tasks_viewed", route: "/dashboard" }
         : { eventName: "dashboard_viewed", route: "/dashboard" }
   );
-
-  const completedTasksForStats = useMemo(
-    () =>
-      allTasksForStats.filter(
-        (task) => isDoneTask(task) || Boolean(task.completed_at)
-      ),
-    [allTasksForStats]
-  );
-
-  const stats = useMemo(() => {
-    const total = activeTasksForStats.length;
-    const high = activeTasksForStats.filter(
-      (task) => String(task.priority || "").trim().toLowerCase() === "high"
-    ).length;
-    const open = activeTasksForStats.filter((task) => !isDoneTask(task)).length;
-    const done = completedTasksForStats.length;
-
-    return { total, high, open, done };
-  }, [activeTasksForStats, completedTasksForStats]);
-
-  const incomeAnalytics = useMemo(
-    () => getIncomeAnalytics(visibleStatsTasks),
-    [visibleStatsTasks]
-  );
-
-  const progressStats = useMemo(
-    () => getPaidCompletedProgress(visibleStatsTasks),
-    [visibleStatsTasks]
-  );
-
-  const priorityWork = useMemo(() => {
-    return buildPriorityProjectSummary(activeTasksForStats);
-  }, [activeTasksForStats]);
 
   const { pending: pendingProjectStatuses, move: moveProjectStatus } = useProjectStatusMove((projectId, fields) => {
     const patch = {
@@ -490,7 +427,10 @@ export default function DashboardClient({
     if (nav !== "tasks" && new URLSearchParams(window.location.search).has("projectId")) {
       window.history.replaceState(null, "", getDashboardWorkspaceHref(nav));
     }
-    if (nav !== "tasks") setProjectEntry(null);
+    if (nav !== "tasks") {
+      setProjectEntry(null);
+      setShareProjectEntry(null);
+    }
     setIsMobileSidebarOpen(false);
   }
 
@@ -530,7 +470,6 @@ export default function DashboardClient({
         statsTasks: mappedStatsTasks,
         activeTasks: mappedActiveTasks,
         archivedTasks: mappedArchivedTasks,
-        savedWork: mappedSavedWork,
       } = await fetchTasksSnapshot(viewOverride);
 
       const pendingDashboardSnapshot = dashboardTaskSnapshotRef.current;
@@ -574,7 +513,6 @@ export default function DashboardClient({
 
       setTasks(nextTasks);
       setAllTasksForStats(nextStatsTasks);
-      setSavedWork(mappedSavedWork);
 
       if (pendingDashboardSnapshot) {
         dashboardTaskSnapshotRef.current = null;
@@ -784,11 +722,6 @@ export default function DashboardClient({
         ),
       })
     );
-    setSavedWork((current) => ({
-      projectCount: Math.max(current?.projectCount ?? 0, 1),
-      taskCount: (current?.taskCount ?? 0) + cleanRows.length,
-      hasSavedWork: true,
-    }));
 
     toast.success("Tasks saved", {
       description:
@@ -1029,32 +962,23 @@ export default function DashboardClient({
   }
 
   function renderDashboard() {
-    const showFirstRunDashboard =
-      !isLoadingTasks && savedWork?.hasSavedWork === false;
-
     return (
       <div className="dashboard-page-root" style={dashboardPageRootStyle}>
         <style>{dashboardResponsiveCss}</style>
-
-        {showFirstRunDashboard ? (
-          <FirstRunDashboard
-            onExtractFirstRequest={() => handleNavChange("extract")}
-            onTryExample={() => handleNavChange("extract")}
-          />
-        ) : (
-          <DashboardOverviewV3
-            openTasks={stats.open}
-            highPriority={stats.high}
-            doneTasks={stats.done}
-            progress={progressStats}
-            priorityWork={priorityWork}
-            activeTasks={activeTasksForStats}
-            analytics={incomeAnalytics}
-            userEmail={email}
-            onGoToExtract={() => handleNavChange("extract")}
-            onGoToTasks={() => handleNavChange("tasks")}
-          />
-        )}
+        <TodayWorkspace email={email} tasks={activeTasksForStats} tasksLoading={isLoadingTasks}
+          tasksError={tasksError} clientShareEnabled={clientShareEnabled} onSearch={(query) => {
+            handleNavChange("tasks");
+            setSearchTerm(query);
+          }}
+          onMarkTaskDone={(id) => updateTaskField(id, "status", "Done")}
+          onMarkProjectDone={(id) => updateProjectField(id, "status", "Done")}
+          onShareProject={(id) => {
+            handleArchiveViewChange("active");
+            setProjectEntry(id);
+            setShareProjectEntry(id);
+            window.history.replaceState(null, "", getProjectPageHref(id));
+            handleNavChange("tasks");
+          }} />
       </div>
     );
   }
@@ -1099,6 +1023,7 @@ export default function DashboardClient({
             statsTasks={allTasksForStats}
             highlightedTaskId={highlightedTaskId}
             initialProjectId={projectEntry}
+            shareProjectEntry={shareProjectEntry}
             onArchiveViewChange={handleArchiveViewChange}
             onSearchTermChange={setSearchTerm}
             onStatusFilterChange={setStatusFilter}
