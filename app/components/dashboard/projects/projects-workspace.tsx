@@ -118,9 +118,9 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
     return (
       <input type="checkbox" className="tt-focus tt-project-checkbox"
         aria-label={`Select ${project.projectTitle}`}
-        checked={selected === project.taskIds.length}
+        checked={selected > 0 && selected === project.taskIds.length}
         ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < project.taskIds.length; }}
-        disabled={props.busy} onChange={() => onSelect(project)}
+        disabled={props.busy || !project.taskIds.length} onChange={() => onSelect(project)}
       />
     );
   }
@@ -138,7 +138,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
     <>
       <header className="tt-projects-header">
         <div className="tt-projects-heading-group">
-          <h1 className="tt-heading">Projects</h1>
+          <h1 id="projects-title" tabIndex={-1} className="tt-heading">Projects</h1>
           <div role="group" aria-label="Project scope" className="tt-projects-segment">
             {scopes.map(({ key, label, count }) => (
               <Button key={key} variant="text" size="sm" aria-pressed={scope === key} onClick={() => props.onScope(key)}>
@@ -267,7 +267,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
                       const deadline = parseDateOnly(project.deadline_date);
                       return (
                         <Card key={project.key} className="tt-project-board-card"
-                          data-overdue={Boolean(deadline && deadline < today) || undefined}
+                          data-overdue={Boolean(destination.id !== "done" && deadline && deadline < today) || undefined}
                           draggable={canDrag}
                           onClick={(event) => openFromRow(event, project)}
                           onDragStart={(event) => {
@@ -359,10 +359,12 @@ function ProjectIdentity({ project, onOpen }: { project: TaskProjectGroup; onOpe
 }
 
 function ProjectDeadline({ project, today, showDate }: { project: TaskProjectGroup; today: DateOnly; showDate?: boolean }) {
-  const date = showDate ? parseDateOnly(project.deadline_date) : null;
+  const completed = getProjectBoardStatus(project.status) === "done";
+  const date = showDate && !completed ? parseDateOnly(project.deadline_date) : null;
   return (
     <>
-      <DeadlineBadge deadline={project.deadline_date || project.deadline_original_text || project.deadline || null} today={today} />
+      <DeadlineBadge deadline={project.deadline_date || project.deadline_original_text || project.deadline || null}
+        today={today} completed={completed} />
       {date && <span className="tt-project-calendar-date">{listDate.format(dateOnlyToLocalDate(date))}</span>}
     </>
   );

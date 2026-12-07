@@ -22,9 +22,25 @@ export function getDeadlineBadge(deadline: DateOnly, today: DateOnly) {
   return { urgency: soon ? "soon" : "later", label: `${relative} · ${absolute}` };
 }
 
-export function DeadlineBadge({ deadline, today }: { deadline: string | null; today?: DateOnly }) {
+const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const calendarDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+export function DeadlineBadge({ deadline, today, completed = false, emptyLabel = "No deadline", showCalendarDate = false }: {
+  deadline: string | null;
+  today?: DateOnly;
+  completed?: boolean;
+  emptyLabel?: string;
+  showCalendarDate?: boolean;
+}) {
   const date = parseDateOnly(deadline);
-  if (!date) return <span className="tt-deadline" dir="auto">{deadline?.trim() || "No deadline"}</span>;
+  if (completed) {
+    return (
+      <span className="tt-deadline">
+        Completed{date && <> · <time dateTime={date} title={`Deadline: ${formatDateOnlyForA11y(date)}`}>{shortDate.format(dateOnlyToLocalDate(date))}</time></>}
+      </span>
+    );
+  }
+  if (!date) return <span className="tt-deadline" dir="auto">{deadline?.trim() || emptyLabel}</span>;
   const { urgency, label } = getDeadlineBadge(date, today ?? todayDateOnly());
 
   return (
@@ -34,7 +50,7 @@ export function DeadlineBadge({ deadline, today }: { deadline: string | null; to
       dateTime={date}
       title={formatDateOnlyForA11y(date)}
     >
-      {label}
+      {showCalendarDate ? `${label.split(" · ")[0]} · ${calendarDate.format(dateOnlyToLocalDate(date))}` : label}
     </time>
   );
 }

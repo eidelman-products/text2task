@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import { parseAmount } from "@/lib/tasks/parse-amount";
+import { projectBudgetEditSchema } from "@/lib/tasks/project-edits";
 import {
   normalizeEmbeddedRelation,
   type EmbeddedClientRow,
@@ -19,9 +20,20 @@ const UpdateProjectSchema = z.object({
     "status",
     "client_name",
     "contact_name",
+    "phone",
+    "email",
+    "notes",
   ]),
   value: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
-});
+  budget: projectBudgetEditSchema.optional(),
+}).refine(({ field, budget }) => !budget || field === "amount");
+
+function staleBudgetResponse() {
+  return NextResponse.json(
+    { code: "STALE_PROJECT_BUDGET", error: "The budget changed. Close this editor and reopen it to review the latest budget." },
+    { status: 409 },
+  );
+}
 
 function normalizeText(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -125,7 +137,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { projectId, field, value } = parsed.data;
+    const { projectId, field, value, budget } = parsed.data;
 
     const supabase = await createClient();
 
@@ -203,6 +215,22 @@ export async function POST(req: NextRequest) {
       const normalizedInput = normalizeAmountInput(value);
       const parsedAmount = parseAmount(normalizedInput);
 
+      if (budget) {
+        if (normalizedInput !== null && (!parsedAmount.matched || parsedAmount.currencyCode)) {
+          return NextResponse.json(
+            { code: "INVALID_REQUEST", error: "Enter a numeric budget and choose its currency separately." },
+            { status: 400 },
+          );
+        }
+
+        const expected = budget.expected;
+        if (existingProject.amount !== expected.amount ||
+          existingProject.amount_value !== expected.amountValue ||
+          existingProject.currency_code !== expected.currencyCode) {
+          return staleBudgetResponse();
+        }
+      }
+
       updateData.amount =
         parsedAmount.displayAmount ??
         (typeof normalizedInput === "string"
@@ -212,7 +240,10 @@ export async function POST(req: NextRequest) {
             : null);
 
       updateData.amount_value = parsedAmount.amountValue;
-      updateData.currency_code = parsedAmount.currencyCode;
+      updateData.currency_code = normalizedInput === null ? null : budget ? budget.currencyCode : parsedAmount.currencyCode;
+      if (budget && parsedAmount.amountValue !== null && budget.currencyCode) {
+        updateData.amount = `${parsedAmount.amountValue} ${budget.currencyCode}`;
+      }
     }
 
     if (field === "deadline") {
@@ -271,6 +302,28 @@ export async function POST(req: NextRequest) {
       updateData.contact_name = nextContactName;
     }
 
+    if (field === "phone" || field === "email" || field === "notes") {
+      if (!existingProject.client_id) {
+        return NextResponse.json(
+          { code: "INVALID_REQUEST", error: "This project has no linked client." }, { status: 400 },
+        );
+      }
+
+      const { data: client, error } = await supabase.from("clients")
+        .update({ [field]: normalizeNullableText(value) })
+        .eq("id", existingProject.client_id)
+        .eq("user_id", user.id)
+        .select("id, name, contact_name, phone, email, notes")
+        .single();
+
+      if (error || !client) {
+        return NextResponse.json(
+          { code: "NOT_FOUND", error: "Could not update the linked client." }, { status: 404 },
+        );
+      }
+      return NextResponse.json({ success: true, project: { ...existingProject, client } });
+    }
+
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json(
         { code: "INVALID_REQUEST", error: "Unsupported project field" },
@@ -282,16 +335,30 @@ export async function POST(req: NextRequest) {
       field !== "client_name" && field !== "contact_name";
 
     if (isSimpleProjectField) {
-      const { data: updatedProject, error: projectUpdateError } = await supabase
+      let query = supabase
         .from("projects")
         .update(updateData)
         .eq("id", projectId)
         .eq("user_id", user.id)
-        .is("deleted_at", null)
+        .is("deleted_at", null);
+
+      if (budget) {
+        // Match the reviewed fields in the UPDATE itself so a concurrent AI
+        // apply or another tab cannot overwrite a budget we did not review.
+        const { amount, amountValue, currencyCode } = budget.expected;
+        query = amount === null ? query.is("amount", null) : query.eq("amount", amount);
+        query = amountValue === null ? query.is("amount_value", null) : query.eq("amount_value", amountValue);
+        query = currencyCode === null ? query.is("currency_code", null) : query.eq("currency_code", currencyCode);
+      }
+
+      const { data: updatedProject, error: projectUpdateError } = await query
         .select("*")
         .single();
 
       if (projectUpdateError || !updatedProject) {
+        if (budget && (projectUpdateError?.code === "PGRST116" || (!projectUpdateError && !updatedProject))) {
+          return staleBudgetResponse();
+        }
         console.error("Project update error");
 
         if (projectUpdateError?.code === "PGRST116" || !updatedProject) {

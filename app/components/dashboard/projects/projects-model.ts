@@ -1,5 +1,6 @@
 import type { TaskPriorityFilter, TaskSortOption } from "../task-filters";
-import type { TaskProjectGroup } from "../tasks/task-types";
+import type { TaskProjectGroup, TaskRow } from "../tasks/task-types";
+import { buildTaskProjectGroups } from "../tasks/task-utils";
 import { matchesTaskSearch } from "../task-filters";
 import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
 import { compareDateOnly, dateOnlyToLocalDate, parseDateOnly, type DateOnly } from "@/lib/tasks/date-only";
@@ -36,6 +37,27 @@ export function getProjectBoardStatus(value: string): ProjectStatus {
 export function getProjectClientKey(project: TaskProjectGroup) {
   const id = project.project?.client_id || project.primaryTask.client?.id;
   return id ? `id:${id}` : `name:${project.clientName.trim().toLowerCase()}`;
+}
+
+export function buildWorkspaceProjectGroups(tasks: TaskRow[], statsTasks: TaskRow[], archived: boolean) {
+  const groups = buildTaskProjectGroups(tasks.filter(({ project }) => !project?.deleted_at &&
+    (archived || !project?.is_archived)));
+  const known = new Set(groups.map(({ project_id }) => project_id));
+  const anchors: TaskRow[] = [];
+  for (const task of statsTasks) {
+    const project = task.project;
+    if (!project?.id || project.deleted_at || Boolean(project.is_archived) !== archived || known.has(project.id)) continue;
+    // Stats retain soft-deleted tasks. Use their owned project data to keep
+    // the project reachable after the last task is removed.
+    known.add(project.id);
+    anchors.push(task);
+  }
+  return [
+    ...groups,
+    ...buildTaskProjectGroups(anchors).map((group) => ({
+      ...group, tasks: [], taskIds: [], subtasks: [], subtaskCount: 0, completedSubtaskCount: 0,
+    })),
+  ];
 }
 
 type ProjectFilters = {
@@ -95,14 +117,19 @@ const DEADLINE_GROUPS = [
   { id: "week", label: "This week" },
   { id: "later", label: "Later" },
   { id: "none", label: "No deadline" },
+  { id: "completed", label: "Completed" },
 ] as const;
 
 export function groupProjectsByDeadline(projects: TaskProjectGroup[], today: DateOnly) {
   const base = dateOnlyToLocalDate(today);
   const entries: Record<(typeof DEADLINE_GROUPS)[number]["id"], TaskProjectGroup[]> = {
-    overdue: [], week: [], later: [], none: [],
+    overdue: [], week: [], later: [], none: [], completed: [],
   };
   for (const project of projects) {
+    if (getProjectBoardStatus(project.status) === "done") {
+      entries.completed.push(project);
+      continue;
+    }
     const date = parseDateOnly(project.deadline_date);
     if (!date) {
       entries.none.push(project);

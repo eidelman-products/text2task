@@ -46,6 +46,19 @@ function getHistoryErrorMessage(status: number, fallback?: string) {
   return fallback || "Could not load update history. Please try again.";
 }
 
+export async function fetchProjectUpdateHistory(projectId: string, signal?: AbortSignal) {
+  const response = await fetch(
+    `/api/project-updates/history?projectId=${encodeURIComponent(projectId)}`,
+    { signal, cache: "no-store" },
+  );
+  const payload: ProjectUpdateHistoryApiResponse | null = await response.json().catch(() => null);
+  if (!response.ok || !payload?.ok) {
+    const fallback = payload && "error" in payload ? payload.error : undefined;
+    throw new Error(getHistoryErrorMessage(response.status, fallback));
+  }
+  return payload;
+}
+
 export function useProjectUpdateHistory() {
   const [state, setState] = useState<ProjectUpdateHistoryState>({
     isOpen: false,
@@ -84,17 +97,7 @@ export function useProjectUpdateHistory() {
     }));
 
     try {
-      const response = await fetch(
-        `/api/project-updates/history?projectId=${encodeURIComponent(projectId)}`
-      );
-      const payload = (await response.json().catch(() => null)) as
-        | ProjectUpdateHistoryApiResponse
-        | null;
-
-      if (!response.ok || !payload?.ok) {
-        const fallback = payload && "error" in payload ? payload.error : undefined;
-        throw new Error(getHistoryErrorMessage(response.status, fallback));
-      }
+      const payload = await fetchProjectUpdateHistory(projectId);
 
       setState((current) => ({
         ...current,

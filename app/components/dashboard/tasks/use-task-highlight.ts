@@ -11,8 +11,8 @@ export function useTaskHighlight({
   groupedTasks,
 }: UseTaskHighlightArgs) {
   const [flashTaskId, setFlashTaskId] = useState<number | null>(null);
-  const taskRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const registerTaskNode = useCallback((taskIds: number[], node: HTMLDivElement | null) => {
+  const taskRefs = useRef<Record<number, HTMLElement | null>>({});
+  const registerTaskNode = useCallback((taskIds: number[], node: HTMLElement | null) => {
     for (const id of taskIds) {
       if (node) taskRefs.current[id] = node;
       else delete taskRefs.current[id];

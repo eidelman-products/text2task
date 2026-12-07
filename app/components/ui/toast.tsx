@@ -10,3 +10,7 @@ export function showToast(message: string, tone: ToastTone = "info", options?: E
     className: `tt-toast ${options?.className ?? ""}`,
   });
 }
+
+export function dismissToast(id: string | number) {
+  toast.dismiss(id);
+}

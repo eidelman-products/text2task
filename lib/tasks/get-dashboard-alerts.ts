@@ -1,4 +1,5 @@
 import { getDeadlineUi } from "./get-deadline-ui";
+import { normalizeCanonicalTaskStatus } from "./canonical-task-status";
 
 export type DashboardTaskLike = {
   id: number;
@@ -111,7 +112,7 @@ function getAmount(task: DashboardTaskLike, usesProjectDeadline: boolean) {
 }
 
 function isDone(value?: string | null) {
-  return String(value || "").trim().toLowerCase() === "done";
+  return normalizeCanonicalTaskStatus(value) === "done";
 }
 
 function hasExplicitTaskDeadline(task: DashboardTaskLike) {

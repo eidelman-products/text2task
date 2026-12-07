@@ -1,16 +1,23 @@
 import { useRef, useState } from "react";
 import { showToast } from "@/app/components/ui/toast";
+import type { ProjectBudgetEdit } from "@/lib/tasks/project-edits";
 
-export async function requestProjectUpdate(projectId: string, field: string, value: string) {
+export class ProjectUpdateError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
+export async function requestProjectUpdate(projectId: string, field: string, value: string, budget?: ProjectBudgetEdit): Promise<unknown> {
   const response = await fetch("/api/projects/update", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, field, value }),
+    body: JSON.stringify({ projectId, field, value, budget }),
   });
 
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(typeof data?.error === "string" ? data.error : "Could not update the project.");
+    throw new ProjectUpdateError(typeof data?.error === "string" ? data.error : "Could not update the project.", response.status);
   }
 
   return data?.project ?? null;

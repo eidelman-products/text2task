@@ -46,11 +46,11 @@ const statusLabels = {
   done: "Done",
 };
 
-export function StatusPill({ status }: { status: keyof typeof statusLabels }) {
+export function StatusPill({ status, label }: { status: keyof typeof statusLabels; label?: string }) {
   return (
     <span className="tt-status" data-status={status}>
       <span className="tt-status-dot" aria-hidden="true" />
-      {statusLabels[status]}
+      {label ?? statusLabels[status]}
     </span>
   );
 }

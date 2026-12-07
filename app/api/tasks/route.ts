@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import { parseAmount } from "@/lib/tasks/parse-amount";
+import { addProjectTaskSchema } from "@/lib/tasks/project-edits";
 import {
   dashboardTasksNoStoreHeaders,
   loadDashboardTasksForUser,
@@ -894,6 +895,49 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+
+    if (body?.action === "add_project_task") {
+      const parsed = addProjectTaskSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ code: "INVALID_REQUEST", error: "Enter a task title and a valid project." }, { status: 400 });
+      }
+
+      const { projectId, task, deadline } = parsed.data;
+      const { data: project, error: lookupError } = await supabase
+        .from("projects")
+        .select("id, client_id, client_name, contact_name, is_archived")
+        .eq("id", projectId)
+        .eq("user_id", user.id)
+        .is("deleted_at", null)
+        .single();
+
+      if (lookupError || !project) {
+        return NextResponse.json({ code: "NOT_FOUND", error: "Project not found." }, { status: 404 });
+      }
+      if (project.is_archived) {
+        return NextResponse.json({ code: "PROJECT_ARCHIVED", error: "Restore this project before adding tasks." }, { status: 409 });
+      }
+
+      const { data: saved, error } = await supabase.from("tasks").insert({
+        user_id: user.id,
+        project_id: project.id,
+        client_id: project.client_id,
+        client_name: project.client_name,
+        contact_name: project.contact_name,
+        task_title: task,
+        status: "New",
+        priority: "Medium",
+        source: "manual",
+        deadline_text: deadline || null,
+        deadline_date: parseDeadline(deadline ?? "").deadlineDate,
+        is_archived: false,
+      }).select("id").single();
+
+      if (error || !saved) {
+        return NextResponse.json({ code: "INTERNAL_ERROR", error: "Could not add the task." }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, taskId: saved.id }, { status: 201 });
+    }
 
     if (isProjectCreateRequest(body)) {
       try {

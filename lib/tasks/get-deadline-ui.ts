@@ -1,6 +1,7 @@
 import { parseDeadline } from "./parse-deadline";
 import { formatDeadline } from "./format-deadline";
 import { dateOnlyToLocalDate, parseDateOnly } from "./date-only";
+import { normalizeCanonicalTaskStatus } from "./canonical-task-status";
 
 export type DeadlineUiTone =
   | "neutral"
@@ -68,7 +69,7 @@ export function getDeadlineUi(
   deadlineDate?: string | null,
   status?: string | null
 ): DeadlineUiMeta {
-  const normalizedStatus = (status || "").trim().toLowerCase();
+  const normalizedStatus = normalizeCanonicalTaskStatus(status);
   const rawText = (deadlineText || "").trim();
 
   const parsedFromText = rawText ? parseDeadline(rawText) : null;
