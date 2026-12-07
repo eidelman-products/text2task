@@ -170,7 +170,12 @@ export function formatProjectBudget({ project, tasks }: TaskProjectGroup) {
   return typeof budget === "string" ? budget : formatMoney(budget.value, budget.currency);
 }
 
-export function getProjectBudget({ project, tasks }: Pick<TaskProjectGroup, "project" | "tasks">) {
+type StoredBudget = { amount?: string | null; amount_value?: number | null; currency_code?: string | null };
+
+export function getProjectBudget({ project, tasks }: {
+  project?: StoredBudget | null;
+  tasks: readonly StoredBudget[];
+}) {
   const projectAmount = project?.amount;
   const parsedProjectAmount = parseAmount(projectAmount);
   const amount = project?.amount_value ?? parsedProjectAmount.amountValue;
@@ -199,14 +204,19 @@ export function getProjectBudget({ project, tasks }: Pick<TaskProjectGroup, "pro
 export function formatProjectBudgetTotals(projects: TaskProjectGroup[]) {
   const byCurrency = new Map<string, number>();
   for (const project of projects) {
-    const budget = getProjectBudget(project);
-    if (typeof budget === "string") continue;
-    const code = normalizeStoredCurrency(budget.currency);
-    if (code && /^[A-Z]{3}$/.test(code)) {
-      byCurrency.set(code, (byCurrency.get(code) ?? 0) + budget.value);
-    }
+    addProjectBudget(byCurrency, getProjectBudget(project));
   }
+  return formatBudgetTotals(byCurrency);
+}
+
+export function addProjectBudget(byCurrency: Map<string, number>, budget: ReturnType<typeof getProjectBudget>) {
+  if (typeof budget === "string" || !budget.currency || !Number.isFinite(budget.value)) return;
+  byCurrency.set(budget.currency, (byCurrency.get(budget.currency) ?? 0) + budget.value);
+}
+
+export function formatBudgetTotals(byCurrency: Map<string, number>, { usdFirst = false } = {}) {
   return Array.from(byCurrency)
-    .sort(([first], [second]) => first.localeCompare(second, "en"))
+    .sort(([first], [second]) =>
+      (usdFirst ? Number(second === "USD") - Number(first === "USD") : 0) || first.localeCompare(second, "en"))
     .map(([code, total]) => formatMoney(total, code));
 }

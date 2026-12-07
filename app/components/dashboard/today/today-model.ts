@@ -2,8 +2,7 @@ import type { TodayProject } from "@/lib/dashboard/today-data";
 import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
 import { dateOnlyToLocalDate, formatCalendarDate, parseStoredDeadline, type DateOnly } from "@/lib/tasks/date-only";
 import { differenceInCalendarDays } from "@/lib/tasks/get-deadline-ui";
-import { normalizeStoredCurrency, parseAmount } from "@/lib/tasks/parse-amount";
-import { getProjectBoardStatus, getProjectBudget } from "../projects/projects-model";
+import { addProjectBudget, formatBudgetTotals, getProjectBoardStatus, getProjectBudget } from "../projects/projects-model";
 import type { TaskRow } from "../tasks/task-types";
 import { buildTaskProjectGroups } from "../tasks/task-utils";
 
@@ -29,8 +28,6 @@ function reconcileProjects(projects: TodayProject[], tasks: TaskRow[]) {
       continue;
     }
     if (group.project_id && !stored) continue;
-    const legacyBudget = stored ? null : getProjectBudget(group);
-    const budget = legacyBudget && typeof legacyBudget !== "string" ? legacyBudget : null;
     inventory.set(id, {
       projectId: group.project_id ?? null,
       primaryTaskId: group.primaryTask.id,
@@ -38,8 +35,8 @@ function reconcileProjects(projects: TodayProject[], tasks: TaskRow[]) {
       project: {
         id, title: group.projectTitle, client_id: stored?.client_id ?? group.primaryTask.client?.id ?? null,
         client_name: group.clientName, status: group.status, is_archived: group.is_archived ?? null,
-        amount: stored?.amount ?? null, amount_value: stored?.amount_value ?? budget?.value ?? null,
-        currency_code: stored?.currency_code ?? budget?.currency ?? null,
+        amount: stored?.amount ?? null, amount_value: stored?.amount_value ?? null,
+        currency_code: stored?.currency_code ?? null,
         deadline_date: stored?.deadline_date ?? (stored ? null : group.deadline_date ?? null),
         deadline_text: stored?.deadline_text ?? (stored ? null : group.deadline_original_text ?? null),
         created_at: group.created_at ?? "",
@@ -47,22 +44,6 @@ function reconcileProjects(projects: TodayProject[], tasks: TaskRow[]) {
     });
   }
   return [...inventory.values()];
-}
-
-function addBudget(totals: Map<string, number>, project: TodayProject) {
-  const parsed = parseAmount(project.amount);
-  const value = project.amount_value ?? parsed.amountValue;
-  const code = normalizeStoredCurrency(project.currency_code) ?? parsed.currencyCode;
-  if (value !== null && Number.isFinite(value) && code) {
-    totals.set(code, (totals.get(code) ?? 0) + value);
-  }
-}
-
-function displayTotals(totals: Map<string, number>) {
-  return [...totals].sort(([a], [b]) => Number(b === "USD") - Number(a === "USD") || a.localeCompare(b, "en"))
-    .map(([code, value]) => new Intl.NumberFormat("en-US", {
-      style: "currency", currency: code, minimumFractionDigits: 0,
-    }).format(value));
 }
 
 export function getTaskDueLabel(date: DateOnly, days: number) {
@@ -92,6 +73,7 @@ export function buildTodaySummary(projects: TodayProject[], tasks: TaskRow[], to
 
   const attention = active.flatMap(({ project, projectId, primaryTaskId, tasks: projectTasks }) => {
     const projectDate = parseStoredDeadline(project.deadline_date) ?? parseStoredDeadline(project.deadline_text);
+    const budget = getProjectBudget({ project, tasks: projectTasks });
     let done = 0;
     let nextTask: { task: TaskRow; day: DateOnly } | null = null;
     for (const task of projectTasks) {
@@ -114,22 +96,23 @@ export function buildTodaySummary(projects: TodayProject[], tasks: TaskRow[], to
     const waiting = getProjectBoardStatus(project.status) === "waiting-on-client";
     if (days < 0) {
       counts.overdue += 1;
-      addBudget(atRisk, project);
+      addProjectBudget(atRisk, budget);
     }
     if (days >= 0 && days <= 7) {
       counts.upcoming += 1;
-      addBudget(dueSoonAmounts, project);
+      addProjectBudget(dueSoonAmounts, budget);
     }
     if (waiting) counts.waiting += 1;
-    addBudget(totals, project);
-    if (projectDate && projectDate < today) addBudget(overdueAmounts, project);
-    if (projectDate?.slice(0, 7) === today.slice(0, 7) && projectDate >= today) addBudget(dueThisMonth, project);
+    addProjectBudget(totals, budget);
+    if (projectDate && projectDate < today) addProjectBudget(overdueAmounts, budget);
+    if (projectDate?.slice(0, 7) === today.slice(0, 7) && projectDate >= today) addProjectBudget(dueThisMonth, budget);
     return days <= 7 || waiting ? [{
       project, projectId, primaryTaskId, deadline, days, waiting, done, total: projectTasks.length,
       task: driver?.task ?? null,
     }] : [];
   }).sort((a, b) => a.days - b.days || a.project.id.localeCompare(b.project.id));
 
+  const displayTotals = (byCurrency: Map<string, number>) => formatBudgetTotals(byCurrency, { usdFirst: true });
   return {
     attention, counts, taskCounts, activeCount: active.length, totals: displayTotals(totals),
     dueThisMonth: displayTotals(dueThisMonth), overdueAmounts: displayTotals(overdueAmounts),

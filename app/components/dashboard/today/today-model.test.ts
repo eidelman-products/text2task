@@ -72,6 +72,38 @@ describe("Today project summary", () => {
     expect(summary.dueThisMonth).toEqual(["$1,285", "₪4,800"]);
   });
 
+  it("includes the staging ILS budget only while its project is active", () => {
+    const shekels = project("shekels", {
+      amount: "4800 ILS", amount_value: 4800, currency_code: "ILS",
+      deadline_date: "2026-12-31", deadline_text: "2026-12-31", status: "Done",
+    });
+    const dollars = [
+      project("one", { amount: "500 USD", amount_value: 500, currency_code: "USD", deadline_date: "2026-12-10" }),
+      project("two", { amount: "785 USD", amount_value: 785, currency_code: "USD", deadline_date: "2026-12-11" }),
+      project("three", { amount: "150 USD", amount_value: 150, currency_code: "USD", status: "Done" }),
+    ];
+    const tasks = [31, 32].map((id) => ({
+      ...task(id, shekels.id, "", "Done"), deadline_date: null,
+      amount: "4800 ILS", amount_value: 4800, currency_code: "ILS",
+    }));
+    expect(buildTodaySummary([...dollars, shekels], tasks, today)).toMatchObject({
+      activeCount: 2, totals: ["$1,285"], dueThisMonth: ["$1,285"],
+    });
+    expect(buildTodaySummary([...dollars, { ...shekels, status: "In Progress" }], tasks, today)).toMatchObject({
+      activeCount: 3, totals: ["$1,285", "₪4,800"], dueThisMonth: ["$1,285", "₪4,800"],
+    });
+  });
+
+  it("uses the project's task budget fallback for Pipeline and attention counters", () => {
+    const shekels = project("shekels", { deadline_date: "2026-12-31" });
+    const tasks = [41, 42].map((id) => ({
+      ...task(id, shekels.id, "2026-12-05", "New"), amount_value: 4800, currency_code: "ILS",
+    }));
+    expect(buildTodaySummary([shekels], tasks, today)).toMatchObject({
+      activeCount: 1, totals: ["₪4,800"], dueThisMonth: ["₪4,800"], atRisk: ["₪4,800"],
+    });
+  });
+
   it("uses whichever deadline drives attention and keeps project and task totals distinct", () => {
     const summary = buildTodaySummary([
       project("first", { amount_value: 500, currency_code: "USD", deadline_date: "2026-12-31" }),
