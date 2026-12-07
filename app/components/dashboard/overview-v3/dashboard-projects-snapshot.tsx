@@ -134,7 +134,7 @@ function WorkRow({
   const title = getSafeValue(project.title, "Untitled project");
   const summary = getSafeValue(
     project.summary,
-    "Recently added project from your CRM workspace."
+    "Recently added to Projects."
   );
   const amount = String(project.amount || "").trim();
   const deadline = String(project.deadline || "").trim();
@@ -259,7 +259,7 @@ export default function DashboardProjectsSnapshot({
       <div style={sectionHeaderStyle}>
         <div style={headerTextStyle}>
           <div style={sectionKickerStyle}>Recent work</div>
-          <div style={titleStyle}>Latest work added to your CRM</div>
+          <div style={titleStyle}>Latest work added to Projects</div>
           <div style={subtitleStyle}>
             New projects and tasks created from client requests.
           </div>

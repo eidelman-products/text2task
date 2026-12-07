@@ -128,7 +128,7 @@ const faqs = [
   {
     question: "Can I add events that are not connected to an existing project?",
     answer:
-      "Yes. A manual event can use an existing project and client, or a custom project or client name when the work is not yet in your CRM.",
+      "Yes. A manual event can use an existing project and client, or a custom project or client name when the work is not yet in Projects.",
   },
   {
     question: "Can I edit manual calendar events?",
@@ -295,7 +295,7 @@ export default function ProjectDeadlineCalendarPage() {
             <p className={shared.sectionLead}>
               Link an event to an existing Text2Task project and client, or
               type a new project or client name when the work is not yet in
-              your CRM. Text2Task keeps linked records and custom names
+              Projects. Text2Task keeps linked records and custom names
               clear and separate.
             </p>
           </div>

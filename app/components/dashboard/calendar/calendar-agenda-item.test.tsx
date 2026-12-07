@@ -120,11 +120,11 @@ describe("CalendarAgendaItem — Project Deadline", () => {
     expect(screen.queryByText("Completed")).not.toBeInTheDocument();
   });
 
-  it("still renders its own Open Task CRM link, unchanged route", () => {
+  it("renders an Open Projects link to the Projects view", () => {
     const item = deadline({ id: "project:a", title: "Redesign site" });
     render(<CalendarAgendaItem item={item} onEditEvent={vi.fn()} />);
 
-    const link = screen.getByRole("link", { name: /Open Task CRM/ });
+    const link = screen.getByRole("link", { name: "Open Projects" });
     expect(link).toHaveAttribute("href", "/dashboard?view=tasks");
   });
 });

@@ -27,7 +27,7 @@ const faqs = [
   {
     question: "Do I need another project-management tool?",
     answer:
-      "Not necessarily. Text2Task includes a built-in project CRM for projects, tasks, deadlines, priorities, client updates, history, and resources. It does not automatically sync with external tools.",
+      "Not necessarily. Text2Task includes a Projects workspace for tasks, deadlines, priorities, client updates, history, and resources. It does not automatically sync with external tools.",
   },
 ] as const;
 

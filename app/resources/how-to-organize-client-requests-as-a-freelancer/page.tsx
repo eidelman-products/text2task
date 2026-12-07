@@ -274,7 +274,7 @@ export default function ArticlePage() {
               </Link>
               , review the structured preview, edit supported
               fields, remove anything that does not belong, and save the
-              approved result to your Tasks CRM. It can identify the task,
+              approved result to Projects. It can identify the task,
               deadline, priority, budget, and client details when they are
               present in what you provide — it does not guess at
               information that was never stated.

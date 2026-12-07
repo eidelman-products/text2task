@@ -226,7 +226,7 @@ export function getPreviewProjectStats(
     } · ${taskCount} task${taskCount === 1 ? "" : "s"} detected`,
     saveLabel: `Save ${projectCount} project${
       projectCount === 1 ? "" : "s"
-    } to CRM`,
+    } to Projects`,
   };
 }
 

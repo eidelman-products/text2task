@@ -1,0 +1,172 @@
+import type { TaskPriorityFilter, TaskSortOption } from "../task-filters";
+import type { TaskProjectGroup } from "../tasks/task-types";
+import { matchesTaskSearch } from "../task-filters";
+import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
+import { compareDateOnly, dateOnlyToLocalDate, parseDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { differenceInCalendarDays } from "@/lib/tasks/get-deadline-ui";
+import { parseAmount } from "@/lib/tasks/parse-amount";
+
+export const PROJECT_STATUSES = [
+  { id: "not-started", label: "Not started", value: "New" },
+  { id: "in-progress", label: "In progress", value: "In Progress" },
+  { id: "waiting-on-client", label: "Waiting on client", value: "Waiting on client" },
+  { id: "done", label: "Done", value: "Done" },
+] as const;
+
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number]["id"];
+export type ProjectStatusValue = (typeof PROJECT_STATUSES)[number]["value"];
+
+export function getProjectBoardStatus(value: string): ProjectStatus {
+  const normalized = value.trim().toLowerCase().replace(/[\s_-]+/g, " ");
+  if (normalized === "waiting on client" || normalized === "waiting for client") return "waiting-on-client";
+  if (normalized === "progress") return "in-progress";
+
+  switch (normalizeCanonicalTaskStatus(normalized)) {
+    case "done":
+      return "done";
+    case "review":
+    case "urgent":
+    case "in_progress":
+      return "in-progress";
+    default:
+      return "not-started";
+  }
+}
+
+export function getProjectClientKey(project: TaskProjectGroup) {
+  const id = project.project?.client_id || project.primaryTask.client?.id;
+  return id ? `id:${id}` : `name:${project.clientName.trim().toLowerCase()}`;
+}
+
+type ProjectFilters = {
+  search: string;
+  status: ProjectStatus | "all";
+  priority: TaskPriorityFilter;
+  client: string;
+  sort: TaskSortOption;
+};
+
+const compareText = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
+
+function createdTime(project: TaskProjectGroup) {
+  return Date.parse(project.created_at ?? "") || 0;
+}
+
+function compareDeadlines(a: TaskProjectGroup, b: TaskProjectGroup, direction: number) {
+  const first = parseDateOnly(a.deadline_date);
+  const second = parseDateOnly(b.deadline_date);
+  if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first));
+  return direction * compareDateOnly(first, second);
+}
+
+export function filterAndSortProjects(projects: TaskProjectGroup[], filters: ProjectFilters) {
+  const term = filters.search.trim().toLowerCase();
+  const matches = projects.filter((project) =>
+    (filters.status === "all" || getProjectBoardStatus(project.status) === filters.status) &&
+    (filters.priority === "all" || project.priority.trim().toLowerCase() === filters.priority) &&
+    (!filters.client || getProjectClientKey(project) === filters.client) &&
+    (!term ||
+      [project.projectTitle, project.clientName, project.projectSummary, project.status]
+        .some((text) => text.toLowerCase().includes(term)) ||
+      project.tasks.some((task) => matchesTaskSearch(task, term))),
+  );
+
+  function compare(a: TaskProjectGroup, b: TaskProjectGroup) {
+    switch (filters.sort) {
+      case "created-desc": return createdTime(b) - createdTime(a);
+      case "created-asc": return createdTime(a) - createdTime(b);
+      case "client-asc": return compareText(a.clientName, b.clientName);
+      case "client-desc": return compareText(b.clientName, a.clientName);
+      case "task-asc": return compareText(a.projectTitle, b.projectTitle);
+      case "task-desc": return compareText(b.projectTitle, a.projectTitle);
+      case "deadline-desc": return compareDeadlines(a, b, -1);
+      case "deadline-asc": return compareDeadlines(a, b, 1);
+    }
+  }
+
+  return matches.sort((a, b) =>
+    compare(a, b) || compareText(a.projectTitle, b.projectTitle) ||
+    compareText(a.clientName, b.clientName) || a.key.localeCompare(b.key, "en"),
+  );
+}
+
+const DEADLINE_GROUPS = [
+  { id: "overdue", label: "Overdue" },
+  { id: "week", label: "This week" },
+  { id: "later", label: "Later" },
+  { id: "none", label: "No deadline" },
+] as const;
+
+export function groupProjectsByDeadline(projects: TaskProjectGroup[], today: DateOnly) {
+  const base = dateOnlyToLocalDate(today);
+  const entries: Record<(typeof DEADLINE_GROUPS)[number]["id"], TaskProjectGroup[]> = {
+    overdue: [], week: [], later: [], none: [],
+  };
+  for (const project of projects) {
+    const date = parseDateOnly(project.deadline_date);
+    if (!date) {
+      entries.none.push(project);
+      continue;
+    }
+    const days = differenceInCalendarDays(dateOnlyToLocalDate(date), base);
+    entries[days < 0 ? "overdue" : days <= 7 ? "week" : "later"].push(project);
+  }
+  return DEADLINE_GROUPS.map((group) => ({ ...group, projects: entries[group.id] }))
+    .filter((group) => group.projects.length > 0);
+}
+
+const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+function formatMoney(value: number, currency?: string | null) {
+  const code = currency?.trim().toUpperCase();
+  if (!code || !/^[A-Z]{3}$/.test(code)) return numberFormat.format(value);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: code,
+    minimumFractionDigits: 0,
+  }).format(value);
+}
+
+export function formatProjectBudget({ project, tasks }: TaskProjectGroup) {
+  const budget = getProjectBudget({ project, tasks });
+  return typeof budget === "string" ? budget : formatMoney(budget.value, budget.currency);
+}
+
+function getProjectBudget({ project, tasks }: Pick<TaskProjectGroup, "project" | "tasks">) {
+  const projectAmount = project?.amount;
+  const parsedProjectAmount = parseAmount(projectAmount);
+  const amount = project?.amount_value ?? parsedProjectAmount.amountValue;
+  if (amount != null && Number.isFinite(amount)) {
+    return { value: amount, currency: project?.currency_code || parsedProjectAmount.currencyCode };
+  }
+  if (projectAmount?.trim()) return projectAmount.trim();
+
+  const raw = tasks.map((task) => task.amount.trim()).filter(Boolean);
+  if (!raw.length) return "—";
+
+  const amounts = raw.map(parseAmount);
+  const codes = new Set(amounts.map((part) => part.currencyCode));
+  if (codes.size > 1) return "Mixed currencies";
+  const [first] = amounts;
+  if (raw.length === 1 || amounts.every((part) =>
+    part.amountValue !== null && part.amountValue === first.amountValue)) {
+    return first.amountValue === null ? raw[0] : { value: first.amountValue, currency: first.currencyCode };
+  }
+  if (!first.currencyCode || amounts.some((part) => part.amountValue === null)) return "—";
+  return { value: amounts.reduce((total, part) => total + (part.amountValue ?? 0), 0), currency: first.currencyCode };
+}
+
+export function formatProjectBudgetTotals(projects: TaskProjectGroup[]) {
+  const byCurrency = new Map<string, number>();
+  for (const project of projects) {
+    const budget = getProjectBudget(project);
+    if (typeof budget === "string") continue;
+    const code = budget.currency?.trim().toUpperCase();
+    if (code && /^[A-Z]{3}$/.test(code)) {
+      byCurrency.set(code, (byCurrency.get(code) ?? 0) + budget.value);
+    }
+  }
+  return Array.from(byCurrency)
+    .sort(([first], [second]) => first.localeCompare(second, "en"))
+    .map(([code, total]) => formatMoney(total, code));
+}

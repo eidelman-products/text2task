@@ -14,6 +14,7 @@
 .tt-kit-meta { color: var(--tt-text-3); font-size: 13px; }
 .tt-kit-section { display: grid; gap: 12px; }
 .tt-kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tt-kit-client { display: inline-flex; align-items: center; gap: 8px; color: var(--tt-text-2); font-weight: 500; }
 .tt-kit-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); align-items: start; }
 .tt-kit-swatches { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); font-size: 12px; }
 .tt-kit-swatches span { display: block; height: 34px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-button); }

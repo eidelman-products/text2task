@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { AiActionsMeter } from "@/app/components/ui/ai-actions-meter";
+import { ClientAvatar } from "@/app/components/ui/client-avatar";
 import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
 import { Dialog } from "@/app/components/ui/dialog";
 import {
@@ -13,6 +14,7 @@ import { parseDateOnly } from "@/lib/tasks/date-only";
 import "./ui-kit.css";
 
 const today = parseDateOnly("2026-12-02") ?? undefined;
+const clients = ["Cedar Lane", "סטודיו גפן", "Bloom", "Monday Studio", "Atelier 27", "Harbor & Pine"];
 const free: AiUsageSummary = {
   plan: "free", used: 10, allowance: 30, resetAt: null, creditBalance: 0, nearestExpiry: null, actionsLeft: 20,
 };
@@ -95,6 +97,16 @@ export default function UiKit() {
           <ProgressBar label="Not started" value={0} max={5} />
           <ProgressBar label="In progress" value={3} max={5} />
           <ProgressBar label="Completed" value={5} max={5} />
+        </div>
+      </KitSection>
+      <KitSection title="Client avatars">
+        <div className="tt-kit-row">
+          {clients.map((name) => (
+            <div key={name} className="tt-kit-client">
+              <ClientAvatar name={name} />
+              <bdi dir="auto">{name}</bdi>
+            </div>
+          ))}
         </div>
       </KitSection>
       <KitSection title="Fields">

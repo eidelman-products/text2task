@@ -146,7 +146,7 @@ export function isActiveCurrentTask(task: TaskRow) {
 
 export function getViewTitle(view: TaskArchiveView) {
   if (view === "archived") return "Archived Projects";
-  return "Task CRM";
+  return "Projects";
 }
 
 export function getViewDescription(view: TaskArchiveView) {

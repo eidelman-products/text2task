@@ -33,7 +33,7 @@ export const webDesignersUseCase = {
       "href": "#workflow"
     },
     "visual": {
-      "src": "/landing/website-homepage-update-flow.png",
+      "src": "/landing/website-homepage-update-flow-projects.png",
       "alt": "Web designer workflow showing a client website revision message becoming a reviewed Text2Task project with organized homepage, pricing, mobile, CTA, and content tasks.",
       "label": "Website feedback to organized revision project",
       "width": 1672,

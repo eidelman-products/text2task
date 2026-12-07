@@ -239,8 +239,8 @@ export default function ArticlePage() {
                 screenshots into structured tasks
               </Link>
               . You can review the
-              extracted tasks, edit the preview, and save everything into a
-              clean Tasks CRM. It does not decide whether something is a
+              extracted tasks, edit the preview, and save everything to
+              Projects. It does not decide whether something is a
               revision or new scope for you — that judgment call stays
               yours — but it keeps every round of feedback attached to the
               same project instead of scattered across separate messages.

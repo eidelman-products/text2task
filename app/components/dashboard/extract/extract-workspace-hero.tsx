@@ -50,7 +50,7 @@ export default function ExtractWorkspaceHero({
           <WorkflowStep
             number="3"
             title="Review and save"
-            description="Approve the project preview before it is added to your CRM."
+            description="Approve the project preview before it is added to Projects."
           />
         </div>
       </div>

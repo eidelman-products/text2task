@@ -5,7 +5,6 @@ import type { CSSProperties } from "react";
 import { toast } from "sonner";
 import TasksView, {
   TaskArchiveView,
-  TaskGroup,
   TaskRow,
 } from "./dashboard/tasks-view";
 import { trackBeginCheckout } from "@/lib/analytics/events";
@@ -15,11 +14,12 @@ import DashboardSidebarProfile from "./dashboard/dashboard-sidebar-profile";
 import FirstRunDashboard from "./dashboard/first-run-dashboard";
 import DashboardOverviewV3 from "./dashboard/overview-v3/dashboard-overview-v3";
 import {
-  buildFilteredGroupedTasks,
   type TaskPriorityFilter,
   type TaskSortOption,
-  type TaskStatusFilter,
 } from "./dashboard/task-filters";
+import { buildTaskProjectGroups } from "./dashboard/tasks/task-utils";
+import { filterAndSortProjects, type ProjectStatus } from "./dashboard/projects/projects-model";
+import { requestProjectUpdate, useProjectStatusMove } from "./dashboard/projects/use-project-status-move";
 import { getIncomeAnalytics } from "@/lib/tasks/get-income-analytics";
 import { buildPriorityProjectSummary } from "./dashboard/overview-v3/dashboard-priority-work-utils";
 import {
@@ -387,10 +387,11 @@ export default function DashboardClient({
   const [tasksError, setTasksError] = useState("");
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<ProjectStatus | "all">("all");
+  const [clientFilter, setClientFilter] = useState("");
   const [priorityFilter, setPriorityFilter] =
     useState<TaskPriorityFilter>("all");
-  const [sortOption, setSortOption] = useState<TaskSortOption>("created-desc");
+  const [sortOption, setSortOption] = useState<TaskSortOption>("deadline-asc");
   const [highlightedTaskId, setHighlightedTaskId] = useState<number | null>(
     initialTaskId
   );
@@ -469,40 +470,37 @@ export default function DashboardClient({
     return buildPriorityProjectSummary(activeTasksForStats);
   }, [activeTasksForStats]);
 
-  const groupedTasks = useMemo<TaskGroup[]>(() => {
-    const map = new Map<string, TaskGroup>();
+  const { pending: pendingProjectStatuses, move: moveProjectStatus } = useProjectStatusMove((projectId, fields) => {
+    const patch = {
+      id: projectId,
+      status: fields.status,
+      ...(fields.completed_at !== undefined ? { completed_at: fields.completed_at } : {}),
+    };
+    setTasks((current) => replaceProjectInTaskList(current, projectId, patch));
+    setAllTasksForStats((current) => replaceProjectInTaskList(current, projectId, patch));
+  });
 
+  const allProjects = useMemo(() => {
+    if (activeNav !== "tasks") return [];
+    return buildTaskProjectGroups(tasks.map((task) => {
+      const projectId = getTaskProjectId(task);
+      const status = pendingProjectStatuses[projectId];
+      return status ? { ...task, project: { ...task.project, id: projectId, status } } : task;
+    }));
+  }, [activeNav, pendingProjectStatuses, tasks]);
+
+  const visibleProjects = useMemo(() => filterAndSortProjects(allProjects, {
+    search: searchTerm, status: statusFilter, priority: priorityFilter, client: clientFilter, sort: sortOption,
+  }), [allProjects, searchTerm, statusFilter, priorityFilter, clientFilter, sortOption]);
+
+  const visibleTasks = useMemo(() => visibleProjects.flatMap((project) => project.tasks), [visibleProjects]);
+  const projectSavingTaskIds = useMemo(() => {
+    const saving = { ...savingTaskIds };
     for (const task of tasks) {
-      const cleanClient = task.client?.name?.trim() || "Unassigned";
-      const key = cleanClient ? cleanClient.toLowerCase() : "__unassigned__";
-      const clientName = cleanClient || "Unassigned";
-
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          clientName,
-          tasks: [],
-        });
-      }
-
-      map.get(key)!.tasks.push(task);
+      if (pendingProjectStatuses[getTaskProjectId(task)]) saving[task.id] = true;
     }
-
-    const baseGroups = Array.from(map.values()).sort((a, b) =>
-      a.clientName.localeCompare(b.clientName)
-    );
-
-    return buildFilteredGroupedTasks(baseGroups, {
-      searchTerm,
-      statusFilter,
-      priorityFilter,
-      sortOption,
-    });
-  }, [tasks, searchTerm, statusFilter, priorityFilter, sortOption]);
-
-  const visibleTasks = useMemo(() => {
-    return groupedTasks.flatMap((group) => group.tasks);
-  }, [groupedTasks]);
+    return saving;
+  }, [pendingProjectStatuses, savingTaskIds, tasks]);
 
   function handleNavChange(nav: DashboardNav) {
     setActiveNav(nav);
@@ -514,7 +512,8 @@ export default function DashboardClient({
     setSearchTerm("");
     setStatusFilter("all");
     setPriorityFilter("all");
-    setSortOption("created-desc");
+    setClientFilter("");
+    setSortOption("deadline-asc");
   }
 
   async function fetchTasksFromServer(
@@ -824,8 +823,8 @@ export default function DashboardClient({
     toast.success("Tasks saved", {
       description:
         rows.length === 1
-          ? "1 task was added to your CRM."
-          : `${rows.length} tasks were added to your CRM.`,
+          ? "1 task was added to Projects."
+          : `${rows.length} tasks were added to Projects.`,
     });
   }
 
@@ -1234,6 +1233,10 @@ export default function DashboardClient({
     value: string
   ) {
     if (!projectId) return;
+    if (field === "status") {
+      await moveProjectStatus(projectId, value.trim() || "New");
+      return;
+    }
 
     const previousTasks = tasks;
     const previousAllTasks = allTasksForStats;
@@ -1289,9 +1292,6 @@ export default function DashboardClient({
                 priority_source: "user",
               }
             : {}),
-          ...(field === "status"
-            ? { status: String(value ?? "").trim() || "New" }
-            : {}),
           ...(field === "client_name"
             ? { client_name: String(value ?? "").trim() }
             : {}),
@@ -1306,27 +1306,7 @@ export default function DashboardClient({
     setAllTasksForStats((prev) => prev.map(optimisticUpdate));
 
     try {
-      const res = await fetch("/api/projects/update", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          projectId,
-          field,
-          value,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setTasks(previousTasks);
-        setAllTasksForStats(previousAllTasks);
-        throw new Error(data.error || "Failed to update project");
-      }
-
-      const updatedProject = data.project || null;
+      const updatedProject = await requestProjectUpdate(projectId, field, value);
 
       if (updatedProject) {
         setTasks((prev) =>
@@ -1741,11 +1721,15 @@ export default function DashboardClient({
         return (
           <TasksView
             clientShareEnabled={clientShareEnabled}
+            userId={userId}
+            canExport={plan === "pro"}
             isLoadingTasks={isLoadingTasks}
             tasksError={tasksError}
             tasks={tasks}
-            groupedTasks={groupedTasks}
-            savingTaskIds={savingTaskIds}
+            allProjects={allProjects}
+            visibleProjects={visibleProjects}
+            visibleTasks={visibleTasks}
+            savingTaskIds={projectSavingTaskIds}
             savedTaskIds={savedTaskIds}
             deletingTaskIds={deletingTaskIds}
             copiedTaskIds={copiedTaskIds}
@@ -1753,14 +1737,15 @@ export default function DashboardClient({
             searchTerm={searchTerm}
             statusFilter={statusFilter}
             priorityFilter={priorityFilter}
+            clientFilter={clientFilter}
             sortOption={sortOption}
-            visibleTasksCount={visibleTasks.length}
             statsTasks={allTasksForStats}
             highlightedTaskId={highlightedTaskId}
             onArchiveViewChange={handleArchiveViewChange}
             onSearchTermChange={setSearchTerm}
             onStatusFilterChange={setStatusFilter}
             onPriorityFilterChange={setPriorityFilter}
+            onClientFilterChange={setClientFilter}
             onSortOptionChange={setSortOption}
             onExportCsv={exportVisibleTasksToCsv}
             updateTaskStatus={updateTaskStatus}

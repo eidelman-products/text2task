@@ -142,6 +142,7 @@ export default function ProjectMetaEditor({
           >
             <option value="New">New</option>
             <option value="In Progress">In Progress</option>
+            <option value="Waiting on client">Waiting on client</option>
             <option value="Review">Review</option>
             <option value="Urgent">Urgent</option>
             <option value="Done">Done</option>
