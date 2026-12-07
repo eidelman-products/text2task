@@ -3,7 +3,7 @@ import type { TaskProjectGroup, TaskRow } from "../tasks/task-types";
 import { buildTaskProjectGroups } from "../tasks/task-utils";
 import { matchesTaskSearch } from "../task-filters";
 import { normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
-import { compareDateOnly, dateOnlyToLocalDate, parseDateOnly, type DateOnly } from "@/lib/tasks/date-only";
+import { compareDateOnly, dateOnlyToLocalDate, parseStoredDeadline, type DateOnly } from "@/lib/tasks/date-only";
 import { differenceInCalendarDays } from "@/lib/tasks/get-deadline-ui";
 import { parseAmount } from "@/lib/tasks/parse-amount";
 
@@ -37,6 +37,17 @@ export function getProjectBoardStatus(value: string): ProjectStatus {
 export function getProjectClientKey(project: TaskProjectGroup) {
   const id = project.project?.client_id || project.primaryTask.client?.id;
   return id ? `id:${id}` : `name:${project.clientName.trim().toLowerCase()}`;
+}
+
+export function getProjectDeadline(project: TaskProjectGroup) {
+  if (project.project) return project.project.deadline_date || project.project.deadline_text || null;
+  return project.deadline_date || project.deadline_original_text || project.deadline || null;
+}
+
+export function canCompleteProject(project: TaskProjectGroup) {
+  return Boolean(project.project_id && !project.project?.is_archived &&
+    getProjectBoardStatus(project.status) !== "done" && project.subtasks.length &&
+    project.subtasks.every(({ status }) => normalizeCanonicalTaskStatus(status) === "done"));
 }
 
 export function buildWorkspaceProjectGroups(tasks: TaskRow[], statsTasks: TaskRow[], archived: boolean) {
@@ -75,8 +86,8 @@ function createdTime(project: TaskProjectGroup) {
 }
 
 function compareDeadlines(a: TaskProjectGroup, b: TaskProjectGroup, direction: number) {
-  const first = parseDateOnly(a.deadline_date);
-  const second = parseDateOnly(b.deadline_date);
+  const first = parseStoredDeadline(getProjectDeadline(a));
+  const second = parseStoredDeadline(getProjectDeadline(b));
   if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first));
   return direction * compareDateOnly(first, second);
 }
@@ -130,7 +141,7 @@ export function groupProjectsByDeadline(projects: TaskProjectGroup[], today: Dat
       entries.completed.push(project);
       continue;
     }
-    const date = parseDateOnly(project.deadline_date);
+    const date = parseStoredDeadline(getProjectDeadline(project));
     if (!date) {
       entries.none.push(project);
       continue;

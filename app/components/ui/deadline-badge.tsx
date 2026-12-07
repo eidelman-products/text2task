@@ -1,7 +1,8 @@
 import {
   dateOnlyToLocalDate,
+  formatCalendarDate,
   formatDateOnlyForA11y,
-  parseDateOnly,
+  parseStoredDeadline,
   todayDateOnly,
   type DateOnly,
 } from "@/lib/tasks/date-only";
@@ -14,16 +15,10 @@ export function getDeadlineBadge(deadline: DateOnly, today: DateOnly) {
   if (days === 0) return { urgency: "today", label: "Due today" };
 
   const soon = days <= 3;
-  const absolute = new Intl.DateTimeFormat("en-US", days <= 7
-    ? { weekday: "short" }
-    : { month: "short", day: "numeric" }
-  ).format(date);
+  const absolute = formatCalendarDate(deadline, days <= 7 ? "weekday" : "short");
   const relative = days === 1 ? "In 1 day" : `In ${days} days`;
   return { urgency: soon ? "soon" : "later", label: `${relative} · ${absolute}` };
 }
-
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const calendarDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 export function DeadlineBadge({ deadline, today, completed = false, emptyLabel = "No deadline", showCalendarDate = false }: {
   deadline: string | null;
@@ -32,11 +27,11 @@ export function DeadlineBadge({ deadline, today, completed = false, emptyLabel =
   emptyLabel?: string;
   showCalendarDate?: boolean;
 }) {
-  const date = parseDateOnly(deadline);
+  const date = parseStoredDeadline(deadline);
   if (completed) {
     return (
       <span className="tt-deadline">
-        Completed{date && <> · <time dateTime={date} title={`Deadline: ${formatDateOnlyForA11y(date)}`}>{shortDate.format(dateOnlyToLocalDate(date))}</time></>}
+        Completed{date && <> · <time dateTime={date} title={`Deadline: ${formatDateOnlyForA11y(date)}`}>{formatCalendarDate(date)}</time></>}
       </span>
     );
   }
@@ -50,7 +45,7 @@ export function DeadlineBadge({ deadline, today, completed = false, emptyLabel =
       dateTime={date}
       title={formatDateOnlyForA11y(date)}
     >
-      {showCalendarDate ? `${label.split(" · ")[0]} · ${calendarDate.format(dateOnlyToLocalDate(date))}` : label}
+      {showCalendarDate ? `${label.split(" · ")[0]} · ${formatCalendarDate(date, "full")}` : label}
     </time>
   );
 }

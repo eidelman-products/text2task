@@ -5,8 +5,10 @@ import {
   formatDateOnlyForA11y,
   formatDateOnlyForDisplay,
   isDateOnly,
+  formatCalendarDate,
   localDateToDateOnly,
   parseDateOnly,
+  parseStoredDeadline,
   todayDateOnly,
   type DateOnly,
 } from "./date-only";
@@ -16,6 +18,24 @@ function toDateOnly(value: string): DateOnly {
   if (!parsed) throw new Error(`fixture value "${value}" is not a valid DateOnly`);
   return parsed;
 }
+
+describe("stored deadlines", () => {
+  it.each([
+    "2026-12-07",
+    "2026-12-07T00:00:00+00:00",
+    "2026-12-07T00:15:00+14:00",
+    "2026-12-07 23:45:00.123456-11:00",
+  ])("keeps the stored calendar day for %s", (value) => {
+    const day = parseStoredDeadline(value);
+    expect(day).toBe("2026-12-07");
+    expect(day && formatCalendarDate(day, "full")).toBe("Mon, Dec 7");
+  });
+
+  it("rejects malformed and impossible dates", () => {
+    expect(parseStoredDeadline("2026-02-30T12:00:00Z")).toBeNull();
+    expect(parseStoredDeadline("2026-12-07T99:00:00Z")).toBeNull();
+  });
+});
 
 describe("parseDateOnly", () => {
   it("returns null for non-string input without throwing", () => {

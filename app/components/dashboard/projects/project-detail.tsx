@@ -8,11 +8,11 @@ import { Dialog } from "@/app/components/ui/dialog";
 import { dismissToast, showToast } from "@/app/components/ui/toast";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
 import { parseAmount } from "@/lib/tasks/parse-amount";
-import { parseDateOnly } from "@/lib/tasks/date-only";
+import { parseStoredDeadline } from "@/lib/tasks/date-only";
 import type { ProjectBudgetEdit } from "@/lib/tasks/project-edits";
 import type { TaskProjectGroup, TaskProjectSubtask } from "../tasks/task-types";
 import { getSemanticProjectPriorityLabel } from "../tasks/task-utils";
-import { formatProjectBudget, getProjectBoardStatus, PROJECT_STATUSES } from "./projects-model";
+import { canCompleteProject, formatProjectBudget, getProjectBoardStatus, getProjectDeadline, PROJECT_STATUSES } from "./projects-model";
 import { ProjectDetailEditor, type ProjectEditorSpec } from "./project-detail-editor";
 import {
   formatProjectActivityDate,
@@ -108,9 +108,7 @@ export function ProjectDetail(props: Props) {
   const events = activity?.value ?? [];
   const completed = getProjectBoardStatus(project.status) === "done";
   const doneCount = project.subtasks.filter(({ status }) => getProjectBoardStatus(status) === "done").length;
-  const deadline = project.project
-    ? project.project.deadline_date || project.project.deadline_text || null
-    : project.deadline_date || project.deadline_original_text || project.deadline || null;
+  const deadline = getProjectDeadline(project);
   const projectStatus = getProjectBoardStatus(project.status);
   const summaryText = project.project ? project.project.summary ?? "" : project.projectSummary;
   const allowProjectFields = Boolean(projectId);
@@ -228,7 +226,7 @@ export function ProjectDetail(props: Props) {
               {archived && <span className="tt-project-detail-meta-text">Archived</span>}
             </EditableValue>
             <EditableValue label="Project deadline" disabled={busy}
-              onClick={allowProjectFields ? () => editProject("deadline", "Project deadline", parseDateOnly(deadline) ?? "", "date") : undefined}>
+              onClick={allowProjectFields ? () => editProject("deadline", "Project deadline", parseStoredDeadline(deadline) ?? "", "date") : undefined}>
               <DeadlineBadge deadline={deadline} completed={completed} showCalendarDate />
             </EditableValue>
             <EditableValue label="Budget" onClick={allowProjectFields ? editBudget : undefined} disabled={busy}>
@@ -261,6 +259,15 @@ export function ProjectDetail(props: Props) {
                   </Button>
                 )}
               </header>
+              {!archived && projectId && canCompleteProject(project) && (
+                <div className="tt-project-completion">
+                  <p role="status">All tasks done — mark project as Done?</p>
+                  <Button variant="secondary" size="sm" disabled={busy || saving}
+                    onClick={() => void save(() => props.onSaveProject("status", "Done"), "Project marked Done")}>
+                    Mark project Done
+                  </Button>
+                </div>
+              )}
               {project.subtasks.length ? (
                 <ul className="tt-project-detail-task-list">
                   {project.subtasks.map((task) => {
@@ -407,7 +414,7 @@ export function ProjectDetail(props: Props) {
             {!archived && <>
               <Button variant="secondary" onClick={() => editTask(dialog.task, "task", "Task title", "text", dialog.task.title)}>Edit task</Button>
               <Button variant="secondary" onClick={() => editTask(dialog.task, "deadline", "Task due date", "date",
-                parseDateOnly(dialog.task.deadline_date) ?? "")}>Change date</Button>
+                parseStoredDeadline(dialog.task.deadline_date ?? dialog.task.deadline_original_text ?? dialog.task.deadline) ?? "")}>Change date</Button>
               <Button variant="secondary" onClick={() => editTask(dialog.task, "status", "Task status", "select",
                 statusValue(dialog.task.status, taskStatuses), taskStatuses)}>Move status</Button>
             </>}

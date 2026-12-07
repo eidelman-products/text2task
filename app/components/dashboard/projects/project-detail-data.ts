@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { dateOnlyToLocalDate, parseDateOnly } from "@/lib/tasks/date-only";
+import { formatCalendarDate, parseDateOnly, parseStoredDeadline } from "@/lib/tasks/date-only";
 import { shareLinkSummaryResponseSchema, type ShareLinkSummaryEntry } from "@/lib/share/share-contracts";
 import { fetchProjectUpdateHistory } from "../tasks/project-updates/use-project-update-history";
 import type { JsonRecord, ProjectTimelineEventRecord } from "../tasks/project-updates/project-update-types";
 
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const activityDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export function formatProjectActivityDate(date: string) {
+  const day = parseDateOnly(date);
+  if (day) return formatCalendarDate(day);
   const instant = new Date(date);
   return Number.isFinite(instant.getTime()) ? activityDate.format(instant) : "";
 }
@@ -15,7 +16,7 @@ export function formatProjectActivityDate(date: string) {
 function getHintDate(value: JsonRecord | null | undefined) {
   for (const key of ["deadline_date", "deadline_text", "deadline", "value"]) {
     const field = value?.[key];
-    const date = typeof field === "string" ? parseDateOnly(field) : null;
+    const date = parseStoredDeadline(field);
     if (date) return date;
   }
   return null;
@@ -25,7 +26,7 @@ export function getDeadlineChange(event: ProjectTimelineEventRecord) {
   const before = getHintDate(event.old_value);
   const after = getHintDate(event.new_value);
   if (!before || !after || before === after) return null;
-  return `${shortDate.format(dateOnlyToLocalDate(before))} → ${shortDate.format(dateOnlyToLocalDate(after))}`;
+  return `${formatCalendarDate(before)} → ${formatCalendarDate(after)}`;
 }
 
 export function getTaskUpdateHints(taskId: number, events: ProjectTimelineEventRecord[]) {

@@ -54,6 +54,7 @@
 }
 .tt-project-detail-tasks .tt-project-panel-head, .tt-project-detail-add { padding: 10px 14px; }
 .tt-project-detail-progress { display: flex; align-items: center; gap: 8px; color: var(--tt-text-3); font-size: 13px; flex: 1 1 145px; }
+.tt-project-completion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; background: var(--tt-brand-soft); }
 .tt-project-detail-progress .tt-progress { flex: 1; max-width: 140px; }
 .tt-project-detail-task {
   display: grid;

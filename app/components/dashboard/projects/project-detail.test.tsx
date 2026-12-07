@@ -18,7 +18,7 @@ const entity = { id, client_id: client.id, client_name: client.name, title: "ע�
 
 const initialTasks: TaskRow[] = [
   { id: 12, project: entity, project_id: id, client, task: "Check the footer", amount: "", deadline: "Aug 27",
-    deadline_date: "2026-08-27", status: "Done", priority: "Medium", source: "manual" },
+    deadline_date: "2026-08-27T00:00:00+00:00", status: "Done", priority: "Medium", source: "manual" },
   { id: 13, project: entity, project_id: id, client, task: "Draft copy", amount: "", deadline: "",
     status: "New", priority: "Medium", source: "manual" },
 ];
@@ -57,6 +57,7 @@ describe("the project page", () => {
     expect(screen.queryByRole("textbox", { name: "Project title" })).toBeNull();
     await user.click(screen.getByRole("button", { name: /Edit project title/ }));
     const input = screen.getByRole("textbox", { name: "Project title" });
+    expect(input).toHaveClass("tt-control", "tt-focus");
     await user.clear(input);
     await user.type(input, "Updated project");
     expect(props.onSaveProject).not.toHaveBeenCalled();
@@ -112,7 +113,7 @@ describe("the project page", () => {
         event_title: "Task added", created_at: "2026-08-10T09:00:00Z" },
       { id: "event-two", event_type: "subtask_updated", target_task_id: 12, source_update_id: "update-two",
         event_title: "Task date changed", created_at: "2026-08-24T09:00:00Z",
-        old_value: { deadline_date: "2026-08-26" }, new_value: { deadline_date: "2026-08-27" } },
+        old_value: { deadline_date: "2026-08-26T23:59:00-07:00" }, new_value: { deadline_date: "2026-08-27" } },
     ] })));
     render(<ProjectDetail {...setup()} />);
     const task = screen.getByText("Check the footer").closest("li");
@@ -130,5 +131,19 @@ describe("the project page", () => {
     render(<ProjectDetail {...setup({ project })} />);
     expect(screen.getByText("No tasks yet")).toBeVisible();
     expect(screen.getByRole("button", { name: /Add a task/ })).toBeEnabled();
+  });
+
+  it("offers explicit one-click completion after the last task changes to Done", async () => {
+    const props = setup();
+    const { rerender } = render(<ProjectDetail {...props} />);
+    expect(screen.queryByRole("button", { name: "Mark project Done" })).toBeNull();
+    const allDone = buildTaskProjectGroups(initialTasks.map((task) => ({ ...task, status: "Done" })))[0];
+    rerender(<ProjectDetail {...props} project={allDone} />);
+    expect(screen.getByText("All tasks done — mark project as Done?")).toBeVisible();
+    expect(props.onSaveProject).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark project Done" }));
+    await waitFor(() => expect(props.onSaveProject).toHaveBeenCalledWith("status", "Done"));
+    rerender(<ProjectDetail {...props} project={{ ...allDone, status: "Done" }} />);
+    expect(screen.queryByText("All tasks done — mark project as Done?")).toBeNull();
   });
 });

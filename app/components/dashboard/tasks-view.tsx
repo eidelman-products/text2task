@@ -1,6 +1,7 @@
 import { Button, Card, EmptyState } from "@/app/components/ui/primitives";
 import ProjectsWorkspace from "./projects/projects-workspace";
-import { buildWorkspaceProjectGroups, type ProjectStatus } from "./projects/projects-model";
+import { buildWorkspaceProjectGroups, canCompleteProject, type ProjectStatus } from "./projects/projects-model";
+import { showToast } from "@/app/components/ui/toast";
 import { ProjectDetail } from "./projects/project-detail";
 import type { ProjectBudgetEdit } from "@/lib/tasks/project-edits";
 import TasksBulkBar from "./tasks/tasks-bulk-bar";
@@ -175,6 +176,32 @@ export default function TasksView({
   const flatTasks = detailProject?.tasks ?? visibleTasks;
   const detailArchiveView = detailProject?.is_archived || (detailProject && !allProjects.includes(detailProject))
     ? "archived" : archiveView;
+  const previousCompletion = useRef(new Map<string, boolean>());
+
+  useEffect(() => {
+    const next = new Map<string, boolean>();
+    for (const project of allProjects) {
+      const id = project.project_id;
+      if (!id) continue;
+      const canComplete = canCompleteProject(project);
+      next.set(id, canComplete);
+      if (!canComplete || detailProject?.project_id === id || previousCompletion.current.get(id) !== false) continue;
+      showToast("All tasks done — mark project as Done?", "info", {
+        id: `complete-project:${id}`,
+        description: project.projectTitle,
+        action: {
+          label: "Mark Done",
+          onClick: () => {
+            void updateProjectField(id, "status", "Done").then(
+              () => showToast("Project marked Done", "success"),
+              () => showToast("Could not update the project", "error"),
+            );
+          },
+        },
+      });
+    }
+    previousCompletion.current = next;
+  }, [allProjects, detailProject?.project_id, updateProjectField]);
 
   const { flashTaskId, registerTaskNode } = useTaskHighlight({
     highlightedTaskId,
