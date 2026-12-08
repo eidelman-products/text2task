@@ -91,6 +91,11 @@
 .tt-project-detail-fields dd .tt-button { white-space: pre-wrap; text-align: start; }
 .tt-project-panel-form { display: grid; gap: 12px; justify-items: start; }
 .tt-project-panel-form .tt-field { width: 100%; }
+.tt-project-panel-form .tt-control:focus {
+  border-color: var(--tt-brand-on-soft);
+  outline: 2px solid var(--tt-brand-on-soft);
+  outline-offset: 2px;
+}
 .tt-project-panel-error { color: var(--tt-danger-on-soft); font-size: 13px; }
 
 @container (max-width: 790px) {

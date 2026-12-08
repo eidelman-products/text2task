@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DashboardWorkspaceView } from "@/lib/dashboard/workspace-navigation";
+import type { TaskRow } from "./dashboard/tasks/task-types";
 
 vi.mock("sonner", () => ({
   toast: {
@@ -73,9 +74,17 @@ vi.mock("./dashboard/extract-workspace", () => ({
 }));
 
 vi.mock("./dashboard/tasks-view", () => ({
-  default: ({ onRefreshTasks }: { onRefreshTasks: () => Promise<unknown> }) => (
+  default: ({ tasks, onRefreshTasks, onProjectUpdateApplied }: {
+    tasks: TaskRow[];
+    onRefreshTasks: () => Promise<unknown>;
+    onProjectUpdateApplied: (result: { dashboardTasks: unknown[] }) => Promise<unknown>;
+  }) => (
     <section>
       <h1>Tasks View</h1>
+      {tasks.map((task) => <p key={task.id}>{task.project?.amount} {task.deadline_date}</p>)}
+      <button type="button" onClick={() => void onProjectUpdateApplied({ dashboardTasks: [updatedTask] })}>
+        Apply update
+      </button>
       <button type="button" onClick={() => void onRefreshTasks()}>
         Refresh Tasks
       </button>
@@ -89,6 +98,13 @@ const UUID_A = "11111111-1111-4111-8111-111111111111";
 const UUID_B = "22222222-2222-4222-8222-222222222222";
 const UUID_C = "33333333-3333-4333-8333-333333333333";
 const UUID_D = "44444444-4444-4444-8444-444444444444";
+const restoredTask = {
+  id: 1, task_title: "Logo concepts", deadline_date: "2026-12-10", project_id: UUID_A,
+  project: { id: UUID_A, title: "Website refresh", amount: "785 USD" },
+};
+const updatedTask = {
+  ...restoredTask, deadline_date: "2026-12-14", project: { ...restoredTask.project, amount: "835 USD" },
+};
 
 type FetchMock = ReturnType<typeof vi.fn>;
 
@@ -183,6 +199,31 @@ function renderDashboard(initialView: DashboardWorkspaceView = "dashboard") {
   );
 }
 
+it("uses the fresh task snapshot after Undo and ignores a read that started before Apply", async () => {
+  const user = userEvent.setup();
+  const snapshot = () => jsonResponse({ ...emptyTasksSnapshot(), tasks: [restoredTask] });
+  let finishOlderRead: ((response: Response) => void) | undefined;
+  let reads = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (!url.startsWith("/api/tasks/snapshot")) return new Response(null, { status: 204 });
+    reads += 1;
+    if (reads === 2) return new Promise<Response>((resolve) => { finishOlderRead = resolve; });
+    return snapshot();
+  }));
+
+  renderDashboard("tasks");
+  await screen.findByText("785 USD 2026-12-10");
+  const refresh = screen.getByRole("button", { name: "Refresh Tasks" });
+  await user.click(refresh);
+  await user.click(screen.getByRole("button", { name: "Apply update" }));
+  expect(await screen.findByText("835 USD 2026-12-14")).toBeVisible();
+  await act(async () => { finishOlderRead?.(snapshot()); });
+  expect(screen.getByText("835 USD 2026-12-14")).toBeVisible();
+
+  await user.click(refresh);
+  expect(await screen.findByText("785 USD 2026-12-10")).toBeVisible();
+  expect(screen.queryByText("835 USD 2026-12-14")).not.toBeInTheDocument();
+});
 function productEventCalls(fetchMock: FetchMock) {
   return fetchMock.mock.calls.filter(
     ([url]) => String(url) === "/api/activity/product-event"

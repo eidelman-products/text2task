@@ -84,20 +84,6 @@ type AppliedProjectEntity = NonNullable<TaskRow["project"]> & {
   client?: TaskRow["client"] | null;
 };
 
-type ProjectRefreshPatch = {
-  projectId?: string | null;
-  project?: AppliedProjectEntity | null;
-};
-
-type ProjectTaskSnapshotPatch = {
-  projectId: string;
-  tasks: TaskRow[];
-};
-
-type DashboardTaskSnapshotPatch = {
-  tasks: TaskRow[];
-};
-
 function isDeletedTask(task: TaskRow) {
   return Boolean(task.deleted_at);
 }
@@ -370,10 +356,7 @@ export default function DashboardClient({
   >({});
   const [isBillingLoading, setIsBillingLoading] = useState(false);
 
-  const dashboardTaskSnapshotRef = useRef<DashboardTaskSnapshotPatch | null>(
-    null
-  );
-  const projectTaskSnapshotRef = useRef<ProjectTaskSnapshotPatch | null>(null);
+  const taskRefreshRevision = useRef(0);
 
   const visibleStatsTasks = useMemo(
     () => allTasksForStats.filter((task) => !isDeletedTask(task)),
@@ -465,66 +448,22 @@ export default function DashboardClient({
   }
 
   const refreshTasks = useCallback(
-    async (
-      viewOverride: TaskArchiveView = archiveView,
-      patch?: ProjectRefreshPatch
-    ) => {
+    async (viewOverride: TaskArchiveView = archiveView) => {
+      const revision = ++taskRefreshRevision.current;
       const {
         tasks: mappedTasks,
         statsTasks: mappedStatsTasks,
         activeTasks: mappedActiveTasks,
         archivedTasks: mappedArchivedTasks,
       } = await fetchTasksSnapshot(viewOverride);
+      if (revision !== taskRefreshRevision.current) return;
 
-      const pendingDashboardSnapshot = dashboardTaskSnapshotRef.current;
-      const pendingSnapshot = projectTaskSnapshotRef.current;
-      const patchProjectId = patch?.projectId || null;
-      const patchProject = patch?.project || null;
-      const nextAllTasksForStats = mergeTaskStatsSources({
+      setTasks(mappedTasks);
+      setAllTasksForStats(mergeTaskStatsSources({
         statsTasks: mappedStatsTasks,
         activeTasks: mappedActiveTasks,
         archivedTasks: mappedArchivedTasks,
-      });
-      const nextTasks = pendingDashboardSnapshot
-        ? pendingDashboardSnapshot.tasks
-        : pendingSnapshot
-        ? replaceProjectTaskRowsInList(
-            mappedTasks,
-            pendingSnapshot.projectId,
-            pendingSnapshot.tasks
-          )
-        : patchProjectId && patchProject
-          ? replaceProjectInTaskList(mappedTasks, patchProjectId, patchProject)
-          : mappedTasks;
-      const nextStatsTasks = pendingDashboardSnapshot
-        ? replaceActiveTaskRowsInStatsList(
-            nextAllTasksForStats,
-            pendingDashboardSnapshot.tasks
-          )
-        : pendingSnapshot
-        ? replaceProjectTaskRowsInList(
-            nextAllTasksForStats,
-            pendingSnapshot.projectId,
-            pendingSnapshot.tasks
-          )
-        : patchProjectId && patchProject
-          ? replaceProjectInTaskList(
-              nextAllTasksForStats,
-              patchProjectId,
-              patchProject
-            )
-          : nextAllTasksForStats;
-
-      setTasks(nextTasks);
-      setAllTasksForStats(nextStatsTasks);
-
-      if (pendingDashboardSnapshot) {
-        dashboardTaskSnapshotRef.current = null;
-      }
-
-      if (pendingSnapshot) {
-        projectTaskSnapshotRef.current = null;
-      }
+      }));
     },
     [archiveView]
   );
@@ -550,8 +489,6 @@ export default function DashboardClient({
         : result.project?.id ||
           projectTaskSnapshot.map(getTaskProjectId).find(Boolean) ||
           null;
-    const updatedProject = result.project || null;
-
     setActiveNav("tasks");
     setArchiveView("active");
     setSearchTerm("");
@@ -559,19 +496,14 @@ export default function DashboardClient({
     setPriorityFilter("all");
     setSortOption("created-desc");
 
+    // An Apply response supersedes task reads started before the write.
+    taskRefreshRevision.current += 1;
     if (dashboardTaskSnapshot.length > 0) {
-      dashboardTaskSnapshotRef.current = {
-        tasks: dashboardTaskSnapshot,
-      };
       setTasks(dashboardTaskSnapshot);
       setAllTasksForStats((prev) =>
         replaceActiveTaskRowsInStatsList(prev, dashboardTaskSnapshot)
       );
     } else if (projectId && projectTaskSnapshot.length > 0) {
-      projectTaskSnapshotRef.current = {
-        projectId,
-        tasks: projectTaskSnapshot,
-      };
       setTasks((prev) =>
         replaceProjectTaskRowsInList(prev, projectId, projectTaskSnapshot)
       );
@@ -579,10 +511,12 @@ export default function DashboardClient({
         replaceProjectTaskRowsInList(prev, projectId, projectTaskSnapshot)
       );
     } else {
-      await refreshTasks("active", {
-        projectId,
-        project: updatedProject,
-      });
+      if (projectId && result.project) {
+        const project = result.project;
+        setTasks((prev) => replaceProjectInTaskList(prev, projectId, project));
+        setAllTasksForStats((prev) => replaceProjectInTaskList(prev, projectId, project));
+      }
+      await refreshTasks("active");
     }
 
     if (focusTaskId) {

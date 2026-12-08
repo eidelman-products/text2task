@@ -36,22 +36,33 @@ export function getTaskUpdateHints(taskId: number, events: ProjectTimelineEventR
     deadlineChange: updates.map(getDeadlineChange).find(Boolean) };
 }
 
+export function getUndoneProjectUpdateIds(events: ProjectTimelineEventRecord[]) {
+  return new Set(events.flatMap((event) =>
+    event.event_type === "manual_edit" && event.event_title === "Client update undone" && event.source_update_id
+      ? [event.source_update_id] : []));
+}
+
 type LoadState<T> = { value: T; error: boolean } | null;
 
 export function useProjectActivity(projectId: string | null, revision: number) {
-  const [state, setState] = useState<LoadState<ProjectTimelineEventRecord[]>>(null);
+  const [state, setState] = useState<{
+    projectId: string;
+    revision: number;
+    value: ProjectTimelineEventRecord[];
+    error: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (!projectId) return;
     const controller = new AbortController();
     void fetchProjectUpdateHistory(projectId, controller.signal).then(
-      ({ events }) => { if (!controller.signal.aborted) setState({ value: events, error: false }); },
-      () => { if (!controller.signal.aborted) setState({ value: [], error: true }); },
+      ({ events }) => { if (!controller.signal.aborted) setState({ projectId, revision, value: events, error: false }); },
+      () => { if (!controller.signal.aborted) setState({ projectId, revision, value: [], error: true }); },
     );
     return () => controller.abort();
   }, [projectId, revision]);
 
-  return state;
+  return state?.projectId === projectId && state.revision === revision ? state : null;
 }
 
 export function useProjectShareSummary(projectId: string | null, enabled: boolean, panelOpen: boolean) {

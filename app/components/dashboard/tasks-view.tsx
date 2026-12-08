@@ -771,8 +771,8 @@ export default function TasksView({
         onUpdateSuggestedItemValue={projectUpdateState.updateSuggestedItemValue}
         onResolveDeadline={projectUpdateState.resolveDeadline}
         onUndo={async () => {
-          await onRefreshTasks();
           setActivityRevision((revision) => revision + 1);
+          await onRefreshTasks();
         }}
         onShare={clientShareEnabled && projectUpdateState.uiState.modal.project ? () => {
           const project = projectUpdateState.uiState.modal.project;
@@ -781,8 +781,9 @@ export default function TasksView({
           openShareLinkPanel(project);
         } : undefined}
         onApply={() => projectUpdateState.applySelectedChanges(async (result) => {
-          await onProjectUpdateApplied(result);
           setActivityRevision((revision) => revision + 1);
+          showToast("Client update applied", "success");
+          await onProjectUpdateApplied(result);
         })}
       />
 
