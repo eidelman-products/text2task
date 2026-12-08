@@ -26,6 +26,7 @@ export type DeadlineFieldProps = {
   disabled?: boolean;
   loading?: boolean;
   label?: string;
+  designSystem?: boolean;
 };
 
 export function DeadlineField({
@@ -34,6 +35,7 @@ export function DeadlineField({
   disabled = false,
   loading = false,
   label = "Deadline",
+  designSystem = false,
 }: DeadlineFieldProps) {
   return (
     <DateField
@@ -45,6 +47,7 @@ export function DeadlineField({
       placeholder="Set a deadline"
       todayLabel="Today"
       clearLabel="Clear"
+      designSystem={designSystem}
     />
   );
 }

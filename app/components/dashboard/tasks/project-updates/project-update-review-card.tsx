@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { Button, Card, Input, Select } from "@/app/components/ui/primitives";
+import { Button, Card, Disclosure, Input, Select } from "@/app/components/ui/primitives";
 
 import { parseDateOnly, formatDateOnlyForDisplay, parseStoredDeadline, formatCalendarDate } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 import { parseAmount } from "@/lib/tasks/parse-amount";
 import { getBudgetReviewOptions, getBudgetReviewTitle } from "@/lib/project-updates/budget-review-options";
 import { hasExplicitTaskRename } from "@/lib/project-updates/project-update-types";
+import { groundBudgetOperation } from "@/lib/project-updates/project-update-review-evidence";
 import { DeadlineField } from "../deadline-field";
 import type {
   JsonRecord,
@@ -147,10 +148,9 @@ export default function ProjectUpdateReviewCard({
           ) : null}
 
           <NeedsReviewFindings items={needsReview} manualTasks={manualTasks} onResolveDeadline={onResolveDeadline} />
-          {manualTasks?.length && onResolveDeadline ? <details>
-            <summary className="tt-focus">Add a change manually</summary>
+          {manualTasks?.length && onResolveDeadline ? <Disclosure label="Add a change manually">
             <ManualDateReview tasks={manualTasks} onResolve={onResolveDeadline} />
-          </details> : null}
+          </Disclosure> : null}
 
           <SecondaryFindings
             alreadyExistsItems={reviewModel.alreadyExistsItems}
@@ -305,6 +305,7 @@ function ReadyUpdateRow({
   const itemTypeLabel = getReadyItemTypeLabel(item);
   const budgetOptions = item.type === "budget_change" ? getBudgetReviewOptions(item.new_value) : null;
   const quote = getSourceQuote(item, source);
+  const explanation = item.description && !source.includes(item.description.trim()) ? item.description : null;
 
   if (budgetOptions) {
     const choice = editedValue.budget_choice;
@@ -313,7 +314,7 @@ function ReadyUpdateRow({
         <span className="tt-update-tag">{itemTypeLabel}</span>
         <fieldset disabled={isBusy}>
           <legend>{typeof choice === "string" && choice ? getBudgetReviewTitle(item.old_value, editedValue) : item.title}</legend>
-          {quote ? <blockquote dir="auto">{quote}</blockquote> : item.description && <p dir="auto">{item.description}</p>}
+          {quote ? <blockquote dir="auto">{quote}</blockquote> : explanation && <p dir="auto">{explanation}</p>}
           {budgetOptions.map(option => {
             const formatter = new Intl.NumberFormat("en-US", option.currency_code
               ? { style: "currency", currency: option.currency_code, minimumFractionDigits: 0, maximumFractionDigits: 2 }
@@ -369,10 +370,9 @@ function ReadyUpdateRow({
           <span>{isSelected ? "Will be saved" : "Not saved"}</span>
         </label>
       </div>
-      {quote ? <blockquote dir="auto">{quote}</blockquote> : item.description && <p dir="auto">{item.description}</p>}
+      {quote ? <blockquote dir="auto">{quote}</blockquote> : explanation && <p dir="auto">{explanation}</p>}
 
-      <details style={detailsWrapStyle}>
-        <summary style={detailsSummaryStyle}>Edit saved details</summary>
+      <Disclosure label="Edit saved details">
 
         <EditableFields
           item={item}
@@ -382,7 +382,7 @@ function ReadyUpdateRow({
             onUpdateSuggestedItemValue(item.id, field, value)
           }
         />
-      </details>
+      </Disclosure>
     </article>
   );
 }
@@ -400,13 +400,35 @@ export function getProjectUpdateChangeTitle(item: SuggestedProjectUpdateItem, pr
   return item.title;
 }
 
-function getSourceQuote(item: SuggestedProjectUpdateItem, source: string) {
-  const clean = item.description?.trim();
-  if (clean && (source.includes(clean) || (!source && item.type === "budget_change"))) return clean;
-  const evidence = getStringValue(item.new_value, ["task_title", "deadline_text"]);
-  return evidence?.length && evidence.length > 3
-    ? source.split(/\r?\n|(?<=[.!?])\s+/u).find(line => line.toLowerCase().includes(evidence.toLowerCase()))?.trim()
-    : undefined;
+export function getSourceQuote(item: SuggestedProjectUpdateItem, source: string) {
+  const original = item.description?.trim();
+  const fragments = source.split(/\r?\n|[!?;]\s*|\.(?=\s|$)\s*|(?:,\s*|\s+(?:and|also|ואז)\s+)(?=(?:please\s+)?(?:add|subtract|reduce|move|reschedule|change|update|set|mark|replace|use|raise|lower|create|שלחו|תוסיפו|תדחו|תעבירו|תשנו|הוסיפו)(?:\s|$))/iu)
+    .map(part => part.trim()).filter(Boolean);
+  const grounded = fragments.find(part => part === original?.replace(/[.!?;]$/u, ""));
+  if (grounded && grounded.length <= 240) return grounded;
+  const value = item.new_value;
+  const titles = [getStringValue(value, ["task_title"]), getStringValue(item.old_value, ["existing_title", "task_title"])]
+    .filter((title): title is string => Boolean(title && title.length >= 4));
+  const related = fragments.filter(part => titles.some(title => part.toLowerCase().includes(title.toLowerCase())));
+  const dateCue = /\b(?:due|by|move|reschedule|deadline|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)\b|(?:מועד|יום|תאריך|להזיז|הקדימו)/iu;
+  const target = item.target_field ?? "";
+  let relevant = related;
+  if (item.type === "budget_change") {
+    relevant = fragments.filter(part => groundBudgetOperation(part) || /\bbudget\b|תקציב/u.test(part.toLowerCase()));
+  } else if (item.type === "deadline_change" || target.startsWith("deadline")) {
+    relevant = (titles.length ? related : fragments).filter(part => dateCue.test(part));
+  } else if (item.type === "priority_change") {
+    relevant = fragments.filter(part => /\b(?:priority|urgent|asap)\b|(?:דחוף|עדיפות)/iu.test(part));
+  } else if (item.type === "status_change" || target === "status") {
+    relevant = (titles.length ? related : fragments).filter(part => /\b(?:complete|completed|done|approved|in progress|start)\b|(?:הושלם|הסתיים|אושר)/iu.test(part));
+  }
+  const exact = relevant.find(part => part === original || original?.includes(part));
+  if (exact && exact.length <= 240) return exact;
+  if (relevant.length === 1 && relevant[0].length <= 240) return relevant[0];
+
+  // Older analyses may have stored a grounded budget quote without a source body.
+  if (!source && item.type === "budget_change" && original && original.length <= 240) return original;
+  return undefined;
 }
 
 function EditableFields({
@@ -494,6 +516,7 @@ function EditableFields({
           <ReadOnlyField label="Current deadline" value={current} />
 
           <DeadlineField
+            designSystem
             value={suggestedDeadlineValue}
             disabled={disabled}
             label="Suggested deadline"
@@ -893,15 +916,7 @@ function TextField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label style={fieldStyle}>
-      <span style={fieldLabelStyle}>{label}</span>
-      <input
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        style={disabled ? inputDisabledStyle : inputStyle}
-      />
-    </label>
+    <Input label={label} value={value} disabled={disabled} onChange={event => onChange(event.target.value)} />
   );
 }
 
@@ -919,21 +934,9 @@ function SelectField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label style={fieldStyle}>
-      <span style={fieldLabelStyle}>{label}</span>
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        style={disabled ? inputDisabledStyle : inputStyle}
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select label={label} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+      {options.map(option => <option key={option}>{option}</option>)}
+    </Select>
   );
 }
 
@@ -1035,8 +1038,7 @@ const reviewTitleStyle: CSSProperties = {
   color: "var(--tt-ink)",
   fontSize: 17,
   lineHeight: 1.2,
-  fontWeight: 950,
-  letterSpacing: "-0.035em",
+  fontWeight: 600,
 };
 
 const reviewTextStyle: CSSProperties = {
@@ -1044,7 +1046,7 @@ const reviewTextStyle: CSSProperties = {
   color: "var(--tt-text-3)",
   fontSize: 12,
   lineHeight: 1.45,
-  fontWeight: 700,
+  fontWeight: 600,
 };
 
 const reviewBodyStyle: CSSProperties = {
@@ -1074,7 +1076,7 @@ const emptyIconStyle: CSSProperties = {
   border: "1px solid var(--tt-border)",
   color: "var(--tt-brand-on-soft)",
   fontSize: 18,
-  fontWeight: 900,
+  fontWeight: 600,
 };
 
 const emptyTitleStyle: CSSProperties = {
@@ -1082,7 +1084,7 @@ const emptyTitleStyle: CSSProperties = {
   color: "var(--tt-ink)",
   fontSize: 14,
   lineHeight: 1.25,
-  fontWeight: 900,
+  fontWeight: 600,
 };
 
 const emptyTextStyle: CSSProperties = {
@@ -1091,7 +1093,7 @@ const emptyTextStyle: CSSProperties = {
   color: "var(--tt-text-3)",
   fontSize: 12,
   lineHeight: 1.45,
-  fontWeight: 650,
+  fontWeight: 600,
 };
 
 const summaryRowStyle: CSSProperties = {
@@ -1121,7 +1123,7 @@ const summaryIconReadyStyle: CSSProperties = {
   background: "var(--tt-brand-on-soft)",
   border: "1px solid var(--tt-border)",
   fontSize: 13,
-  fontWeight: 950,
+  fontWeight: 600,
 };
 
 const summaryIconDoneStyle: CSSProperties = {
@@ -1135,8 +1137,7 @@ const summaryTitleStyle: CSSProperties = {
   color: "var(--tt-ink)",
   fontSize: 16,
   lineHeight: 1.15,
-  fontWeight: 950,
-  letterSpacing: "-0.03em",
+  fontWeight: 600,
 };
 
 const summaryTextStyle: CSSProperties = {
@@ -1144,7 +1145,7 @@ const summaryTextStyle: CSSProperties = {
   color: "var(--tt-text-2)",
   fontSize: 12,
   lineHeight: 1.4,
-  fontWeight: 700,
+  fontWeight: 600,
 };
 
 const summaryMetaPillStyle: CSSProperties = {
@@ -1157,7 +1158,7 @@ const summaryMetaPillStyle: CSSProperties = {
   background: "var(--tt-brand-soft)",
   color: "var(--tt-brand-on-soft)",
   fontSize: 10.5,
-  fontWeight: 850,
+  fontWeight: 600,
   whiteSpace: "nowrap",
 };
 
@@ -1198,8 +1199,7 @@ const sectionTitleStyle: CSSProperties = {
   color: "var(--tt-ink)",
   fontSize: 13.5,
   lineHeight: 1.25,
-  fontWeight: 950,
-  letterSpacing: "-0.02em",
+  fontWeight: 600,
 };
 
 const countPillStyle: CSSProperties = {
@@ -1214,7 +1214,7 @@ const countPillStyle: CSSProperties = {
   background: "var(--tt-surface)",
   color: "var(--tt-text-3)",
   fontSize: 10,
-  fontWeight: 850,
+  fontWeight: 600,
 };
 
 const readyListStyle: CSSProperties = {
@@ -1249,7 +1249,7 @@ const selectedControlStyle: CSSProperties = {
   background: "var(--tt-brand-soft)",
   color: "var(--tt-brand-on-soft)",
   fontSize: 10.5,
-  fontWeight: 850,
+  fontWeight: 600,
   cursor: "pointer",
 };
 
@@ -1266,20 +1266,7 @@ const selectedControlInactiveStyle: CSSProperties = {
 };
 
 
-const detailsWrapStyle: CSSProperties = {
-  marginTop: 2,
-};
 
-const detailsSummaryStyle: CSSProperties = {
-  width: "fit-content",
-  cursor: "pointer",
-  color: "var(--tt-brand-on-soft)",
-  fontSize: 11.5,
-  lineHeight: 1.3,
-  fontWeight: 850,
-  listStyle: "none",
-  padding: "4px 0",
-};
 
 const inlineEditStyle: CSSProperties = {
   display: "grid",
@@ -1306,33 +1293,11 @@ const fieldStyle: CSSProperties = {
 const fieldLabelStyle: CSSProperties = {
   color: "var(--tt-text-3)",
   fontSize: 9.5,
-  fontWeight: 850,
-  textTransform: "uppercase",
+  fontWeight: 600,
   letterSpacing: "0.07em",
 };
 
-const inputStyle: CSSProperties = {
-  width: "100%",
-  minHeight: 36,
-  minWidth: 0,
-  boxSizing: "border-box",
-  border: "1px solid var(--tt-control-border)",
-  borderRadius: 10,
-  background: "var(--tt-surface)",
-  color: "var(--tt-ink)",
-  fontSize: 12.5,
-  fontWeight: 680,
-  padding: "8px 10px",
-  outline: "none",
-};
 
-const inputDisabledStyle: CSSProperties = {
-  ...inputStyle,
-  cursor: "not-allowed",
-  background: "var(--tt-bg)",
-  borderColor: "var(--tt-border)",
-  color: "var(--tt-text-3)",
-};
 
 const readOnlyValueStyle: CSSProperties = {
   minHeight: 36,
@@ -1340,7 +1305,7 @@ const readOnlyValueStyle: CSSProperties = {
   alignItems: "center",
   color: "var(--tt-text-2)",
   fontSize: 12.5,
-  fontWeight: 780,
+  fontWeight: 600,
   lineHeight: 1.35,
 };
 
@@ -1383,7 +1348,7 @@ const handledIconStyle: CSSProperties = {
   background: "var(--tt-success-soft)",
   color: "var(--tt-success-on-soft)",
   fontSize: 13,
-  fontWeight: 950,
+  fontWeight: 600,
 };
 
 const handledTitleStyle: CSSProperties = {
@@ -1391,8 +1356,7 @@ const handledTitleStyle: CSSProperties = {
   color: "var(--tt-success-on-soft)",
   fontSize: 15,
   lineHeight: 1.2,
-  fontWeight: 950,
-  letterSpacing: "-0.02em",
+  fontWeight: 600,
 };
 
 const handledTextStyle: CSSProperties = {
@@ -1400,7 +1364,7 @@ const handledTextStyle: CSSProperties = {
   color: "var(--tt-text-2)",
   fontSize: 12,
   lineHeight: 1.4,
-  fontWeight: 720,
+  fontWeight: 600,
 };
 
 const handledCountStyle: CSSProperties = {
@@ -1415,7 +1379,7 @@ const handledCountStyle: CSSProperties = {
   background: "var(--tt-surface)",
   color: "var(--tt-success-on-soft)",
   fontSize: 11,
-  fontWeight: 900,
+  fontWeight: 600,
 };
 
 const findingsListStyle: CSSProperties = {
@@ -1438,7 +1402,7 @@ const findingDotStyle: CSSProperties = {
   display: "grid",
   placeItems: "center",
   fontSize: 10,
-  fontWeight: 950,
+  fontWeight: 600,
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
   color: "var(--tt-success-on-soft)",
@@ -1448,7 +1412,7 @@ const findingTitleStyle: CSSProperties = {
   color: "var(--tt-ink)",
   fontSize: 12,
   lineHeight: 1.35,
-  fontWeight: 780,
+  fontWeight: 600,
 };
 
 const needsReviewSectionStyle: CSSProperties = {
@@ -1485,7 +1449,7 @@ const needsReviewIconStyle: CSSProperties = {
   background: "var(--tt-warning-soft)",
   color: "var(--tt-warning-on-soft)",
   fontSize: 13,
-  fontWeight: 950,
+  fontWeight: 600,
 };
 
 const needsReviewTitleStyle: CSSProperties = {
@@ -1493,8 +1457,7 @@ const needsReviewTitleStyle: CSSProperties = {
   color: "var(--tt-warning-on-soft)",
   fontSize: 15,
   lineHeight: 1.2,
-  fontWeight: 950,
-  letterSpacing: "-0.02em",
+  fontWeight: 600,
 };
 
 const needsReviewTextStyle: CSSProperties = {
@@ -1502,7 +1465,7 @@ const needsReviewTextStyle: CSSProperties = {
   color: "var(--tt-text-2)",
   fontSize: 12,
   lineHeight: 1.4,
-  fontWeight: 720,
+  fontWeight: 600,
 };
 
 const needsReviewCountStyle: CSSProperties = {
@@ -1517,7 +1480,7 @@ const needsReviewCountStyle: CSSProperties = {
   background: "var(--tt-surface)",
   color: "var(--tt-warning-on-soft)",
   fontSize: 11,
-  fontWeight: 900,
+  fontWeight: 600,
 };
 
 const needsReviewListStyle: CSSProperties = {
@@ -1540,7 +1503,7 @@ const needsReviewDotStyle: CSSProperties = {
   display: "grid",
   placeItems: "center",
   fontSize: 10,
-  fontWeight: 950,
+  fontWeight: 600,
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
   color: "var(--tt-warning-on-soft)",
@@ -1550,7 +1513,7 @@ const needsReviewItemTitleStyle: CSSProperties = {
   color: "var(--tt-ink)",
   fontSize: 12,
   lineHeight: 1.35,
-  fontWeight: 780,
+  fontWeight: 600,
 };
 
 const needsReviewReasonStyle: CSSProperties = {
@@ -1558,7 +1521,7 @@ const needsReviewReasonStyle: CSSProperties = {
   color: "var(--tt-text-3)",
   fontSize: 11,
   lineHeight: 1.4,
-  fontWeight: 650,
+  fontWeight: 600,
 };
 
 const completionConflictBoxStyle: CSSProperties = {
@@ -1576,7 +1539,7 @@ const completionConflictLabelStyle: CSSProperties = {
   color: "var(--tt-warning-on-soft)",
   fontSize: 11,
   lineHeight: 1.35,
-  fontWeight: 850,
+  fontWeight: 600,
 };
 
 const completionEvidenceGroupStyle: CSSProperties = {
@@ -1587,8 +1550,7 @@ const completionEvidenceGroupStyle: CSSProperties = {
 const completionEvidenceGroupLabelStyle: CSSProperties = {
   color: "var(--tt-warning-on-soft)",
   fontSize: 9.5,
-  fontWeight: 850,
-  textTransform: "uppercase",
+  fontWeight: 600,
   letterSpacing: "0.06em",
 };
 
@@ -1603,5 +1565,5 @@ const completionEvidenceItemStyle: CSSProperties = {
   color: "var(--tt-text-2)",
   fontSize: 11,
   lineHeight: 1.4,
-  fontWeight: 650,
+  fontWeight: 600,
 };

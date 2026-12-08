@@ -23,7 +23,7 @@
 .tt-request-save { position: sticky; top: 12px; }
 .tt-request-review .tt-request-save > .tt-button { width: 100%; }
 .tt-request-review-card .tt-request-client { display: flex; gap: 8px; align-items: center; color: var(--tt-text-2); }
-.tt-request-review-card details > summary { cursor: pointer; width: fit-content; color: var(--tt-brand-on-soft); margin-bottom: 8px; }
+.tt-request-review-card .tt-disclosure > summary { width: fit-content; color: var(--tt-brand-on-soft); }
 .tt-request-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .tt-request-fields .tt-field { min-width: 0; }
 .tt-request-quote { margin: 0; border-inline-start: 3px solid var(--tt-warning); padding: 8px 10px; background: var(--tt-warning-soft); color: var(--tt-warning-on-soft); border-radius: var(--tt-radius-button); }
@@ -45,7 +45,14 @@
 .tt-client-update-dialog { width: min(100% - 24px, 980px); }
 .tt-client-update-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 14px; align-items: start; }
 .tt-client-update-context { color: var(--tt-text-2); display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.tt-client-update-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.tt-duplicate-dialog { width: min(100% - 32px, 620px); }
+.tt-client-update-dialog :is(h1, h2, h3, h4, h5),
+.tt-client-update-saved-dialog h2,
+.tt-duplicate-dialog :is(h1, h2, h3) { margin: 0; font-family: var(--font-heading), system-ui, sans-serif; font-weight: 600; }
+.tt-duplicate-dialog p { margin: 0; }
+.tt-duplicate-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.tt-duplicate-metrics dt { font-size: 13px; color: var(--tt-text-3); }
+.tt-duplicate-metrics dd { margin: 0; overflow-wrap: anywhere; }
 .tt-files-dialog { width: min(100% - 24px, 650px); }
 .tt-files-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; min-width: 0; }
 .tt-files-row { border: 1px solid var(--tt-border); border-radius: var(--tt-radius-button); background: var(--tt-surface); padding: 9px 12px;

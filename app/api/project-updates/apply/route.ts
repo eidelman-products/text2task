@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { hasAllowedAppOrigin } from "@/lib/http/app-origin.server";
 
 import { createClient } from "@/lib/supabase/server";
 import { getBudgetReviewOptions } from "@/lib/project-updates/budget-review-options";
@@ -1019,6 +1020,10 @@ export async function POST(request: NextRequest) {
   }
 
   const { projectUpdateId, acceptedItemIds, rejectedItemIds, editedItems, captureUndo } = parsedBody.data;
+  if (captureUndo && !hasAllowedAppOrigin(request.headers.get("origin"))) {
+    return NextResponse.json<ApplyProjectUpdateResponse>({ ok: false, error: "Forbidden." },
+      { status: 403, headers: dashboardTasksNoStoreHeaders });
+  }
 
   const supabase = await createClient();
 
@@ -1253,11 +1258,11 @@ export async function POST(request: NextRequest) {
     };
 
     const appliesBudget = acceptedItemsForApply.some((item) => item.type === "budget_change");
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
-      captureUndo ? "apply_project_update_with_undo" :
-        appliesBudget ? "apply_project_update_budget_transaction" : "apply_project_update_transaction",
-      rpcArgs
-    );
+    const { data: rpcData, error: rpcError } = captureUndo
+      ? await (await import("@/lib/supabase/admin")).supabaseAdmin.rpc("apply_project_update_with_undo", {
+        ...rpcArgs, p_owner_id: user.id,
+      })
+      : await supabase.rpc(appliesBudget ? "apply_project_update_budget_transaction" : "apply_project_update_transaction", rpcArgs);
 
     const staleBudget = rpcError?.code === "P0001" && rpcError.message === "PROJECT_UPDATE_BUDGET_CHANGED";
     if (captureUndo && rpcError?.code === "PGRST202") {

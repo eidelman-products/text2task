@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { Button } from "@/app/components/ui/primitives";
+import { Dialog } from "@/app/components/ui/dialog";
 import { showToast } from "@/app/components/ui/toast";
 import type { SuggestedProjectUpdateItem } from "./project-update-types";
 import { getProjectUpdateChangeTitle } from "./project-update-review-card";
 
-export function ProjectUpdateSaved({ updateId, items, undoAvailable, onUndo, onShare, onClose }: {
+export function ProjectUpdateSaved({ open, updateId, items, undoAvailable, onUndo, onShare, onClose }: {
+  open: boolean;
   updateId: string;
   items: SuggestedProjectUpdateItem[];
   undoAvailable?: boolean;
@@ -39,16 +41,20 @@ export function ProjectUpdateSaved({ updateId, items, undoAvailable, onUndo, onS
     } finally { setPending(false); }
   }
 
-  return <div className="tt-round-b-stack">
+  const title = items.length + (items.length === 1 ? " change saved" : " changes saved");
+  return <Dialog open={open} title={title} onClose={onClose} closeDisabled={pending}
+    closeLabel="Close client update modal" className="tt-client-update-saved-dialog"
+    footer={<>
+      {onShare && !undone && <Button disabled={pending} onClick={onShare}>Share update</Button>}
+      {undoAvailable && !undone && <Button variant="secondary" loading={pending} onClick={() => void undo()}>Undo</Button>}
+      <Button variant="text" disabled={pending} onClick={onClose}>Done</Button>
+    </>}>
+    <div className="tt-round-b-stack">
     {undone ? <p role="status">The previous project values were restored.</p> : <>
       <ul>{items.map(item => <li key={item.id} dir="auto">{getProjectUpdateChangeTitle(item)}</li>)}</ul>
       {onShare && <p>Let your client know what changed.</p>}
     </>}
     {error && <p role="alert" className="tt-round-b-error">{error}</p>}
-    <div className="tt-round-b-actions">
-      {onShare && !undone && <Button disabled={pending} onClick={onShare}>Share update</Button>}
-      {undoAvailable && !undone && <Button variant="secondary" loading={pending} onClick={() => void undo()}>Undo</Button>}
-      <Button variant="text" disabled={pending} onClick={onClose}>Done</Button>
     </div>
-  </div>;
+  </Dialog>;
 }

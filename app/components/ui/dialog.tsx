@@ -11,6 +11,8 @@ export function Dialog({
   description,
   className = "",
   closeLabel = "Close",
+  footer,
+  closeDisabled = false,
   children,
 }: {
   id?: string;
@@ -20,6 +22,8 @@ export function Dialog({
   description?: string;
   className?: string;
   closeLabel?: string;
+  closeDisabled?: boolean;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -39,8 +43,9 @@ export function Dialog({
 
   function wrapFocus(event: KeyboardEvent<HTMLDialogElement>) {
     if (event.key !== "Tab") return;
+    if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget) return;
     const elements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-      'a[href], button, input, select, textarea, [tabindex]',
+      'a[href], button, input, select, textarea, summary, [tabindex]',
     )).filter((element) =>
       element.tabIndex >= 0 && !element.matches(":disabled") && element.getClientRects().length > 0,
     );
@@ -60,27 +65,38 @@ export function Dialog({
       id={id}
       ref={ref}
       className={`tt-dialog ${className}`}
+      data-has-footer={footer != null || undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.stopPropagation();
         event.preventDefault();
-        onClose();
+        if (!closeDisabled) onClose();
       }}
       onKeyDown={wrapFocus}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !closeDisabled) onClose();
       }}
     >
       {open && (
         <div className="tt-dialog-inner">
           <header className="tt-dialog-header">
             <h2 id={titleId} className="tt-heading" dir="auto">{title}</h2>
-            <Button variant="text" className="tt-dialog-close" aria-label={closeLabel} onClick={onClose}>
+            <Button variant="text" className="tt-dialog-close" aria-label={closeLabel} onClick={onClose} disabled={closeDisabled}>
               ×
             </Button>
           </header>
-          {description && <p id={descriptionId} className="tt-dialog-description" dir="auto">{description}</p>}
-          {children}
+          {footer != null ? <>
+            <div className="tt-dialog-body">
+              {description && <p id={descriptionId} className="tt-dialog-description" dir="auto">{description}</p>}
+              {children}
+            </div>
+            <footer className="tt-dialog-footer">{footer}</footer>
+          </> : <>
+            {description && <p id={descriptionId} className="tt-dialog-description" dir="auto">{description}</p>}
+            {children}
+          </>}
         </div>
       )}
     </dialog>

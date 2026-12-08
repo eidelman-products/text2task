@@ -277,6 +277,41 @@ html:has(.tt-dialog[open]) { overflow: hidden; }
 .tt-dialog-header h2 { font-size: 20px; }
 .tt-dialog-close { min-width: 36px; font-size: 18px; }
 .tt-dialog-description { margin-bottom: 16px; color: var(--tt-text-2); }
+.tt-dialog[data-has-footer] { overflow: hidden; }
+.tt-dialog[data-has-footer] .tt-dialog-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 34px);
+  padding: 0;
+}
+.tt-dialog[data-has-footer] .tt-dialog-header { flex: none; margin: 0; padding: 12px 20px; }
+.tt-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 16px; }
+.tt-dialog-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--tt-divider);
+  background: var(--tt-surface);
+}
+.tt-disclosure > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; list-style: none; }
+.tt-disclosure > summary::-webkit-details-marker { display: none; }
+.tt-disclosure > summary::marker { content: ""; }
+.tt-disclosure-chevron {
+  align-self: center;
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+.tt-disclosure[open] > summary { margin-bottom: 8px; }
+.tt-disclosure[open] > summary > .tt-disclosure-chevron { transform: rotate(45deg); }
+[dir="rtl"] .tt-disclosure:not([open]) > summary > .tt-disclosure-chevron { transform: rotate(135deg); }
 
 .tt-empty { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; text-align: center; }
 .tt-empty p { color: var(--tt-text-2); }

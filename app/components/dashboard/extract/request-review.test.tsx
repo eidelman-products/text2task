@@ -10,7 +10,10 @@ it("saves only checked tasks and sends each selected task's own due date", async
   const submit = vi.fn();
   const requestRoute = vi.fn(async (input: string, request?: RequestInit) => {
     if (input === "/api/extract") {
-      return Response.json({ tasks: [
+      return Response.json({ project: {
+        client_name: "Studio Gefen", amount: "500 USD", deadline_review_quote: "by next Friday",
+        deadline_review_date: "2026-12-11",
+      }, tasks: [
         { client_name: "Studio Gefen", task_title: "Send draft", deadline_date: "2026-12-10", deadline_text: "Dec 10" },
         { client_name: "Studio Gefen", task_title: "Replace banner", deadline_date: "2026-12-31", deadline_text: "Dec 31" },
       ] });
@@ -29,6 +32,9 @@ it("saves only checked tasks and sends each selected task's own due date", async
   await user.click(screen.getByRole("button", { name: "Try a sample message" }));
   await user.click(screen.getByRole("button", { name: "Extract tasks" }));
   await screen.findByRole("heading", { name: "Review before saving" });
+  expect(screen.getByText("$500")).toBeVisible();
+  await user.click(screen.getByText("Fri, Dec 11"));
+  expect(screen.getByLabelText("Project deadline")).toHaveValue("2026-12-11");
   await user.click(screen.getByRole("checkbox", { name: "Replace banner" }));
   expect(screen.getByRole("checkbox", { name: "Replace banner" })).not.toBeChecked();
   expect(screen.getByLabelText("Project name").getAttribute("value")).toContain("Studio Gefen");

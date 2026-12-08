@@ -165,12 +165,14 @@ function formatMoney(value: number, currency?: string | null) {
   }).format(value);
 }
 
-export function formatProjectBudget({ project, tasks }: TaskProjectGroup) {
+export function formatProjectBudget({ project, tasks }: Parameters<typeof getProjectBudget>[0]) {
   const budget = getProjectBudget({ project, tasks });
   return typeof budget === "string" ? budget : formatMoney(budget.value, budget.currency);
 }
 
-export function getProjectBudget({ project, tasks }: Pick<TaskProjectGroup, "project" | "tasks">) {
+type StoredBudget = { amount?: string | null; amount_value?: number | null; currency_code?: string | null };
+
+export function getProjectBudget({ project, tasks }: { project?: StoredBudget | null; tasks: readonly StoredBudget[] }) {
   const projectAmount = project?.amount;
   const parsedProjectAmount = parseAmount(projectAmount);
   const amount = project?.amount_value ?? parsedProjectAmount.amountValue;

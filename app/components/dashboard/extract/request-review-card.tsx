@@ -1,9 +1,10 @@
 "use client";
 
 import { ClientAvatar } from "@/app/components/ui/client-avatar";
-import { Card, Input, Select, Textarea } from "@/app/components/ui/primitives";
+import { Card, Disclosure, Input, Select, Textarea } from "@/app/components/ui/primitives";
 import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
-import { parseStoredDeadline } from "@/lib/tasks/date-only";
+import { formatCalendarDate, parseStoredDeadline } from "@/lib/tasks/date-only";
+import { formatProjectBudget } from "../projects/projects-model";
 import type { PreviewProjectGroup, PreviewProjectPriority } from "../editable-preview-list";
 
 export type ReviewProjectEdits = Partial<Pick<PreviewProjectGroup,
@@ -23,6 +24,7 @@ export function RequestReviewCard({ group, deadlineQuote, existingClient, omitte
   onTaskDate: (index: number, date: string) => void;
 }) {
   const includedCount = group.items.filter(({ preview }) => !omitted.has(preview.previewId)).length;
+  const projectDate = parseStoredDeadline(group.deadlineDate);
 
   return <Card className="tt-round-b-stack tt-request-review-card">
     <div className="tt-request-client"><ClientAvatar name={group.clientName} /><bdi dir="auto">{group.clientName}</bdi>
@@ -31,22 +33,21 @@ export function RequestReviewCard({ group, deadlineQuote, existingClient, omitte
       onChange={(event) => onProject({ projectTitle: event.target.value })} />
     {group.projectSummary && <p dir="auto">{group.projectSummary.match(/^.+?[.!?](?=\s|$)/u)?.[0] ?? group.projectSummary}</p>}
     <div className="tt-round-b-actions">
-      <details>
-        <summary className="tt-focus">
-          {deadlineQuote ? "Deadline · please check" : "Deadline"}{" "}
-          <DeadlineBadge deadline={group.deadlineDate ?? null} emptyLabel="Set a deadline" />
-        </summary>
-        <Input label="Project deadline" type="date" value={parseStoredDeadline(group.deadlineDate) ?? ""}
+      <Disclosure label={<>
+        {deadlineQuote ? "Deadline · please check" : "Deadline"}{" "}
+        {deadlineQuote && projectDate ? <time dateTime={projectDate}>{formatCalendarDate(projectDate, "full")}</time> :
+          <DeadlineBadge deadline={projectDate} emptyLabel="Set a deadline" />}
+      </>}>
+        <Input label="Project deadline" type="date" value={projectDate ?? ""}
           onChange={event => onProject({ deadlineDate: event.target.value, deadline: event.target.value })} />
-      </details>
-      {group.amount && <strong dir="auto">{group.amount}</strong>}
+      </Disclosure>
+      {group.amount && <strong dir="auto">{formatProjectBudget({ project: { amount: group.amount }, tasks: [] })}</strong>}
       {group.priority && <span>{group.priority} priority</span>}
     </div>
     {deadlineQuote && <blockquote className="tt-request-quote" dir="auto">
       <strong>Please check the deadline.</strong> “{deadlineQuote}”
     </blockquote>}
-    <details>
-      <summary className="tt-focus">Edit project and client details</summary>
+    <Disclosure label="Edit project and client details">
       <div className="tt-request-fields">
         <Input label="Client" value={group.clientName} onChange={(event) => onProject({ clientName: event.target.value })} />
         <Input label="Budget" value={group.amount} onChange={(event) => onProject({ amount: event.target.value })} />
@@ -62,7 +63,7 @@ export function RequestReviewCard({ group, deadlineQuote, existingClient, omitte
         <Input label="Phone" type="tel" value={group.client_phone} onChange={(event) => onProject({ client_phone: event.target.value })} />
         <Textarea label="Notes" rows={2} value={group.client_notes} onChange={(event) => onProject({ client_notes: event.target.value })} />
       </div>
-    </details>
+    </Disclosure>
 
     <h2 className="tt-heading">Tasks · {includedCount} selected</h2>
     {group.items.map(({ preview, originalIndex }) => {
@@ -73,13 +74,13 @@ export function RequestReviewCard({ group, deadlineQuote, existingClient, omitte
           <bdi dir="auto">{preview.task || "Untitled task"}</bdi></label>
         <div className="tt-request-fields">
           {date ? <DeadlineBadge deadline={date} /> : <span>No date</span>}
-          <details><summary className="tt-focus">Edit task</summary>
+          <Disclosure label="Edit task">
             <div className="tt-round-b-stack">
               <Input label="Task name" value={preview.task} onChange={(event) => onTaskTitle(originalIndex, event.target.value)} />
               <Input type="date" label={"Date for " + (preview.task || "task")} value={date ?? ""}
                 onChange={event => onTaskDate(originalIndex, event.target.value)} />
             </div>
-          </details>
+          </Disclosure>
         </div>
       </div>;
     })}

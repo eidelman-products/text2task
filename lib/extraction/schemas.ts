@@ -29,6 +29,7 @@ export const TextExtractedProjectMetadataSchema = z
     currency_code: z.string().optional(),
     deadline_text: z.string().optional(),
     deadline_review_quote: z.string().max(400).optional(),
+    deadline_review_date: z.iso.date().optional(),
     priority: ExtractedPrioritySchema.nullable().optional(),
   })
   .strict();

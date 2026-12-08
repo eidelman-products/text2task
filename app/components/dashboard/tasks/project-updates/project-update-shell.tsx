@@ -37,13 +37,20 @@ export default function ProjectUpdateModalV2({
   const applied = result?.items.filter(item => item.status === "applied") ?? [];
   const canAnalyze = form.inputMethod === "image" ? Boolean(form.selectedImage) : Boolean(form.rawInput.trim());
   const saved = Boolean(result && form.applySuccessMessage);
-  const close = () => { if (!isBusy) onClose(); };
-  const title = saved ? applied.length + (applied.length === 1 ? " change saved" : " changes saved") : "Client update";
+  if (saved && result) return <ProjectUpdateSaved key={result.update.id} open={isOpen}
+    updateId={result.update.id} items={applied} undoAvailable={form.undoAvailable}
+    onUndo={onUndo} onShare={onShare} onClose={onClose} />;
 
-  return <Dialog open={isOpen} onClose={close} title={title} closeLabel="Close client update modal"
-    className={saved ? "" : "tt-client-update-dialog"}>
-    {saved && result ? <ProjectUpdateSaved key={result.update.id} updateId={result.update.id} items={applied}
-      undoAvailable={form.undoAvailable} onUndo={onUndo} onShare={onShare} onClose={close} /> :
+  return <Dialog open={isOpen} onClose={onClose} closeDisabled={isBusy} title="Client update"
+    closeLabel="Close client update modal" className="tt-client-update-dialog"
+    footer={<>
+      <Button variant="secondary" disabled={isBusy} onClick={onClose}>Cancel</Button>
+      {result ? <Button loading={form.isApplying} disabled={!count || isBusy} onClick={onApplySelectedChanges}>
+        {form.isApplying ? "Applying…" : "Save " + count + (count === 1 ? " change" : " changes")}
+      </Button> : <Button loading={form.isAnalyzing} disabled={!canAnalyze || isBusy} onClick={onAnalyzeUpdate}>
+        {form.isAnalyzing ? "Analyzing…" : "Analyze update"}
+      </Button>}
+    </>}>
       <div className="tt-round-b-stack">
         {project && <p className="tt-client-update-context">
           <ClientAvatar name={project.clientName || ""} clientId={project.project?.client_id} />
@@ -55,14 +62,6 @@ export default function ProjectUpdateModalV2({
             onUpdateSuggestedItemValue={onUpdateSuggestedItemValue} onResolveDeadline={onResolveDeadline}
             manualTasks={(project?.subtasks ?? []).filter(task => !task.deleted_at && !task.is_archived)} />
         </div>
-        <footer className="tt-client-update-footer">
-          <Button variant="secondary" disabled={isBusy} onClick={close}>Cancel</Button>
-          {result ? <Button loading={form.isApplying} disabled={!count || isBusy} onClick={onApplySelectedChanges}>
-            {form.isApplying ? "Applying…" : "Save " + count + (count === 1 ? " change" : " changes")}
-          </Button> : <Button loading={form.isAnalyzing} disabled={!canAnalyze || isBusy} onClick={onAnalyzeUpdate}>
-            {form.isAnalyzing ? "Analyzing…" : "Analyze update"}
-          </Button>}
-        </footer>
-      </div>}
+      </div>
   </Dialog>;
 }

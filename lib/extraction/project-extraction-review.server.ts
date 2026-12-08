@@ -83,6 +83,7 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     title: grounded && primary ? (client ? `${client} — ${primary}` : primary) : project?.title,
     deadline_text: dates.project?.date ?? "",
     deadline_review_quote: reviewQuotes[0]?.slice(0, 400),
+    deadline_review_date: !dates.project && reviewQuotes[0] ? dateOf(reviewQuotes[0]) ?? undefined : undefined,
   };
   return {
     tasks: normalizedTasks,
