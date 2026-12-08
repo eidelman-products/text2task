@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Card, EmptyState, ProgressBar, StatusPill } from "@/app/components/ui/primitives";
 import { ClientAvatar } from "@/app/components/ui/client-avatar";
 import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
@@ -18,6 +18,7 @@ import {
   formatProjectActivityDate,
   getDeadlineChange,
   getTaskUpdateHints,
+  getUndoneProjectUpdateIds,
   useProjectActivity,
   useProjectShareSummary,
 } from "./project-detail-data";
@@ -106,6 +107,12 @@ export function ProjectDetail(props: Props) {
   const activity = useProjectActivity(projectId, props.activityRevision);
   const share = useProjectShareSummary(projectId, Boolean(props.onOpenShare), props.shareOpen);
   const events = activity?.value ?? [];
+  const { undoneUpdates, taskUpdateEvents } = useMemo(() => {
+    const currentEvents = activity?.value ?? [];
+    const undoneUpdates = getUndoneProjectUpdateIds(currentEvents);
+    return { undoneUpdates, taskUpdateEvents: currentEvents.filter((event) =>
+      event.source_update_id && !undoneUpdates.has(event.source_update_id)) };
+  }, [activity]);
   const completed = getProjectBoardStatus(project.status) === "done";
   const doneCount = project.subtasks.filter(({ status }) => getProjectBoardStatus(status) === "done").length;
   const deadline = getProjectDeadline(project);
@@ -205,7 +212,7 @@ export function ProjectDetail(props: Props) {
       </div>
       <header className="tt-project-detail-header">
         <div className="tt-project-detail-heading">
-          <h1 className="tt-heading" dir="auto" aria-label={project.projectTitle} tabIndex={-1} ref={focusHeading}>
+          <h1 className="tt-heading tt-focus" dir="auto" aria-label={project.projectTitle} tabIndex={-1} ref={focusHeading}>
             <EditableValue label="Project title" className="tt-project-title-value" disabled={busy}
               onClick={allowProjectFields ? () => editProject("title", "Project title", project.projectTitle) : undefined}>
               {project.projectTitle}
@@ -275,7 +282,7 @@ export function ProjectDetail(props: Props) {
                     const isDone = status === "done";
                     const taskDeadline = task.deadline_date || task.deadline_original_text || task.deadline || null;
                     const selected = selectedTaskIds.includes(task.id);
-                    const hint = getTaskUpdateHints(task.id, events);
+                    const hint = getTaskUpdateHints(task.id, taskUpdateEvents);
                     return (
                       <li key={task.id} className="tt-project-detail-task" data-done={isDone}
                         data-highlighted={props.flashTaskId === task.id || undefined}
@@ -322,14 +329,16 @@ export function ProjectDetail(props: Props) {
             </header>
             {events.length > 0 ? (
               <ul className="tt-project-activity">
-                {events.slice(0, 5).map((event) => (
-                  <li key={event.id}>
+                {events.slice(0, 5).map((event) => {
+                  const wasUndone = event.source_update_id && undoneUpdates.has(event.source_update_id);
+                  const deadlineChange = wasUndone ? null : getDeadlineChange(event);
+                  return <li key={event.id}>
                     <div><strong dir="auto">{event.event_title}</strong>
                       <time dateTime={event.created_at}>{formatProjectActivityDate(event.created_at)}</time></div>
                     {event.event_summary && <p dir="auto">{event.event_summary}</p>}
-                    {getDeadlineChange(event) && <p>{getDeadlineChange(event)}</p>}
-                  </li>
-                ))}
+                    {deadlineChange && <p>{deadlineChange}</p>}
+                  </li>;
+                })}
               </ul>
             ) : project.created_at && !activity?.error ? (
               <ul className="tt-project-activity">

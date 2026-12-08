@@ -98,6 +98,7 @@ type AiActionRequest = {
   requestId: string;
   action: AiAction;
   units?: number;
+  signal?: AbortSignal;
 };
 
 async function reserveAiAction({ userId, email, requestId, action, units = 1 }: AiActionRequest) {
@@ -161,7 +162,9 @@ export async function runAiAction<T>(
   run: (provider: AiProviderContext) => Promise<T>,
   succeeded?: (result: T) => boolean,
 ) {
-  const signal = AbortSignal.timeout(AI_TIMING_MS.operationTimeout);
+  const timeout = AbortSignal.timeout(AI_TIMING_MS.operationTimeout);
+  const signal = request.signal ? AbortSignal.any([timeout, request.signal]) : timeout;
+  signal.throwIfAborted();
   const calls: AiProviderUsage[] = [];
   const provider: AiProviderContext = { signal, recordUsage: (usage) => { calls.push(usage); } };
   const id = await reserveAiAction(request);

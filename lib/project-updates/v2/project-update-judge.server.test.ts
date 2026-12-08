@@ -192,6 +192,7 @@ describe("source-grounded budget and deadline decisions", () => {
       ] },
     }]);
     expect(result.decisions[0].newValue).not.toHaveProperty("budget_choice");
+    expect(result.decisions[0].newValue).not.toHaveProperty("review_preselect");
   });
 
   it("applies source-grounded intent when the model omits or agrees with the operation", () => {
@@ -200,9 +201,26 @@ describe("source-grounded budget and deadline decisions", () => {
     const facts = buildFacts([]);
     const sourceText = "The project budget can increase by $50";
     const judge = () => judgeProjectUpdateFacts({ facts, context, sourceText }).decisions[0];
-    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000 });
+    expect(judge().newValue).not.toHaveProperty("review_preselect");
     facts.projectChanges.budgetOperation = { operation: "add", amount: 50, currency: "USD" };
-    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000 });
+    expect(judge().newValue).toMatchObject({ budget_operation: "add", amount_value: 1000, review_preselect: true });
+    facts.projectChanges.budgetOperation = { operation: "add", amount: 60, currency: "USD" };
+    expect(judge().newValue).not.toHaveProperty("review_preselect");
+  });
+
+  it.each([
+    ["Please subtract $50 from the budget", { operation: "subtract", amount: 50, currency: "USD" }, true],
+    ["The new budget is $1,100", null, true],
+    ["The new budget is $100", null, false],
+  ] as const)("sets the default only for a safe operation: %s", (sourceText, operation, preselect) => {
+    const context = buildContext([]);
+    Object.assign(context.project, { amount: "950 USD", amount_value: 950, currency_code: "USD" });
+    const facts = buildFacts([]);
+    facts.projectChanges.budgetOperation = operation;
+    const result = judgeProjectUpdateFacts({ facts, context, sourceText });
+    const budget = result.decisions.find(decision => decision.itemType === "budget_change");
+    expect(budget).toBeDefined();
+    expect(Boolean(budget?.newValue?.review_preselect)).toBe(preselect);
   });
 
   it("moves a named Hebrew task with a source date and preserves a different project deadline", () => {

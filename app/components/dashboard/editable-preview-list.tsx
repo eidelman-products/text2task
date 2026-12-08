@@ -520,7 +520,7 @@ function getGroupDeadlineDate(
       "deadline_text"
     );
 
-    return deadlineText ? parseDeadline(deadlineText).deadlineDate : null;
+    return deadlineText ? parseDeadline(deadlineText).deadlineDate : projectMetadata?.deadline_review_date ?? null;
   }
 
   return (

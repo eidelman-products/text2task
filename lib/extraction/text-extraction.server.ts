@@ -798,7 +798,7 @@ ${input}
 export async function extractProjectFromText({
   input,
   timeZone,
-}: ExtractProjectFromTextInput, provider?: AiProviderContext): Promise<TextExtractionResult> {
+}: ExtractProjectFromTextInput, provider?: AiProviderContext, progress?: (step: "tasks" | "details") => void): Promise<TextExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new TextExtractionError(
       "extraction_configuration_error",
@@ -812,6 +812,7 @@ export async function extractProjectFromText({
 
   try {
     signal.throwIfAborted();
+    progress?.("tasks");
     const response = await openai.responses.create(
       {
         ...extractionModelOptions("extract_text", model),
@@ -844,6 +845,7 @@ export async function extractProjectFromText({
       );
     }
 
+    progress?.("details");
     return normalizeProjectExtraction(input, parsedTasks.data.project, parsedTasks.data.tasks, timeZone);
   } catch (error) {
     if (error instanceof TextExtractionError) {

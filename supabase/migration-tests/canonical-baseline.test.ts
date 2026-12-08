@@ -75,6 +75,9 @@ describe("canonical Supabase baseline evidence", () => {
       "20261205135931_project_update_budget_cas.sql",
       "20261205234957_pricing_ai_credits.sql",
       "20261207120338_project_status_from_task_progress.sql",
+      "20261207231129_project_update_undo.sql",
+      "20261208175624_backfill_active_project_status.sql",
+      "20261208175732_harden_project_update_undo.sql",
     ]);
   });
 

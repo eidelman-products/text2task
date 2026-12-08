@@ -35,6 +35,8 @@ export type ProjectUpdateV2SharedProps = {
 };
 
 export type ProjectUpdateReviewV2Props = ProjectUpdateV2SharedProps & {
+  manualTasks?: { id: number; title: string }[];
+  onResolveDeadline?: (taskId: number, date: string, sourceItemId?: string) => Promise<void>;
   onToggleSuggestedItem: (itemId: string) => void;
   onUpdateSuggestedItemValue: (
     itemId: string,
@@ -61,9 +63,14 @@ export function isApplyableProjectUpdateItem(item: Pick<SuggestedProjectUpdateIt
   );
 }
 
-export function getDefaultSelectedItemIds(items: readonly Pick<SuggestedProjectUpdateItem, "id" | "type" | "target_field">[]) {
+export function getDefaultSelectedItemIds(items: readonly (
+  Pick<SuggestedProjectUpdateItem, "id" | "type" | "target_field"> & Partial<Pick<SuggestedProjectUpdateItem, "new_value">>
+)[]) {
   if (items.some(item => item.target_field === "client_identity")) return [];
-  return items.filter(item => isApplyableProjectUpdateItem(item) && item.type !== "budget_change").map(item => item.id);
+  return items.filter(item => isApplyableProjectUpdateItem(item) &&
+    (item.type !== "budget_change" || (item.new_value?.review_preselect === true &&
+      !item.new_value.budget_options && !(item.new_value.budget_operation === "set" && item.new_value.budget_decrease === true))))
+    .map(item => item.id);
 }
 
 export function isNeedsReviewProjectUpdateItem(

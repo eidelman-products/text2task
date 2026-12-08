@@ -136,6 +136,7 @@ export function useOwnerShareMessages(shareLinkId: string | null, enabled: boole
       setMutation({ status: "pending" });
       try {
         await setShareMessageStatus(shareLinkId, messageId, status);
+        window.dispatchEvent(new Event("tt:client-messages-changed"));
         if (isMountedRef.current) setMutation({ status: "idle" });
         await refetch();
         return true;

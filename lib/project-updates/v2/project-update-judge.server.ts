@@ -111,6 +111,8 @@ export function judgeProjectUpdateFacts({
     const existing = decisions.find(decision => decision.targetTaskId === taskId && decision.kind === "apply");
     if (existing) {
       existing.newValue = { ...existing.newValue, deadline_text: date, deadline_date: date };
+      existing.oldValue = { ...existing.oldValue, deadline_date: task.deadline_date };
+      existing.description = entries[0].quote;
     } else {
       decisions.push({
         ...reviewRequired(`milestone-deadline-${taskId}`, `Move ${task.task_title} to ${date}`, entries[0].quote, "deadline_text"),
@@ -144,6 +146,7 @@ export function judgeProjectUpdateFacts({
   });
 
   if (deadlineDecision) {
+    if (reviewDates?.project) deadlineDecision.description = reviewDates.project.quote;
     decisions.push(deadlineDecision);
   }
   const modelQuote = facts.deadlineReview?.sourceQuote;
@@ -253,6 +256,12 @@ function judgeBudgetOperation(
   }
   const unchanged = newValue.amount_value === context.project.amount_value &&
     newValue.currency_code === context.project.currency_code;
+  const modelAgrees = modelOperation?.operation === operation.operation &&
+    modelOperation.amount === operation.amount &&
+    (!modelOperation.currency || modelOperation.currency === newValue.currency_code);
+  const preselect = operation.operation === "set"
+    ? !newValue.budget_decrease && (!modelOperation || modelAgrees)
+    : modelAgrees;
   return {
     id: "project-budget", kind: unchanged ? "no_change" : "apply",
     itemType: unchanged ? "no_action" : "budget_change",
@@ -260,7 +269,7 @@ function judgeBudgetOperation(
     description: operation.sourceQuote ?? null,
     targetTaskId: null, targetField: "amount",
     oldValue,
-    newValue,
+    newValue: preselect ? { ...newValue, review_preselect: true } : newValue,
     confidence: 0.9, reason: null,
     reviewLabel: unchanged ? "No change" : "Apply",
   };

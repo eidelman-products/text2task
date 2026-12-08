@@ -39,6 +39,14 @@ export function Card({ className = "", interactive = false, ...props }: Componen
   return <div {...props} className={`tt-card ${interactive ? "tt-interactive-surface " : ""}${className}`} />;
 }
 
+export function Disclosure({ label, children, className = "", ...props }:
+  ComponentProps<"details"> & { label: ReactNode }) {
+  return <details {...props} className={`tt-disclosure ${className}`}>
+    <summary className="tt-focus"><span className="tt-disclosure-chevron" aria-hidden="true" />{label}</summary>
+    {children}
+  </details>;
+}
+
 const statusLabels = {
   "not-started": "Not started",
   "in-progress": "In progress",

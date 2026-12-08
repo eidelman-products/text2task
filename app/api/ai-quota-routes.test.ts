@@ -12,6 +12,7 @@ import { ImageExtractionError } from "@/lib/extraction/image-extraction.server";
 import { TextExtractionError } from "@/lib/extraction/text-extraction.server";
 import { AI_TIMING_MS } from "@/lib/ai/quota-config.server";
 import type { AiProviderContext, AiProviderUsage } from "@/lib/ai/provider-usage.server";
+import { EXTRACTION_STREAM, readExtractionResponse, type ReportExtractionStep } from "@/lib/extraction/extraction-progress";
 
 const mocks = vi.hoisted(() => {
   const config: { monthly: number | null } = { monthly: 300 };
@@ -315,6 +316,47 @@ describe.each(routes)("$action", ({ send, provider, action, units }) => {
     expect((await send(key)).status).toBe(200);
     expect(rows).toMatchObject([{ status: "released" }, { status: "confirmed" }]);
   });
+});
+
+it("streams actual extraction milestones and releases the reservation if the browser cancels", async () => {
+  const rows = ledger({ extracts: 29 });
+  const key = randomUUID();
+  const sending = Promise.withResolvers<AbortSignal>();
+  mocks.extractText.mockImplementationOnce((_input, provider: AiProviderContext, report: ReportExtractionStep) => {
+    report("tasks");
+    sending.resolve(provider.signal);
+    return new Promise((_resolve, reject) => {
+      provider.signal.addEventListener("abort", () => reject(provider.signal.reason), { once: true });
+    });
+  });
+  const streamRequest = new NextRequest("https://example.invalid/api/extract", {
+    method: "POST", headers: { Accept: EXTRACTION_STREAM, "Idempotency-Key": key },
+    body: JSON.stringify({ input: "Add review." }),
+  });
+  const response = await extractText(streamRequest);
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Extraction response did not stream");
+  const { value } = await reader.read();
+  expect(new TextDecoder().decode(value)).toContain('"step":"reading"');
+  const providerSignal = await sending.promise;
+  expect(rows).toMatchObject([{ status: "reserved" }]);
+  await reader.cancel();
+  await vi.waitFor(() => expect(rows).toMatchObject([{ status: "released" }]));
+  expect(providerSignal.aborted).toBe(true);
+
+  mocks.extractText.mockImplementationOnce((_input, _provider, report: ReportExtractionStep) => {
+    report("tasks");
+    report("details");
+    return { tasks: [] };
+  });
+  const retry = await extractText(new NextRequest("https://example.invalid/api/extract", {
+    method: "POST", headers: { Accept: EXTRACTION_STREAM, "Idempotency-Key": key },
+    body: JSON.stringify({ input: "Add review." }),
+  }));
+  const observe = vi.fn();
+  expect(await readExtractionResponse(retry, observe)).toMatchObject({ ok: true });
+  expect(observe.mock.calls.flat()).toEqual(["reading", "tasks", "details", "done"]);
+  expect(rows).toMatchObject([{ status: "released" }, { status: "confirmed" }]);
 });
 
 it("releases for timeouts, invalid extraction output and in-band analyzer failures", async () => {

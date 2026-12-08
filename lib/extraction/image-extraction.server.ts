@@ -617,7 +617,7 @@ Before returning JSON, verify:
 export async function extractProjectFromImage({
   dataUrl,
   timeZone,
-}: ExtractProjectFromImageInput, provider?: AiProviderContext): Promise<ImageExtractionResult> {
+}: ExtractProjectFromImageInput, provider?: AiProviderContext, progress?: (step: "tasks" | "details") => void): Promise<ImageExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new ImageExtractionError(
       "extraction_configuration_error",
@@ -631,6 +631,7 @@ export async function extractProjectFromImage({
 
   try {
     signal.throwIfAborted();
+    progress?.("tasks");
     const response = await openai.responses.create(
       {
         ...extractionModelOptions("extract_image", model),
@@ -675,6 +676,7 @@ export async function extractProjectFromImage({
       );
     }
 
+    progress?.("details");
     const imageRawInput =
       parsedTasks.data.raw_input?.trim() || "Extracted from uploaded image";
     const tasks = parsedTasks.data.tasks.map((task) => ({

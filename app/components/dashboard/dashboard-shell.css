@@ -124,3 +124,4 @@
 @media (max-width: 520px) {
   .tt-billing-card .tt-billing-features { grid-template-columns: minmax(0, 1fr); }
 }
+.tt-shell-unread { margin-inline-start: auto; padding: 1px 6px; border-radius: var(--tt-radius-button); background: var(--tt-ai-soft); color: var(--tt-ai-on-soft); font-size: 12px; }

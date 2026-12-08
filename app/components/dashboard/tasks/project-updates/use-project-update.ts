@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { z } from "zod";
 import { getAiQuotaNotice, type AiQuotaNotice } from "@/lib/ai/usage-summary";
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
 import { getDefaultSelectedItemIds as selectDefaultItems } from "./project-update-ui-types";
@@ -68,6 +69,13 @@ type AppliedProjectEntity = ProjectEntity & {
 };
 
 const MAX_PROJECT_UPDATE_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+const resolvedDeadlineSchema = z.object({ item: z.object({
+  id: z.uuid(), project_update_id: z.uuid(), project_id: z.uuid(), target_task_id: z.number().int(),
+  type: z.literal("update_subtask"), title: z.string(), description: z.string().nullable(),
+  target_field: z.string().nullable(), old_value: z.record(z.string(), z.unknown()).nullable(),
+  new_value: z.record(z.string(), z.unknown()).nullable(), confidence: z.number().nullable(),
+  status: z.string(), ai_reason: z.string().nullable(), created_at: z.string(),
+}) });
 const ALLOWED_PROJECT_UPDATE_IMAGE_TYPES = new Set([
   "image/png",
   "image/jpeg",
@@ -655,6 +663,7 @@ export function useProjectUpdate(onQuotaNotice?: (notice: AiQuotaNotice) => void
           acceptedItemIds,
           rejectedItemIds,
           editedItems,
+          captureUndo: true,
         }),
       });
 
@@ -680,6 +689,7 @@ export function useProjectUpdate(onQuotaNotice?: (notice: AiQuotaNotice) => void
       }
 
       const focusTaskId = getApplyFocusTaskId(payload);
+      if (payload.update.source_type === "client_share") window.dispatchEvent(new Event("tt:client-messages-changed"));
       const projectId =
         payload.project?.id || result.update.project_id || getProjectId(uiState.modal.project);
       const payloadDashboardTasks = Array.isArray(payload.dashboardTasks)
@@ -694,6 +704,7 @@ export function useProjectUpdate(onQuotaNotice?: (notice: AiQuotaNotice) => void
           applyError: null,
           applyDuplicate: null,
           applySuccessMessage: "Selected changes were applied.",
+          undoAvailable: payload.undoAvailable,
           analysisResult: {
             ...prev.form.analysisResult!,
             update: payload.update,
@@ -759,6 +770,32 @@ export function useProjectUpdate(onQuotaNotice?: (notice: AiQuotaNotice) => void
       }));
     }
   }, [uiState]);
+
+  const resolveDeadline = useCallback(async (taskId: number, date: string, sourceItemId?: string) => {
+    const updateId = uiState.form.analysisResult?.update.id;
+    if (!updateId) return;
+    const response = await fetch("/api/project-updates/review-deadline", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectUpdateId: updateId, taskId, date, sourceItemId }),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    const parsed = resolvedDeadlineSchema.safeParse(body);
+    if (!response.ok || !parsed.success) {
+      throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string"
+        ? body.error : "Could not add this change.");
+    }
+    const { item } = parsed.data;
+    setUIState((current) => {
+      const analysis = current.form.analysisResult;
+      if (analysis?.update.id !== updateId) return current;
+      return {
+        ...current, form: {
+          ...current.form, analysisResult: { ...analysis, items: [...analysis.items.filter(entry => entry.id !== sourceItemId), item] },
+          selectedItemIds: [...current.form.selectedItemIds, item.id],
+        },
+      };
+    });
+  }, [uiState.form.analysisResult?.update.id]);
 
   const analyzeTextUpdate = useCallback(async () => {
     const { modal, form } = uiState;
@@ -1029,5 +1066,6 @@ export function useProjectUpdate(onQuotaNotice?: (notice: AiQuotaNotice) => void
     analyzeImageUpdate,
     analyzeCurrentUpdate,
     resetForm,
+    resolveDeadline,
   };
 }

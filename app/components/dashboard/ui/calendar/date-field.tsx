@@ -19,6 +19,8 @@ import { dashboardColors, dashboardSpacing, dashboardTypography } from "../token
 import { fieldLabel, focusRing, inputBase, row, visuallyHidden } from "../styles";
 import { Calendar } from "./calendar";
 import { DatePickerPopover } from "./date-picker-popover";
+import { Dialog } from "@/app/components/ui/dialog";
+import { Button } from "@/app/components/ui/primitives";
 
 /*
   The generic, reusable, persistence-agnostic date field described in
@@ -46,6 +48,7 @@ export type DateFieldProps = {
   clearLabel?: string; // default "Clear"
   id?: string;
   "aria-describedby"?: string;
+  designSystem?: boolean;
 };
 
 export function DateField({
@@ -62,6 +65,7 @@ export function DateField({
   clearLabel = "Clear",
   id,
   "aria-describedby": ariaDescribedBy,
+  designSystem = false,
 }: DateFieldProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
@@ -100,6 +104,22 @@ export function DateField({
   }
 
   const displayText = value ? formatDateOnlyForDisplay(value) : placeholder;
+
+  if (designSystem) return <div className="tt-field">
+    <label htmlFor={triggerId}>{label}</label>
+    <Button variant="secondary" id={triggerId} disabled={!isInteractive} aria-haspopup="dialog"
+      aria-expanded={isOpen} aria-describedby={ariaDescribedBy} onClick={openPicker}>
+      {displayText}
+    </Button>
+    <span aria-live="polite" className="sr-only">{announcement}</span>
+    <Dialog open={isOpen} title={`Choose ${label.toLowerCase()} date`} onClose={closePicker}
+      footer={<>
+        {clearable && <Button variant="text" onClick={() => commit(null)}>{clearLabel}</Button>}
+        <Button variant="secondary" onClick={() => commit(todayDateOnly())}>{todayLabel}</Button>
+      </>}>
+      <Calendar value={value} onSelect={commit} minDate={minDate} maxDate={maxDate} />
+    </Dialog>
+  </div>;
 
   return (
     <div style={fieldShellStyle}>

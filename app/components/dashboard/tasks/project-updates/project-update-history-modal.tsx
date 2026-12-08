@@ -21,12 +21,14 @@ type ProjectUpdateHistoryModalProps = {
   state: ProjectUpdateHistoryState;
   onClose: () => void;
   onRefresh: () => void;
+  initialUpdateId?: string;
 };
 
 export default function ProjectUpdateHistoryModal({
   state,
   onClose,
   onRefresh,
+  initialUpdateId,
 }: ProjectUpdateHistoryModalProps) {
   const [expandedUpdateIds, setExpandedUpdateIds] = useState<Record<string, boolean>>({});
 
@@ -65,6 +67,11 @@ export default function ProjectUpdateHistoryModal({
       document.body.style.overflow = previousOverflow;
     };
   }, [state.isOpen]);
+
+  useEffect(() => {
+    if (!state.isOpen || !initialUpdateId || !state.updates.some(entry => entry.update.id === initialUpdateId)) return;
+    document.getElementById("update-history-" + initialUpdateId)?.scrollIntoView?.({ block: "nearest" });
+  }, [state.isOpen, state.updates, initialUpdateId]);
 
   if (!state.isOpen || !state.project) {
     return null;
@@ -169,7 +176,7 @@ export default function ProjectUpdateHistoryModal({
             <section style={styles.historyListStyle}>
               {state.updates.map((entry, index) => {
                 const isExpanded =
-                  expandedUpdateIds[entry.update.id] ?? index === 0;
+                  expandedUpdateIds[entry.update.id] ?? (initialUpdateId ? entry.update.id === initialUpdateId : index === 0);
 
                 return (
                   <UpdateHistoryCard
@@ -271,7 +278,7 @@ function UpdateHistoryCard({
         {!isLast && <div style={styles.timelineLineStyle} />}
       </div>
 
-      <article style={{ ...styles.updateCardStyle, ...accent.card }}>
+      <article id={"update-history-" + entry.update.id} style={{ ...styles.updateCardStyle, ...accent.card }}>
         <div style={styles.updateCardHeaderStyle}>
           <div style={styles.updateMetaStyle}>
             <span style={styles.sourceBadgeStyle}>

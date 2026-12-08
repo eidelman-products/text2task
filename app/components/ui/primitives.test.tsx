@@ -108,4 +108,27 @@ describe("UI primitives", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
+
+  it("dismisses only the nested dialog when Escape closes its date picker", async () => {
+    const dismissParent = vi.fn();
+    function Fixture() {
+      const [dateOpen, setDateOpen] = useState(false);
+
+      return <Dialog open title="Client update" onClose={dismissParent}>
+        <Button onClick={() => setDateOpen(true)}>Choose date</Button>
+        <Dialog open={dateOpen} title="Suggested date" onClose={() => setDateOpen(false)}>
+          <Button>Today</Button>
+        </Dialog>
+      </Dialog>;
+    }
+
+    render(<Fixture />);
+    const trigger = screen.getByRole("button", { name: "Choose date" });
+    await userEvent.click(trigger);
+    fireEvent(screen.getByRole("dialog", { name: "Suggested date" }), new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog", { name: "Suggested date" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Client update" })).toBeVisible();
+    expect(dismissParent).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+  });
 });

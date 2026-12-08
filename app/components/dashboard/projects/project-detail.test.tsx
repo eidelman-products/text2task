@@ -133,6 +133,32 @@ describe("the project page", () => {
     expect(screen.getByRole("button", { name: /Add a task/ })).toBeEnabled();
   });
 
+  it("replaces an undone date hint with the earlier active hint and keeps the Undo event in activity", async () => {
+    const original = { id: "earlier", event_type: "subtask_updated", target_task_id: 12, source_update_id: "valid",
+      event_title: "First date change", created_at: "2026-12-06T09:00:00Z",
+      old_value: { deadline_date: "2026-12-09" }, new_value: { deadline_date: "2026-12-10" } };
+    const applied = { ...original, id: "later", source_update_id: "undone", event_title: "Moved task date",
+      created_at: "2026-12-07T09:00:00Z", old_value: { deadline_date: "2026-12-10" },
+      new_value: { deadline_date: "2026-12-14" } };
+    const undo = { id: "undo", source_update_id: "undone", event_type: "manual_edit",
+      event_title: "Client update undone", created_at: "2026-12-08T09:00:00Z" };
+    const history = (...events: unknown[]) => Response.json({ ok: true, updates: [], events });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(history(applied, original))
+      .mockResolvedValueOnce(history(undo, applied, original)));
+
+    const props = setup();
+    const { rerender } = render(<ProjectDetail {...props} />);
+    const row = screen.getByText("Check the footer").closest("li");
+    if (!row) throw new Error("Task row missing");
+    expect(await within(row).findByText("Dec 10 → Dec 14")).toBeVisible();
+    rerender(<ProjectDetail {...props} activityRevision={1} />);
+    expect(within(row).queryByText("Dec 10 → Dec 14")).not.toBeInTheDocument();
+    expect(await within(row).findByText("Dec 9 → Dec 10")).toBeVisible();
+    expect(screen.getByText("Client update undone")).toBeVisible();
+    expect(screen.queryByText("Dec 10 → Dec 14")).not.toBeInTheDocument();
+  });
+
   it("offers explicit one-click completion after the last task changes to Done", async () => {
     const props = setup();
     const { rerender } = render(<ProjectDetail {...props} />);
