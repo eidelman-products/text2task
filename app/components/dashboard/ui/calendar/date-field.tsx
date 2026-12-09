@@ -51,6 +51,21 @@ export type DateFieldProps = {
   designSystem?: boolean;
 };
 
+export function DesignDateDialog({ open, label, value, onClose, onChange, minDate, maxDate,
+  clearable = true, todayLabel = "Today", clearLabel = "Clear" }: Pick<DateFieldProps,
+    "label" | "value" | "onChange" | "minDate" | "maxDate" | "clearable" | "todayLabel" | "clearLabel"> & {
+  open: boolean;
+  onClose: () => void;
+}) {
+  return <Dialog open={open} title={label} onClose={onClose}
+    footer={<>
+      {clearable && <Button variant="text" onClick={() => onChange(null)}>{clearLabel}</Button>}
+      <Button variant="secondary" onClick={() => onChange(todayDateOnly())}>{todayLabel}</Button>
+    </>}>
+    <Calendar value={value} onSelect={onChange} minDate={minDate} maxDate={maxDate} />
+  </Dialog>;
+}
+
 export function DateField({
   value,
   onChange,
@@ -112,13 +127,9 @@ export function DateField({
       {displayText}
     </Button>
     <span aria-live="polite" className="sr-only">{announcement}</span>
-    <Dialog open={isOpen} title={`Choose ${label.toLowerCase()} date`} onClose={closePicker}
-      footer={<>
-        {clearable && <Button variant="text" onClick={() => commit(null)}>{clearLabel}</Button>}
-        <Button variant="secondary" onClick={() => commit(todayDateOnly())}>{todayLabel}</Button>
-      </>}>
-      <Calendar value={value} onSelect={commit} minDate={minDate} maxDate={maxDate} />
-    </Dialog>
+    <DesignDateDialog open={isOpen} label={`Choose ${label.toLowerCase()} date`} value={value}
+      onClose={closePicker} onChange={commit} minDate={minDate} maxDate={maxDate}
+      clearable={clearable} todayLabel={todayLabel} clearLabel={clearLabel} />
   </div>;
 
   return (
