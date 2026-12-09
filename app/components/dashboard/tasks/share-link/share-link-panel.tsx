@@ -24,6 +24,7 @@ import { ShareLinkQuickShare, type ShareUpdateSubmission } from "./share-link-qu
 import { useOwnerShareMessages } from "./use-owner-share-messages";
 import { useShareLinkHistory } from "./use-share-link-history";
 import { Button } from "@/app/components/ui/primitives";
+import { getAccountDisplayName } from "@/lib/dashboard/account-display-name";
 import type { ShareLinkActionKind, ShareLinkPanelState } from "./use-share-link";
 import "./share-redesign.css";
 
@@ -81,6 +82,7 @@ import "./share-redesign.css";
 
 export type ShareLinkPanelProps = {
   state: ShareLinkPanelState;
+  accountEmail?: string;
   triggerRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onRetry: () => void;
@@ -139,6 +141,7 @@ type PanelView = "quick" | "result";
 
 export function ShareLinkPanel({
   state,
+  accountEmail,
   triggerRef,
   onClose,
   onRetry,
@@ -554,7 +557,7 @@ export function ShareLinkPanel({
           </Button>}
           <ShareLinkQuickShare
             link={link}
-            ownerDisplayNameSuggestion={state.data?.ownerDisplayNameSuggestion}
+            ownerDisplayNameSuggestion={state.data?.ownerDisplayNameSuggestion ?? getAccountDisplayName(accountEmail).slice(0, 120).trim()}
             mappedTasks={state.data?.mappedTasks ?? []}
             mappedResources={state.data?.mappedResources ?? []}
             project={state.project}

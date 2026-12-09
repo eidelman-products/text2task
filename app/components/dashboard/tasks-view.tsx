@@ -52,6 +52,7 @@ export type {
 
 type TasksViewProps = {
   clientShareEnabled: boolean;
+  accountEmail?: string;
   userId: string;
   canExport: boolean;
   isLoadingTasks: boolean;
@@ -123,6 +124,7 @@ type ProjectDeleteTarget = {
 
 export default function TasksView({
   clientShareEnabled,
+  accountEmail,
   userId,
   canExport,
   isLoadingTasks,
@@ -810,6 +812,7 @@ export default function TasksView({
 
       <ShareLinkPanel
         state={shareLink.state}
+        accountEmail={accountEmail}
         triggerRef={shareLink.triggerRef}
         onClose={shareLink.closePanel}
         onRetry={shareLink.refresh}

@@ -160,6 +160,33 @@ function renderPanel(state: ShareLinkPanelState, overrides: Partial<Parameters<t
 }
 
 describe("ShareLinkPanel - top-level rendering", () => {
+  it("uses the sidebar account display name when the profile has no name", () => {
+    const data = { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null };
+    const { rerender } = renderPanel(baseState({ data }), { accountEmail: "alex.rivera-studio@example.test" });
+
+    const field = screen.getByRole("textbox", { name: "Your name or business name on the link" });
+    expect(field).toHaveValue("alex rivera studio");
+    expect(screen.getByText("alex rivera studio")).toBeVisible();
+
+    rerender(<PanelHarness state={baseState({ data: { ...data, ownerDisplayNameSuggestion: "Rivera Studio" } })}
+      overrides={{ accountEmail: "alex.rivera-studio@example.test" }} />);
+    expect(field).toHaveValue("Rivera Studio");
+    expect(screen.getByText("Rivera Studio")).toBeVisible();
+  });
+
+  it("prefers the saved link name and shows it as client preview text", () => {
+    const data = {
+      ...linkData("active", { ownerDisplayName: "North <b>Studio</b>" }),
+      ownerDisplayNameSuggestion: "Rivera Studio",
+    };
+    renderPanel(baseState({ data }), { accountEmail: "alex.rivera@example.test" });
+
+    expect(screen.getByRole("textbox", { name: "Your name or business name on the link" }))
+      .toHaveValue("North <b>Studio</b>");
+    expect(screen.getByText("North <b>Studio</b>")).toBeVisible();
+    expect(screen.getByRole("dialog").querySelector("b")).toBeNull();
+  });
+
   it("renders nothing when closed", () => {
     renderPanel(baseState({ isOpen: false }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

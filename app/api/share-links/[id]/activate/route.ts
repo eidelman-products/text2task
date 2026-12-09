@@ -5,6 +5,7 @@ import {
   type ShareLinkApiErrorCode,
 } from "@/lib/share/share-contracts";
 import { activateShareLink } from "@/lib/share/share-links-repository.server";
+import { rememberPublishedShareOwnerName } from "@/lib/share/share-owner-name.server";
 import {
   assertClientShareEnabled,
   isShareAvailabilityError,
@@ -101,6 +102,7 @@ export async function POST(_req: NextRequest, context: RouteContext) {
       }
     }
 
+    await rememberPublishedShareOwnerName(supabase, user, result.data.linkId, result.data.configurationVersion);
     return NextResponse.json(
       { ok: true, data: result.data },
       { headers: SHARE_LINKS_NO_STORE_HEADERS }

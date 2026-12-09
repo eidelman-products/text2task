@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getSavedShareOwnerName } from "@/lib/share/share-owner-name.server";
 import {
   createShareLinkDraftRequestSchema,
   shareLinkManagementStateQuerySchema,
@@ -100,11 +101,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const metadata = user.user_metadata ?? {};
-    const ownerDisplayNameSuggestion = [metadata.business_name, metadata.company_name,
-      metadata.display_name, metadata.full_name, metadata.name]
-      .find((value): value is string => typeof value === "string" && Boolean(value.trim()))
-      ?.trim().slice(0, 120).trim();
+    const ownerDisplayNameSuggestion = getSavedShareOwnerName(user.user_metadata);
 
     return NextResponse.json(
       { ok: true, data: ownerDisplayNameSuggestion ? { ...result.data, ownerDisplayNameSuggestion } : result.data },

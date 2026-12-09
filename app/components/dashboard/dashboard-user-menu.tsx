@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/app/components/ui/primitives";
+import { getAccountDisplayName } from "@/lib/dashboard/account-display-name";
 
 export default function DashboardUserMenu({ email }: { email?: string }) {
   const [open, setOpen] = useState(false);
@@ -10,7 +11,7 @@ export default function DashboardUserMenu({ email }: { email?: string }) {
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const displayName = email?.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "Account";
+  const displayName = getAccountDisplayName(email);
   const [first, second] = displayName.split(/\s+/);
   const initials = second ? Array.from(first)[0] + Array.from(second)[0] : Array.from(first).slice(0, 2).join("");
 
