@@ -106,6 +106,7 @@ export function PublicMessagesSection({
             Your name (optional)
           </label>
           <input
+            className="tt-focus"
             id="public-message-name"
             type="text"
             dir="auto"
@@ -122,6 +123,7 @@ export function PublicMessagesSection({
             Message
           </label>
           <textarea
+            className="tt-focus"
             id="public-message-body"
             dir="auto"
             value={body}
@@ -149,7 +151,7 @@ export function PublicMessagesSection({
           </p>
         ) : null}
 
-        <button type="submit" disabled={sending} style={submitButtonStyle}>
+        <button type="submit" className="tt-focus" disabled={sending} style={submitButtonStyle}>
           {sending ? "Sending…" : "Send message"}
         </button>
       </form>

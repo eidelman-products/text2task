@@ -49,8 +49,10 @@ export default function CreditPackButtons({ bestValue = false, cards = false, ba
             {!cards && featured && <span className="tt-request-pack-best">Best value</span>}
           </Button>;
           return cards ? <Card className="tt-billing-pack" key={pack}>
-            {featured && <span className="tt-request-pack-best">Best value</span>}
-            <h3 className="tt-heading">{CREDIT_PACKS[pack].actions} AI actions</h3>
+            <div className="tt-billing-pack-heading">
+              <h3 className="tt-heading">{CREDIT_PACKS[pack].actions} AI actions</h3>
+              {featured && <span className="tt-billing-pack-badge">Best value</span>}
+            </div>
             <strong>{CREDIT_PACKS[pack].price}</strong>
             {button}
           </Card> : <div key={pack}>{button}</div>;

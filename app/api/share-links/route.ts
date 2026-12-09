@@ -100,8 +100,14 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const metadata = user.user_metadata ?? {};
+    const ownerDisplayNameSuggestion = [metadata.business_name, metadata.company_name,
+      metadata.display_name, metadata.full_name, metadata.name]
+      .find((value): value is string => typeof value === "string" && Boolean(value.trim()))
+      ?.trim().slice(0, 120).trim();
+
     return NextResponse.json(
-      { ok: true, data: result.data },
+      { ok: true, data: ownerDisplayNameSuggestion ? { ...result.data, ownerDisplayNameSuggestion } : result.data },
       { headers: SHARE_LINKS_NO_STORE_HEADERS }
     );
   } catch (error) {

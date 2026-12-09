@@ -704,6 +704,9 @@ export default function TasksView({
               busy={Boolean(pendingBulkAction || pendingProjectAction || detailProject.taskIds.some((id) => savingTaskIds[id] || deletingTaskIds[id]))}
               resourceCount={projectResourceCounts[getProjectResourceKey(detailProject)] ?? 0}
               shareOpen={shareLink.state.isOpen}
+              managedShareLink={shareLink.state.lastLinkRead?.projectId === resolvedId
+                ? shareLink.state.lastLinkRead.link
+                : undefined}
               activityRevision={activityRevision}
               selectedTaskIds={selectedTaskIds}
               flashTaskId={flashTaskId}

@@ -190,6 +190,7 @@ type LinkPublicationFields = {
   tasksVisible?: boolean;
   filesVisible?: boolean;
   ownerDisplayName?: string | null;
+  activatedAt?: string | null;
   clientFacingSubtitle: string | null;
   contentDirection: "auto" | "ltr" | "rtl";
   commentsEnabled: boolean;
@@ -298,10 +299,15 @@ function assembleClientProjection(input: {
   const budgetInput = { project: input.project, tasks: [] };
   const showsBudget = input.link.budgetVisible && typeof getProjectBudget(budgetInput) !== "string";
 
+  const latestUpdate = input.link.updatesVisible !== false && input.currentUpdate
+    ? { body: input.currentUpdate.body, publishedAt: input.currentUpdate.publishedAt }
+    : null;
+  const lastUpdatedAt = latestUpdate?.publishedAt ?? input.link.activatedAt;
   const projection: ClientProjectProjection = {
     title: input.link.titleVisible ? input.project?.title ?? null : null,
     subtitle: input.link.clientFacingSubtitle,
     ...(input.link.ownerDisplayName ? { ownerDisplayName: input.link.ownerDisplayName } : {}),
+    ...(lastUpdatedAt ? { lastUpdatedAt } : {}),
     ...(showsBudget ? { budget: formatProjectBudget(budgetInput) } : {}),
     status: input.link.statusVisible
       ? deriveClientProjectStatus(input.project?.status ?? null, hasTaskProgress)
@@ -310,9 +316,7 @@ function assembleClientProjection(input: {
     contentDirection: input.link.contentDirection,
     commentsEnabled: input.link.commentsEnabled,
     progress,
-    latestUpdate: input.link.updatesVisible !== false && input.currentUpdate
-      ? { body: input.currentUpdate.body, publishedAt: input.currentUpdate.publishedAt }
-      : null,
+    latestUpdate,
     tasks,
     resources,
   };
@@ -468,6 +472,7 @@ export async function buildClientShareProjection<Client>(
 
 type PublicLinkFieldsRow = {
   expires_at: string | null;
+  activated_at?: string | null;
   title_visible: boolean;
   status_visible: boolean;
   target_date_visible: boolean;
@@ -512,7 +517,7 @@ export async function buildPublicClientShareProjection(
   const { data: linkRow, error: linkError } = await client
     .from("project_share_links")
     .select(
-      "expires_at, title_visible, status_visible, target_date_visible, client_facing_subtitle, content_direction, comments_enabled, budget_visible, updates_visible, tasks_visible, files_visible, owner_display_name"
+      "expires_at, activated_at, title_visible, status_visible, target_date_visible, client_facing_subtitle, content_direction, comments_enabled, budget_visible, updates_visible, tasks_visible, files_visible, owner_display_name"
     )
     .eq("id", shareLinkId)
     .eq("user_id", input.userId)
@@ -540,6 +545,7 @@ export async function buildPublicClientShareProjection(
     tasksVisible: linkFields.tasks_visible,
     filesVisible: linkFields.files_visible,
     ownerDisplayName: linkFields.owner_display_name,
+    activatedAt: linkFields.activated_at,
     clientFacingSubtitle: linkFields.client_facing_subtitle,
     contentDirection: linkFields.content_direction as LinkPublicationFields["contentDirection"],
     commentsEnabled: linkFields.comments_enabled,

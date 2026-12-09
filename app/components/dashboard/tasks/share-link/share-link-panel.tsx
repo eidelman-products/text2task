@@ -383,6 +383,7 @@ export function ShareLinkPanel({
       <div className="tt-share-panel" style={panelStyle}>
         <button
           type="button"
+          className="tt-share-close tt-focus"
           aria-label="Close"
           onClick={handleRequestClose}
           disabled={busy}
@@ -404,9 +405,11 @@ export function ShareLinkPanel({
           <p style={subheadingStyle} dir="auto">{projectTitle}</p>
         </div>
 
-        {!state.isLoading && !state.loadError && !state.previewOpen && !messagesOpen && messagesLinkId ? (
+        {!state.isLoading && !state.loadError && !state.previewOpen && !messagesOpen && messagesLinkId &&
+          (view !== "result" || link?.commentsEnabled) ? (
           <button
             type="button"
+            className="tt-share-message-chip tt-focus"
             onClick={() => setMessagesOpen(true)}
             disabled={busy}
             style={messagesEntryButtonStyle}
@@ -551,6 +554,7 @@ export function ShareLinkPanel({
           </Button>}
           <ShareLinkQuickShare
             link={link}
+            ownerDisplayNameSuggestion={state.data?.ownerDisplayNameSuggestion}
             mappedTasks={state.data?.mappedTasks ?? []}
             mappedResources={state.data?.mappedResources ?? []}
             project={state.project}

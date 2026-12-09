@@ -171,13 +171,13 @@ function BillingContent() {
   return (
     <RoutedDashboardShell email={account?.email} plan={account?.plan} activeDestination="billing" activeLabel="Billing">
       <section className="tt-billing" aria-label="Billing">
-        <header><h1 className="tt-heading">Billing</h1><p>Manage your plan and AI actions.</p></header>
+        <header><h1 className="tt-heading tt-page-heading">Billing</h1><p>Manage your plan and AI actions.</p></header>
         {recoveryNotice && <p className="tt-billing-notice" role={recoveryNotice.kind === "status" ? "status" : "alert"}>{recoveryNotice.message}</p>}
         {actionError && <p className="tt-billing-notice" role="alert">{actionError}</p>}
         <BillingUsage account={account} purchaseComplete={params.get("credits") === "success"} planAction={
           isLoading ? null : hasBillingPortal ? (
             <Button variant="secondary" onClick={openBillingPortal} loading={isPortalLoading}>Manage subscription</Button>
-          ) : isPro ? <a href="/contact?from=dashboard" className="tt-focus">Contact billing support</a> : account ? (
+          ) : isPro ? <a href="/contact?from=dashboard" className="tt-billing-support tt-focus">Contact billing support</a> : account ? (
             <Button onClick={startCheckout} loading={isCheckoutLoading}>Upgrade to Pro</Button>
           ) : null
         } />

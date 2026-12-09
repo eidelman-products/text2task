@@ -37,6 +37,10 @@ vi.mock("@/lib/share/share-rate-limit.server", () => ({
 }));
 
 const verifySharePinMock = vi.fn();
+const readPinHeader = vi.fn();
+vi.mock("@/lib/share/share-pin-header.server", () => ({
+  readSharePinHeader: (link: unknown) => readPinHeader(link),
+}));
 vi.mock("@/lib/share/share-pin.server", () => ({
   isValidSharePin: (value: unknown) => typeof value === "string" && /^[0-9]{4,6}$/.test(value),
   verifySharePin: (pin: string, material: unknown) => verifySharePinMock(pin, material),
@@ -73,11 +77,12 @@ vi.mock("@/lib/share/share-browser-session.server", () => ({
     maxAge: 604800,
   }),
   isValidRawShareBrowserSessionSecret: (value: unknown) => isValidRawSecretMock(value),
+  hashShareBrowserSessionSecret: () => "f".repeat(64),
 }));
 
 const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-const { POST } = await import("./route");
+const { GET, POST } = await import("./route");
 
 const VALID_PUBLIC_ID = "abcdefgh12345678ijklmnop";
 const VALID_LINK_ID = "11111111-1111-4111-8111-111111111111";
@@ -139,6 +144,7 @@ beforeEach(() => {
   createLinkIdentityMock.mockReset().mockReturnValue({ digest: "e".repeat(64), version: 1 });
   checkRateLimitMock.mockReset().mockResolvedValue(allow());
   verifySharePinMock.mockReset().mockResolvedValue(true);
+  readPinHeader.mockReset().mockResolvedValue({ title: "Website launch", ownerDisplayName: "Studio" });
   resolveShareLinkByPublicIdMock.mockReset().mockResolvedValue(pinLink());
   isShareLinkCurrentlyPubliclyActiveMock.mockReset().mockResolvedValue(true);
   resolveBrowserSessionFromCookieMock.mockReset().mockResolvedValue({
@@ -153,6 +159,29 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("GET /api/share/[publicId]/pin - returning PIN prompt", () => {
+  function headerRequest() {
+    return new NextRequest(`http://localhost/api/share/${VALID_PUBLIC_ID}/pin`, {
+      headers: { cookie: `${COOKIE_NAME}=${VALID_RAW_SESSION_SECRET}` },
+    });
+  }
+
+  it("shows the allowlisted header after checking the browser's prior grant without refreshing it", async () => {
+    const response = await GET(headerRequest(), buildContext());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, header: { title: "Website launch", ownerDisplayName: "Studio" } });
+    expect(ensureCurrentGrantMock).not.toHaveBeenCalled();
+    expect(verifySharePinMock).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { grantedAccessEpoch: 0 }])("uses generic denial with a missing or outdated prior grant", async (grant) => {
+    findAnyGrantForSessionMock.mockResolvedValue(grant);
+    const response = await GET(headerRequest(), buildContext());
+    expect(response.status).toBe(404);
+    expect(readPinHeader).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/share/[publicId]/pin - feature gate", () => {

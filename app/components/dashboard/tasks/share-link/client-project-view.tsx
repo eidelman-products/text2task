@@ -104,6 +104,8 @@ function buildShareFileUrl(publicId: string, fileRef: string): string {
 
 export function ClientProjectView({ projection, publicId, children }: ClientProjectViewProps) {
   const groupedTasks = groupTasksByDisplayGroup(projection.tasks);
+  const lastUpdatedAt = projection.lastUpdatedAt ?? projection.latestUpdate?.publishedAt;
+  const updatedDate = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
 
   return (
     // The projection's contentDirection ("auto" | "ltr" | "rtl") is passed
@@ -114,9 +116,16 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
     <div className="tt-client-share" dir={projection.contentDirection} style={pageStyle}>
       <div style={columnStyle}>
         <header style={headerStyle}>
-          {projection.ownerDisplayName && <p dir="auto" style={subtitleStyle}>{projection.ownerDisplayName}</p>}
+          {projection.ownerDisplayName && <p className="tt-client-share-owner" dir="auto">{projection.ownerDisplayName}</p>}
           {projection.title ? <h1 style={titleStyle} dir="auto">{projection.title}</h1> : null}
           {projection.subtitle ? <p style={subtitleStyle} dir="auto">{projection.subtitle}</p> : null}
+          {updatedDate && Number.isFinite(updatedDate.getTime()) && (
+            <p className="tt-client-share-updated">Last updated{" "}
+              <time dateTime={updatedDate.toISOString()}>
+                {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(updatedDate)}
+              </time>
+            </p>
+          )}
           {projection.status || projection.targetDate || projection.budget ? (
             <div style={metaRowStyle}>
               {projection.status ? (
@@ -190,6 +199,7 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
                   return (
                     <li key={index} style={resourceItemStyle}>
                       <a
+                        className="tt-share-resource-link tt-focus"
                         href={resource.url}
                         target="_blank"
                         rel="noopener noreferrer nofollow"
@@ -231,6 +241,7 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
                       <bdi dir="auto" style={resourceFileStyle}>{resource.label}</bdi>
                       {fileUrl ? (
                         <a
+                          className="tt-share-resource-link tt-focus"
                           href={fileUrl}
                           target="_blank"
                           rel="noopener noreferrer nofollow"
@@ -250,8 +261,9 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
         ) : null}
 
         {children}
-        <footer style={footerStyle}>Shared securely via Text2Task.{" "}
-          {publicId && <a href="/signup" className="tt-focus">Try Text2Task free</a>}
+        <footer style={footerStyle}>
+          <span>Shared securely via Text2Task.</span>
+          {publicId && <a href="/signup" className="tt-client-share-cta tt-focus">Try Text2Task free</a>}
         </footer>
       </div>
     </div>
@@ -437,7 +449,6 @@ const resourceItemStyle: CSSProperties = {
 const resourceLinkStyle: CSSProperties = {
   color: dashboardColors.primary[700],
   fontWeight: dashboardTypography.weight.medium,
-  textDecoration: "underline",
   overflowWrap: "anywhere",
   wordBreak: "break-word",
 };
@@ -465,7 +476,6 @@ const resourceFileActionStyle: CSSProperties = {
   flexShrink: 0,
   color: dashboardColors.primary[700],
   fontWeight: dashboardTypography.weight.semibold,
-  textDecoration: "underline",
   whiteSpace: "nowrap",
 };
 

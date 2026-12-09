@@ -1025,6 +1025,9 @@ describe("useShareLink - Objective B: shareUpdate (one-action orchestration)", (
     expect(result.current.state.actionError).toBeNull();
     expect(result.current.state.actionPending).toBeNull();
     expect(result.current.state.data?.link?.state).toBe("active");
+    expect(result.current.state.lastLinkRead).toEqual({ projectId: PROJECT_ID, link: { id: LINK_ID, state: "active" } });
+    act(() => result.current.closePanel());
+    expect(result.current.state.lastLinkRead?.link?.state).toBe("active");
   });
 
   it("category B: an already-active link with a persisted task mapping is not reactivated, and its task mapping is never resent/recomputed", async () => {
@@ -1524,7 +1527,7 @@ describe("useShareLink - REAL BROWSER DEFECT #2 REGRESSION: shareUpdate against 
 
 describe("useShareLink - Objective B: emailLink (mailto: channel)", () => {
   async function openAndLoad(initialData: ShareLinkManagementStateData, project: TaskProjectGroup = projectGroup()) {
-    getShareLinkManagementStateMock.mockResolvedValueOnce(initialData);
+    getShareLinkManagementStateMock.mockResolvedValue(initialData);
     const { result } = renderHook(() => useShareLink());
 
     act(() => {

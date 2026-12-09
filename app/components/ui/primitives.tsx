@@ -39,6 +39,10 @@ export function Card({ className = "", interactive = false, ...props }: Componen
   return <div {...props} className={`tt-card ${interactive ? "tt-interactive-surface " : ""}${className}`} />;
 }
 
+export function Checkbox({ className = "", ...props }: Omit<ComponentProps<"input">, "type">) {
+  return <input {...props} type="checkbox" className={`tt-checkbox tt-focus ${className}`} />;
+}
+
 export function Disclosure({ label, children, className = "", ...props }:
   ComponentProps<"details"> & { label: ReactNode }) {
   return <details {...props} className={`tt-disclosure ${className}`}>

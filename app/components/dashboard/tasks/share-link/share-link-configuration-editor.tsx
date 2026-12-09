@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
+import { Checkbox } from "@/app/components/ui/primitives";
 
 import {
   isFileResource,
@@ -609,8 +610,7 @@ function ToggleRow({
 }) {
   return (
     <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
@@ -640,7 +640,7 @@ function TaskRow({
   return (
     <div style={itemRowStyle}>
       <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-        <input type="checkbox" checked={selected} disabled={disabled} onChange={onToggle} />
+        <Checkbox checked={selected} disabled={disabled} onChange={onToggle} />
         <span dir="auto" style={itemTitleStyle}>
           {title}
         </span>
@@ -662,8 +662,7 @@ function TaskRow({
             ))}
           </select>
           <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={draft?.waitingForClientFeedback ?? false}
               disabled={disabled}
               onChange={(event) => onWaitingChange(event.target.checked)}
@@ -696,7 +695,7 @@ function ResourceRow({
   return (
     <div style={itemRowStyle}>
       <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-        <input type="checkbox" checked={selected} disabled={disabled} onChange={onToggle} />
+        <Checkbox checked={selected} disabled={disabled} onChange={onToggle} />
         <span dir="auto" style={itemTitleStyle}>
           {resource.title?.trim() || "Untitled resource"}
         </span>
@@ -714,8 +713,7 @@ function ResourceRow({
           />
           {isFileResource(resource) ? (
             <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={draft?.canDownload ?? false}
                 disabled={disabled}
                 onChange={(event) => onCanDownloadChange(event.target.checked)}

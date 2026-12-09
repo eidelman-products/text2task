@@ -2,8 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 
-import { DashboardButton } from "../../ui/button";
-import { Card, Input, ProgressBar, Textarea } from "@/app/components/ui/primitives";
+import { Button, Card, Checkbox, Input, ProgressBar, Textarea } from "@/app/components/ui/primitives";
 import { formatProjectBudget } from "../../projects/projects-model";
 import { formatCalendarDate, parseStoredDeadline } from "@/lib/tasks/date-only";
 import { deriveClientProjectStatus } from "@/lib/share/client-share-task-state";
@@ -56,7 +55,7 @@ const visibilityOptions = [
   ["budgetVisible", "Budget"],
 ] as const;
 
-export function sharePresentation(link: ManagedShareLink | null): SharePresentation {
+export function sharePresentation(link: ManagedShareLink | null, ownerDisplayNameSuggestion?: string): SharePresentation {
   return {
     tasksVisible: link?.tasksVisible ?? true,
     targetDateVisible: link?.targetDateVisible ?? false,
@@ -64,7 +63,7 @@ export function sharePresentation(link: ManagedShareLink | null): SharePresentat
     filesVisible: link?.filesVisible ?? true,
     updatesVisible: link?.updatesVisible ?? true,
     budgetVisible: link?.budgetVisible ?? false,
-    ownerDisplayName: link?.ownerDisplayName ?? null,
+    ownerDisplayName: link?.ownerDisplayName ?? ownerDisplayNameSuggestion ?? null,
   };
 }
 
@@ -92,6 +91,7 @@ export type ShareUpdateSubmission = {
 
 export type ShareLinkQuickShareProps = {
   link: ManagedShareLink | null;
+  ownerDisplayNameSuggestion?: string;
   mappedTasks: MappedShareLinkTask[];
   mappedResources: MappedShareLinkResource[];
   project: TaskProjectGroup;
@@ -104,6 +104,7 @@ export type ShareLinkQuickShareProps = {
 
 export function ShareLinkQuickShare({
   link,
+  ownerDisplayNameSuggestion,
   mappedTasks,
   mappedResources,
   project,
@@ -135,7 +136,7 @@ export function ShareLinkQuickShare({
     () => new Set(mappedResources.map((resource) => resource.resourceId))
   );
   const [commentsEnabled, setCommentsEnabled] = useState(initialCommentsEnabled);
-  const [presentation, setPresentation] = useState(() => sharePresentation(link));
+  const [presentation, setPresentation] = useState(() => sharePresentation(link, ownerDisplayNameSuggestion));
 
   // A fresh authoritative read (open, or the refresh after a successful
   // share) resets every local draft field -- an owner's typed update
@@ -147,7 +148,7 @@ export function ShareLinkQuickShare({
   // it alone (without clicking Share update) never persists, so a
   // reopen/refresh must always reflect the link's own last-PERSISTED
   // value, never a discarded local draft.
-  const draftKey = JSON.stringify([link?.id, link?.configurationVersion, initialHasPin, initialCommentsEnabled]);
+  const draftKey = JSON.stringify([link?.id, link?.configurationVersion, initialHasPin, initialCommentsEnabled, ownerDisplayNameSuggestion]);
   const [previousDraftKey, setPreviousDraftKey] = useState(draftKey);
   if (previousDraftKey !== draftKey) {
     setPreviousDraftKey(draftKey);
@@ -156,7 +157,7 @@ export function ShareLinkQuickShare({
     setPinError(null);
     setSelectedAttachmentIds(new Set(mappedResources.map((resource) => resource.resourceId)));
     setCommentsEnabled(initialCommentsEnabled);
-    setPresentation(sharePresentation(link));
+    setPresentation(sharePresentation(link, ownerDisplayNameSuggestion));
   }
 
   const progress = buildQuickShareTaskProgress(project.subtasks, mappedTasks);
@@ -224,7 +225,7 @@ export function ShareLinkQuickShare({
         <legend>What the client sees</legend>
         {visibilityOptions.map(([key, label]) => (
           <label key={key}>
-            <input type="checkbox" checked={presentation[key]}
+            <Checkbox checked={presentation[key]}
               onChange={(event) => setPresentation({ ...presentation, [key]: event.target.checked })} />
             {label}
           </label>
@@ -253,8 +254,7 @@ export function ShareLinkQuickShare({
             ) : (
               attachmentCandidates.map((resource) => (
                 <label key={resource.id} style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={selectedAttachmentIds.has(resource.id)}
                     disabled={disabled}
                     onChange={() => toggleAttachment(resource.id)}
@@ -267,7 +267,7 @@ export function ShareLinkQuickShare({
             )}
           </div>
         ) : (
-          <DashboardButton
+          <Button
             variant="secondary"
             size="sm"
             onClick={() => setAttachmentsOpen(true)}
@@ -276,7 +276,7 @@ export function ShareLinkQuickShare({
             {selectedAttachmentIds.size > 0
               ? `${selectedAttachmentIds.size} attachment${selectedAttachmentIds.size === 1 ? "" : "s"} selected`
               : "Add attachment"}
-          </DashboardButton>
+          </Button>
         )}
       </div>}
 
@@ -284,8 +284,7 @@ export function ShareLinkQuickShare({
         <span style={fieldLabel}>Security</span>
         <div style={stack(2)}>
           <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={commentsEnabled}
               disabled={disabled}
               onChange={(event) => setCommentsEnabled(event.target.checked)}
@@ -293,8 +292,7 @@ export function ShareLinkQuickShare({
             <span style={toggleLabelStyle}>Allow client messages</span>
           </label>
           <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={pinEnabled}
               disabled={disabled}
               onChange={(event) => handlePinCheckboxChange(event.target.checked)}
@@ -324,9 +322,9 @@ export function ShareLinkQuickShare({
         </div>
       </div>
 
-      <DashboardButton variant="primary" onClick={handleShare} loading={pending} disabled={disabled}>
+      <Button onClick={handleShare} loading={pending} disabled={disabled}>
         Share update
-      </DashboardButton>
+      </Button>
       </div>
       <Card className="tt-share-live" aria-label="Live client preview">
         <h3 className="tt-heading">Client preview</h3>

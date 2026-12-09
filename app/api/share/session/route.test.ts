@@ -44,6 +44,10 @@ vi.mock("@/lib/share/share-secret.server", () => ({
 }));
 
 const verifySharePinMock = vi.fn();
+const readPinHeader = vi.fn();
+vi.mock("@/lib/share/share-pin-header.server", () => ({
+  readSharePinHeader: (link: unknown) => readPinHeader(link),
+}));
 vi.mock("@/lib/share/share-pin.server", () => ({
   isValidSharePin: (value: unknown) => typeof value === "string" && /^[0-9]{4,6}$/.test(value),
   verifySharePin: (pin: string, material: unknown) => verifySharePinMock(pin, material),
@@ -150,6 +154,7 @@ beforeEach(() => {
   checkRateLimitMock.mockReset().mockResolvedValue(allow());
   createShareSecretDigestMock.mockReset().mockReturnValue("a".repeat(64));
   verifySharePinMock.mockReset();
+  readPinHeader.mockReset().mockResolvedValue({ title: "Website launch", ownerDisplayName: "Studio" });
   resolveShareLinkByPublicIdMock.mockReset();
   isShareLinkCurrentlyPubliclyActiveMock.mockReset().mockResolvedValue(true);
   resolveOrCreateBrowserSessionMock.mockReset().mockResolvedValue({
@@ -442,10 +447,21 @@ describe("POST /api/share/session - Case 2: valid secret, PIN required, no PIN s
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body).toEqual({ ok: true, status: "pin_required" });
+    expect(body).toEqual({ ok: true, status: "pin_required", header: { title: "Website launch", ownerDisplayName: "Studio" } });
     expect(resolveOrCreateBrowserSessionMock).not.toHaveBeenCalled();
     expect(ensureCurrentGrantMock).not.toHaveBeenCalled();
     expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("never reads the PIN header for an invalid share secret", async () => {
+    readJsonMock.mockResolvedValue({ publicId: VALID_PUBLIC_ID, secret: VALID_SECRET });
+    createShareSecretDigestMock.mockReturnValue("f".repeat(64));
+    resolveShareLinkByPublicIdMock.mockResolvedValue(pinLink());
+
+    const response = await POST(buildRequest({}));
+
+    expect(response.status).toBe(404);
+    expect(readPinHeader).not.toHaveBeenCalled();
   });
 });
 

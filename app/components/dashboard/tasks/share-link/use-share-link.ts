@@ -232,9 +232,15 @@ function describeError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+type ProjectShareLinkRead = {
+  projectId: string;
+  link: Pick<NonNullable<ShareLinkManagementStateData["link"]>, "id" | "state"> | null;
+};
+
 export function useShareLink() {
-  const [state, setState] = useState<ShareLinkPanelState>(INITIAL_STATE);
+  const [state, setState] = useState<ShareLinkPanelState & { lastLinkRead?: ProjectShareLinkRead }>(INITIAL_STATE);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const managementRequest = useRef(0);
 
   // Ref mirrors of state, kept current on every render, so the
   // useCallback-memoized action functions below always read the latest
@@ -302,19 +308,24 @@ export function useShareLink() {
   }, []);
 
   const loadManagementState = useCallback(async (projectId: string) => {
+    const request = ++managementRequest.current;
     setState((current) => ({ ...current, isLoading: true, loadError: null }));
 
     try {
       const data = await getShareLinkManagementState(projectId);
+      const link = data.link ? { id: data.link.id, state: data.link.state } : null;
 
       setState((current) =>
-        current.projectId === projectId
-          ? { ...current, isLoading: false, loadError: null, data }
+        current.projectId === projectId && managementRequest.current === request
+          ? {
+              ...current, isLoading: false, loadError: null, data,
+              lastLinkRead: { projectId, link },
+            }
           : current
       );
     } catch (error) {
       setState((current) =>
-        current.projectId === projectId
+        current.projectId === projectId && managementRequest.current === request
           ? {
               ...current,
               isLoading: false,
@@ -348,23 +359,26 @@ export function useShareLink() {
       actionInFlightRef.current = null;
 
       if (!projectId) {
-        setState({
+        managementRequest.current += 1;
+        setState((current) => ({
           ...INITIAL_STATE,
+          lastLinkRead: current.lastLinkRead,
           isOpen: true,
           project,
           loadError: "This project needs a saved project id before it can be shared.",
-        });
+        }));
         return;
       }
 
-      setState({
+      setState((current) => ({
         ...INITIAL_STATE,
+        lastLinkRead: current.lastLinkRead,
         isOpen: true,
         project,
         projectId,
         isLoading: true,
         resourcesLoading: true,
-      });
+      }));
 
       void loadManagementState(projectId);
       void loadResources(projectId);
@@ -374,7 +388,8 @@ export function useShareLink() {
 
   const closePanel = useCallback(() => {
     actionInFlightRef.current = null;
-    setState(INITIAL_STATE);
+    managementRequest.current += 1;
+    setState((current) => ({ ...INITIAL_STATE, lastLinkRead: current.lastLinkRead }));
   }, []);
 
   const refresh = useCallback(() => {

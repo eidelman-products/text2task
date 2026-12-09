@@ -31,6 +31,7 @@ type Props = {
   busy: boolean;
   resourceCount?: number;
   shareOpen: boolean;
+  managedShareLink?: { id: string; state: keyof typeof shareStateLabels } | null;
   activityRevision: number;
   selectedTaskIds: number[];
   flashTaskId: number | null;
@@ -105,7 +106,13 @@ export function ProjectDetail(props: Props) {
   const [error, setError] = useState("");
   const inFlight = useRef(false);
   const activity = useProjectActivity(projectId, props.activityRevision);
-  const share = useProjectShareSummary(projectId, Boolean(props.onOpenShare), props.shareOpen);
+  const fallbackShare = useProjectShareSummary(projectId,
+    Boolean(props.onOpenShare) && props.managedShareLink === undefined, props.shareOpen);
+  const managedLink = props.managedShareLink;
+  const share = managedLink === undefined ? fallbackShare : {
+    value: managedLink ? { linkId: managedLink.id, state: managedLink.state } : null,
+    error: false,
+  };
   const events = activity?.value ?? [];
   const { undoneUpdates, taskUpdateEvents } = useMemo(() => {
     const currentEvents = activity?.value ?? [];

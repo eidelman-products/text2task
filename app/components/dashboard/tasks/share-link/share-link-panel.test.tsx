@@ -256,6 +256,13 @@ describe("ShareLinkPanel - final simplified normal panel content (real browser d
 });
 
 describe("ShareLinkPanel - result view after a successful Share update", () => {
+  it("hides the client messages chip on Link ready when message intake is disabled", () => {
+    const { rerender } = renderPanel(baseState({ data: linkData("draft"), actionPending: "shareUpdate" }));
+    rerender(<PanelHarness state={baseState({ data: linkData("active", { commentsEnabled: false }) })} />);
+    expect(screen.getByRole("heading", { name: "Link ready" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /client messages/i })).not.toBeInTheDocument();
+  });
+
   it("shows the link and security controls after one share and the management refresh", async () => {
     const noLink = { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null };
     const onShareUpdate = vi.fn();

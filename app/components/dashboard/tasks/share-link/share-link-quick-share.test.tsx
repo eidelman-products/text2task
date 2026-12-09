@@ -124,6 +124,22 @@ function renderQuickShare(overrides: Partial<Props> = {}) {
 }
 
 describe("ShareLinkQuickShare - progress preview", () => {
+  it("prefills the profile suggestion, shows it in preview, and submits the edited name", async () => {
+    const { onShare } = renderQuickShare({ ownerDisplayNameSuggestion: "Studio North" });
+    const name = screen.getByRole("textbox", { name: /your name or business name/i });
+    expect(name).toHaveValue("Studio North");
+    expect(screen.getByText("Studio North")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Tasks" })).toHaveClass("tt-checkbox");
+    await userEvent.clear(name);
+    await userEvent.type(name, "North Design");
+    const share = screen.getByRole("button", { name: "Share update" });
+    expect(share).toHaveClass("tt-button");
+    await userEvent.click(share);
+    expect(onShare).toHaveBeenCalledWith(expect.objectContaining({
+      presentation: expect.objectContaining({ ownerDisplayName: "North Design" }),
+    }));
+  });
+
   it("previews the automatic default grouping when no link/mapping exists yet", () => {
     renderQuickShare({
       project: project([subtask({ id: 1, status: "Done" }), subtask({ id: 2, status: "New" })]),

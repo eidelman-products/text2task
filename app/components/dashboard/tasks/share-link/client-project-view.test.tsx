@@ -110,6 +110,16 @@ describe("ClientProjectView - header visibility", () => {
     const { container } = render(<ClientProjectView projection={minimalProjection({ targetDate: "2026-09-01" })} />);
     expect(container.querySelector("time[datetime='2026-09-01']")).toBeVisible();
   });
+
+  it("shows the published owner and last-updated date alongside the public footer", () => {
+    render(<ClientProjectView projection={minimalProjection({
+      title: "Website launch", ownerDisplayName: "Studio North", lastUpdatedAt: "2026-12-09T12:00:00Z",
+    })} publicId="fixture-public-id" />);
+    expect(screen.getByText("Studio North")).toBeVisible();
+    expect(screen.getByText(/last updated/i).querySelector("time")).toHaveAttribute("datetime", "2026-12-09T12:00:00.000Z");
+    expect(screen.getByText("Shared securely via Text2Task.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Try Text2Task free" })).toHaveAttribute("href", "/signup");
+  });
 });
 
 describe("ClientProjectView - progress", () => {

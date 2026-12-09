@@ -153,6 +153,7 @@ export const clientProjectProjectionSchema = z
     title: z.string().nullable(),
     subtitle: z.string().nullable(),
     ownerDisplayName: z.string().max(120).optional(),
+    lastUpdatedAt: z.string().optional(),
     budget: z.string().optional(),
     status: clientProjectStatusSchema.nullable(),
     targetDate: z.string().nullable(),
@@ -167,6 +168,12 @@ export const clientProjectProjectionSchema = z
 export type ClientProjectProjection = z.infer<
   typeof clientProjectProjectionSchema
 >;
+
+export const sharePinHeaderSchema = z.object({
+  title: z.string().nullable(),
+  ownerDisplayName: z.string().max(120).nullable(),
+}).strict();
+export type SharePinHeader = z.infer<typeof sharePinHeaderSchema>;
 
 // ---------------------------------------------------------------------
 // Owner Preview endpoint envelope (GET /api/share-links/[id]/preview).

@@ -101,6 +101,16 @@ describe("GET/POST /api/share-links - feature gate", () => {
 
     expect(response.status).toBe(200);
   });
+
+  it("suggests the signed-in owner's business name for the share composer", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-1",
+      user_metadata: { business_name: " Studio North ", full_name: "Alex" } } }, error: null });
+    getShareLinkManagementStateMock.mockResolvedValue({
+      ok: true, data: { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null },
+    });
+    const response = await GET(buildRequest(`?projectId=${VALID_UUID}`));
+    expect(await response.json()).toMatchObject({ ok: true, data: { ownerDisplayNameSuggestion: "Studio North" } });
+  });
 });
 
 describe("GET /api/share-links - authentication", () => {

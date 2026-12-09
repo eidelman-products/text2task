@@ -425,6 +425,7 @@ export type MappedShareLinkResource = z.infer<typeof mappedShareLinkResourceSche
  */
 const noManagedShareLinkDataSchema = z
   .object({
+    ownerDisplayNameSuggestion: z.string().min(1).max(120).optional(),
     link: z.null(),
     mappedTasks: z.array(mappedShareLinkTaskSchema).max(0),
     mappedResources: z.array(mappedShareLinkResourceSchema).max(0),
@@ -434,6 +435,7 @@ const noManagedShareLinkDataSchema = z
 
 const withManagedShareLinkDataSchema = z
   .object({
+    ownerDisplayNameSuggestion: z.string().min(1).max(120).optional(),
     link: managedShareLinkSchema,
     // Bounded and duplicate-checked defensively: a single link can never
     // have more mapped items than a single save_share_configuration call
