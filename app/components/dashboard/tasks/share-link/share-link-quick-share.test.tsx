@@ -124,6 +124,44 @@ function renderQuickShare(overrides: Partial<Props> = {}) {
 }
 
 describe("ShareLinkQuickShare - progress preview", () => {
+  it("keeps an English project LTR, including its mixed-direction task names", () => {
+    renderQuickShare({ project: project([subtask({ title: "עיצוב — Site v2" })]) });
+
+    const preview = screen.getByLabelText("Live client preview");
+    expect(preview).toHaveAttribute("dir", "ltr");
+    expect(screen.getByText("עיצוב — Site v2").matches('bdi[dir="auto"]')).toBe(true);
+    expect(preview.querySelector(".tt-client-task-badges")).toBeNull();
+  });
+
+  it("mirrors the live preview and its task status badges for a Hebrew project", () => {
+    renderQuickShare({
+      link: link({ activatedAt: "2026-12-09T12:00:00Z" }),
+      project: { ...project([subtask({ title: "API v2 — התאמות", status: "Review" })]), projectTitle: "סטודיו גפן — אתר תדמית" },
+      ownerDisplayNameSuggestion: "Gefen Studio",
+    });
+
+    const preview = screen.getByLabelText("Live client preview");
+    expect(preview).toHaveAttribute("dir", "rtl");
+    expect(screen.getByText("Gefen Studio").matches('bdi[dir="auto"]')).toBe(true);
+    expect(screen.getByText("סטודיו גפן — אתר תדמית").matches('bdi[dir="auto"]')).toBe(true);
+    expect(screen.getByText(/last updated/i).querySelector("time")).toHaveAttribute("datetime", "2026-12-09T12:00:00.000Z");
+    expect(preview.querySelector(".tt-status")).toHaveTextContent("In progress");
+    expect(preview.querySelector(".tt-client-task-badges")).toHaveTextContent("In review");
+  });
+
+  it("uses the first visible mapped task when the title is hidden", () => {
+    renderQuickShare({
+      link: link({ titleVisible: false }),
+      project: project([subtask({ id: 1 }), subtask({ id: 2, title: "עדכון API" })]),
+      mappedTasks: [
+        { subtaskId: "1", publicGroup: "coming_up", displayOrder: 1, waitingForClientFeedback: false },
+        { subtaskId: "2", publicGroup: "coming_up", displayOrder: 0, waitingForClientFeedback: false },
+      ],
+    });
+
+    expect(screen.getByLabelText("Live client preview")).toHaveAttribute("dir", "rtl");
+  });
+
   it("prefills the profile suggestion, shows it in preview, and submits the edited name", async () => {
     const { onShare } = renderQuickShare({ ownerDisplayNameSuggestion: "Studio North" });
     const name = screen.getByRole("textbox", { name: /your name or business name/i });

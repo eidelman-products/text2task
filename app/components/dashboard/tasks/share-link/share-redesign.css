@@ -2,6 +2,8 @@
   color: var(--tt-ink);
   font-family: var(--font-body), system-ui, sans-serif;
 }
+.tt-share-panel-header { display: grid; gap: 4px; padding-inline-end: 60px; min-width: 0; text-align: left; }
+.tt-share-panel-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-share-composer { display: grid; gap: 16px; }
 .tt-share-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tt-share-visibility legend { margin-block-end: 8px; font-weight: 600; }
@@ -22,6 +24,10 @@
 .tt-share-live { display: grid; align-content: start; align-self: start; gap: 8px; min-width: 0; background: var(--tt-bg); }
 .tt-share-live :is(p, li) { overflow-wrap: anywhere; }
 .tt-share-live ul { margin: 8px 0; padding-inline-start: 18px; list-style: disc; font-size: 13px; }
+.tt-share-live[dir="rtl"] .tt-share-preview-task-list { display: grid; gap: 8px; padding-inline-start: 0; list-style: none; }
+.tt-client-task-badges:dir(rtl) { margin-inline-start: auto; }
+.tt-client-share, .tt-share-live { text-align: start; }
+.tt-share-live bdi { overflow-wrap: anywhere; }
 .tt-share-update-body { white-space: pre-wrap; }
 .tt-share-muted { font-size: 13px; color: var(--tt-text-3); }
 .tt-share-channels { display: flex; flex-wrap: wrap; gap: 8px; }

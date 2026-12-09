@@ -384,18 +384,17 @@ export function ShareLinkPanel({
       aria-labelledby={headingId}
     >
       <div className="tt-share-panel" style={panelStyle}>
-        <button
-          type="button"
-          className="tt-share-close tt-focus"
-          aria-label="Close"
-          onClick={handleRequestClose}
-          disabled={busy}
-          style={closeButtonStyle}
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
-
-        <div style={stack(1)}>
+        <header className="tt-share-panel-header" dir="ltr">
+          <button
+            type="button"
+            className="tt-share-close tt-focus"
+            aria-label="Close"
+            onClick={handleRequestClose}
+            disabled={busy}
+            style={closeButtonStyle}
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
           <h2 className="tt-heading" id={headingId} style={headingStyle}>
             {/* Phase 7C fix: matches the body's own actual render
                 condition (view === "result" && link) exactly, not view
@@ -405,8 +404,8 @@ export function ShareLinkPanel({
                 back to the quick-share form below. */}
             {view === "result" && link ? (link.state === "active" ? "Link ready" : "Manage client link") : "Share with client"}
           </h2>
-          <p style={subheadingStyle} dir="auto">{projectTitle}</p>
-        </div>
+          <p className="tt-share-panel-project-name" style={subheadingStyle}><bdi dir="auto">{projectTitle}</bdi></p>
+        </header>
 
         {!state.isLoading && !state.loadError && !state.previewOpen && !messagesOpen && messagesLinkId &&
           (view !== "result" || link?.commentsEnabled) ? (
@@ -560,6 +559,7 @@ export function ShareLinkPanel({
             ownerDisplayNameSuggestion={state.data?.ownerDisplayNameSuggestion ?? getAccountDisplayName(accountEmail).slice(0, 120).trim()}
             mappedTasks={state.data?.mappedTasks ?? []}
             mappedResources={state.data?.mappedResources ?? []}
+            publishedUpdateAt={state.data?.currentUpdate?.publishedAt}
             project={state.project}
             resources={state.resources}
             resourcesLoading={state.resourcesLoading}
@@ -662,7 +662,6 @@ const closeButtonStyle: CSSProperties = {
 
 const headingStyle: CSSProperties = {
   margin: 0,
-  paddingRight: dashboardSpacing[8],
   fontSize: dashboardTypography.size.xl,
   fontWeight: dashboardTypography.weight.semibold,
   color: dashboardColors.text.primary,

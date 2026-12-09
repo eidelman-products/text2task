@@ -8,6 +8,7 @@ import type {
   ClientProjectStatus,
   ClientProjectTask,
 } from "@/lib/share/client-share-projection-contracts";
+import { resolveClientShareDirection } from "@/lib/share/client-share-direction";
 import { dashboardColors, dashboardRadii, dashboardSpacing, dashboardTypography } from "../../ui/tokens";
 
 /*
@@ -104,33 +105,20 @@ function buildShareFileUrl(publicId: string, fileRef: string): string {
 
 export function ClientProjectView({ projection, publicId, children }: ClientProjectViewProps) {
   const groupedTasks = groupTasksByDisplayGroup(projection.tasks);
-  const lastUpdatedAt = projection.lastUpdatedAt ?? projection.latestUpdate?.publishedAt;
-  const updatedDate = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
+  const direction = resolveClientShareDirection(projection.contentDirection, projection.title, projection.tasks);
 
   return (
-    // The projection's contentDirection ("auto" | "ltr" | "rtl") is passed
-    // through EXACTLY as the dir attribute value -- "auto" is a valid HTML
-    // dir value in its own right and must be set explicitly, never omitted:
-    // an omitted attribute can inherit an unrelated direction from an
-    // ancestor, which is not the same as an explicit "auto".
-    <div className="tt-client-share" dir={projection.contentDirection} style={pageStyle}>
+    <div className="tt-client-share" dir={direction} style={pageStyle}>
       <div style={columnStyle}>
         <header style={headerStyle}>
-          {projection.ownerDisplayName && <p className="tt-client-share-owner" dir="auto">{projection.ownerDisplayName}</p>}
-          {projection.title ? <h1 style={titleStyle} dir="auto">{projection.title}</h1> : null}
-          {projection.subtitle ? <p style={subtitleStyle} dir="auto">{projection.subtitle}</p> : null}
-          {updatedDate && Number.isFinite(updatedDate.getTime()) && (
-            <p className="tt-client-share-updated">Last updated{" "}
-              <time dateTime={updatedDate.toISOString()}>
-                {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(updatedDate)}
-              </time>
-            </p>
-          )}
+          {projection.ownerDisplayName && <p className="tt-client-share-owner"><bdi dir="auto">{projection.ownerDisplayName}</bdi></p>}
+          {projection.title ? <h1 style={titleStyle}><bdi dir="auto">{projection.title}</bdi></h1> : null}
+          {projection.subtitle ? <p style={subtitleStyle}><bdi dir="auto">{projection.subtitle}</bdi></p> : null}
+          <ClientShareUpdatedDate lastUpdatedAt={projection.lastUpdatedAt ?? projection.latestUpdate?.publishedAt} />
           {projection.status || projection.targetDate || projection.budget ? (
             <div style={metaRowStyle}>
               {projection.status ? (
-                <StatusPill status={projection.status === "completed" ? "done" : projection.status === "in_progress" ? "in-progress" : "not-started"}
-                  label={STATUS_LABELS[projection.status]} />
+                <ClientShareStatus status={projection.status} />
               ) : null}
               {projection.targetDate ? (
                 <DeadlineBadge deadline={projection.targetDate} completed={projection.status === "completed"} showCalendarDate />
@@ -145,7 +133,7 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
             <div style={progressHeaderStyle}>
               <h2 style={sectionLabelStyle}>Progress</h2>
               <span style={progressCountStyle}>
-                {projection.progress.completed} of {projection.progress.total} complete
+                <bdi dir="ltr">{projection.progress.completed} of {projection.progress.total} complete</bdi>
               </span>
             </div>
             <ProgressBar label="Project progress" value={projection.progress.completed} max={projection.progress.total} showValue={false} />
@@ -155,7 +143,7 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
         {projection.latestUpdate ? (
           <section style={sectionStyle} aria-label="Latest update">
             <h2 style={sectionLabelStyle}>Latest update</h2>
-            <p dir="auto" style={updateBodyStyle}>{projection.latestUpdate.body}</p>
+            <p style={updateBodyStyle}><bdi dir="auto">{projection.latestUpdate.body}</bdi></p>
           </section>
         ) : null}
 
@@ -168,20 +156,8 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
                   <span style={groupLabelStyle}>{TASK_DISPLAY_GROUP_LABELS[group]}</span>
                   <ul style={taskListStyle}>
                     {groupedTasks[group].map((task, index) => (
-                      <li key={`${group}-${index}`} style={taskItemStyle}>
-                        <span dir="auto" style={taskTitleStyle}>
-                          {task.title}
-                        </span>
-                        <span style={taskBadgeRowStyle}>
-                          {task.dueDate && <DeadlineBadge deadline={task.dueDate} completed={task.workflowStatus === "completed"} showCalendarDate />}
-                          <span style={workflowBadgeStyle}>
-                            {TASK_WORKFLOW_LABELS[task.workflowStatus]}
-                          </span>
-                          {task.waitingForClientFeedback ? (
-                            <span style={feedbackBadgeStyle}>Feedback needed</span>
-                          ) : null}
-                        </span>
-                      </li>
+                      <ClientShareTaskRow key={`${group}-${index}`} title={task.title} workflowStatus={task.workflowStatus}
+                        dueDate={task.dueDate} waitingForClientFeedback={task.waitingForClientFeedback} />
                     ))}
                   </ul>
                 </div>
@@ -262,11 +238,43 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
 
         {children}
         <footer style={footerStyle}>
-          <span>Shared securely via Text2Task.</span>
+          <bdi dir="ltr">Shared securely via Text2Task.</bdi>
           {publicId && <a href="/signup" className="tt-client-share-cta tt-focus">Try Text2Task free</a>}
         </footer>
       </div>
     </div>
+  );
+}
+
+export function ClientShareStatus({ status }: { status: ClientProjectStatus }) {
+  return <StatusPill status={status === "completed" ? "done" : status === "in_progress" ? "in-progress" : "not-started"}
+    label={STATUS_LABELS[status]} />;
+}
+
+export function ClientShareUpdatedDate({ lastUpdatedAt }: { lastUpdatedAt?: string | null }) {
+  const date = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
+  if (!date || !Number.isFinite(date.getTime())) return null;
+
+  return (
+    <p className="tt-client-share-updated">
+      <bdi dir="ltr">Last updated{" "}
+        <time dateTime={date.toISOString()}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)}</time>
+      </bdi>
+    </p>
+  );
+}
+
+export function ClientShareTaskRow({ title, workflowStatus, dueDate, waitingForClientFeedback }:
+  Pick<ClientProjectTask, "title" | "workflowStatus" | "dueDate" | "waitingForClientFeedback">) {
+  return (
+    <li style={taskItemStyle}>
+      <bdi dir="auto" style={taskTitleStyle}>{title}</bdi>
+      <span className="tt-client-task-badges" style={taskBadgeRowStyle}>
+        {dueDate && <DeadlineBadge deadline={dueDate} completed={workflowStatus === "completed"} showCalendarDate />}
+        <span style={workflowBadgeStyle}>{TASK_WORKFLOW_LABELS[workflowStatus]}</span>
+        {waitingForClientFeedback && <span style={feedbackBadgeStyle}>Feedback needed</span>}
+      </span>
+    </li>
   );
 }
 

@@ -5,7 +5,8 @@ import { useState, type CSSProperties } from "react";
 import { Button, Card, Checkbox, Input, ProgressBar, Textarea } from "@/app/components/ui/primitives";
 import { formatProjectBudget } from "../../projects/projects-model";
 import { formatCalendarDate, parseStoredDeadline } from "@/lib/tasks/date-only";
-import { deriveClientProjectStatus } from "@/lib/share/client-share-task-state";
+import { deriveClientProjectStatus, deriveClientShareTaskWorkflowStatus } from "@/lib/share/client-share-task-state";
+import { resolveClientShareDirection } from "@/lib/share/client-share-direction";
 import { fieldLabel, inputBase, row, stack } from "../../ui/styles";
 import { dashboardColors, dashboardTypography } from "../../ui/tokens";
 import {
@@ -18,9 +19,11 @@ import type { TaskProjectGroup } from "../task-types";
 import type { TaskResource } from "../../resources/resource-api";
 import {
   buildQuickShareTaskProgress,
+  isEligibleSubtask,
   percentComplete,
   quickShareAttachmentCandidates,
 } from "./quick-share-defaults";
+import { ClientShareStatus, ClientShareTaskRow, ClientShareUpdatedDate } from "./client-project-view";
 
 /*
   Objective B -- the owner's entire normal "Share with client" panel
@@ -94,6 +97,7 @@ export type ShareLinkQuickShareProps = {
   ownerDisplayNameSuggestion?: string;
   mappedTasks: MappedShareLinkTask[];
   mappedResources: MappedShareLinkResource[];
+  publishedUpdateAt?: string;
   project: TaskProjectGroup;
   resources: TaskResource[];
   resourcesLoading: boolean;
@@ -107,6 +111,7 @@ export function ShareLinkQuickShare({
   ownerDisplayNameSuggestion,
   mappedTasks,
   mappedResources,
+  publishedUpdateAt,
   project,
   resources,
   resourcesLoading,
@@ -167,6 +172,15 @@ export function ShareLinkQuickShare({
   const percent = percentComplete(progress);
   const previewDeadline = parseStoredDeadline(project.deadline_date);
   const attachmentCandidates = quickShareAttachmentCandidates(resources);
+  const mappedTaskById = new Map(mappedTasks.map((task) => [task.subtaskId, task]));
+  const previewTasks = presentation.tasksVisible ? project.subtasks.filter((task) =>
+    isEligibleSubtask(task) && (!mappedTaskById.size || mappedTaskById.has(String(task.id)))) : [];
+  const orderedPreviewTasks = mappedTasks.length ? [...previewTasks].sort((a, b) =>
+    (mappedTaskById.get(String(a.id))?.displayOrder ?? 0) - (mappedTaskById.get(String(b.id))?.displayOrder ?? 0) ||
+    Number(a.id) - Number(b.id)) : previewTasks;
+  const previewTitle = link?.titleVisible === false ? null : project.projectTitle;
+  const previewDirection = resolveClientShareDirection(link?.contentDirection ?? "auto", previewTitle, orderedPreviewTasks);
+  const isRtlPreview = previewDirection === "rtl";
 
   function toggleAttachment(id: string) {
     setSelectedAttachmentIds((current) => {
@@ -326,24 +340,33 @@ export function ShareLinkQuickShare({
         Share update
       </Button>
       </div>
-      <Card className="tt-share-live" aria-label="Live client preview">
+      <Card className="tt-share-live" aria-label="Live client preview" dir={previewDirection}>
         <h3 className="tt-heading">Client preview</h3>
-        {presentation.ownerDisplayName?.trim() && <p dir="auto">{presentation.ownerDisplayName.trim()}</p>}
-        <strong dir="auto">{link?.titleVisible === false ? "Project progress" : project.projectTitle}</strong>
-        {presentation.statusVisible && previewStatus && <p>{previewStatus === "completed" ? "Completed" : previewStatus === "in_progress" ? "In progress" : "Not started"}</p>}
+        {presentation.ownerDisplayName?.trim() && <p><bdi dir="auto">{presentation.ownerDisplayName.trim()}</bdi></p>}
+        <strong><bdi dir="auto">{previewTitle ?? "Project progress"}</bdi></strong>
+        {isRtlPreview && <ClientShareUpdatedDate
+          lastUpdatedAt={(presentation.updatesVisible ? publishedUpdateAt : undefined) ?? link?.activatedAt} />}
+        {presentation.statusVisible && previewStatus && (isRtlPreview
+          ? <div><ClientShareStatus status={previewStatus} /></div>
+          : <p>{previewStatus === "completed" ? "Completed" : previewStatus === "in_progress" ? "In progress" : "Not started"}</p>)}
         {presentation.targetDateVisible && previewDeadline && <p>Deadline {formatCalendarDate(previewDeadline)}</p>}
         {presentation.budgetVisible && <p>Budget {formatProjectBudget({ project: project.project, tasks: [] })}</p>}
         {presentation.tasksVisible && (progress.total > 0 ? (
           <div aria-label="Project progress">
-            <p style={percentTextStyle}>{percent}% complete</p>
+            <p style={percentTextStyle}><bdi dir="ltr">{percent}% complete</bdi></p>
             <ProgressBar value={progress.completed} max={progress.total} label="Project tasks completed" showValue={false} />
-            <p style={summaryTextStyle}>{formatProgressSummary(progress)}</p>
-            <ul>{project.subtasks.filter((task) => !task.deleted_at && !task.is_archived &&
-              (!mappedTasks.length || mappedTasks.some(({ subtaskId }) => subtaskId === String(task.id))))
-              .map((task) => <li key={task.id} dir="auto">{task.title}</li>)}</ul>
+            <p style={summaryTextStyle}><bdi dir="ltr">{formatProgressSummary(progress)}</bdi></p>
+            <ul className="tt-share-preview-task-list">
+              {isRtlPreview ? orderedPreviewTasks.map((task) => (
+                <ClientShareTaskRow key={task.id} title={task.title}
+                  workflowStatus={deriveClientShareTaskWorkflowStatus({ status: task.status, completedAt: task.completed_at })}
+                  dueDate={presentation.targetDateVisible ? task.deadline_date ?? undefined : undefined}
+                  waitingForClientFeedback={mappedTaskById.get(String(task.id))?.waitingForClientFeedback ?? false} />
+              )) : previewTasks.map((task) => <li key={task.id}><bdi dir="auto">{task.title}</bdi></li>)}
+            </ul>
           </div>
-        ) : <p>This project has no tasks yet.</p>)}
-        {presentation.updatesVisible && updateBody.trim() && <p className="tt-share-update-body" dir="auto">{updateBody.trim()}</p>}
+        ) : <p><bdi dir="ltr">This project has no tasks yet.</bdi></p>)}
+        {presentation.updatesVisible && updateBody.trim() && <p className="tt-share-update-body"><bdi dir="auto">{updateBody.trim()}</bdi></p>}
         {presentation.filesVisible && selectedAttachmentIds.size > 0 && <ul>
           {attachmentCandidates.filter(({ id }) => selectedAttachmentIds.has(id)).map((resource) =>
             <li key={resource.id}><bdi dir="auto">{resource.title || "Untitled attachment"}</bdi></li>)}

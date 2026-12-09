@@ -160,6 +160,21 @@ function renderPanel(state: ShareLinkPanelState, overrides: Partial<Parameters<t
 }
 
 describe("ShareLinkPanel - top-level rendering", () => {
+  it("keeps the header LTR and isolates the Hebrew project name beside Close", () => {
+    const state = baseState();
+    const projectTitle = "סטודיו גפן — אתר תדמית";
+    if (!state.project) throw new Error("Missing project fixture");
+    const project = { ...state.project, projectTitle };
+    renderPanel({ ...state, project });
+
+    const close = screen.getByRole("button", { name: "Close" });
+    const header = close.closest("header");
+    const name = header?.querySelector(".tt-share-panel-project-name > bdi");
+    expect(header).toHaveAttribute("dir", "ltr");
+    expect(name).toHaveAttribute("dir", "auto");
+    expect(name).toHaveTextContent(projectTitle);
+  });
+
   it("uses the sidebar account display name when the profile has no name", () => {
     const data = { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null };
     const { rerender } = renderPanel(baseState({ data }), { accountEmail: "alex.rivera-studio@example.test" });

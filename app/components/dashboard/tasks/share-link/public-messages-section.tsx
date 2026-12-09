@@ -95,7 +95,7 @@ export function PublicMessagesSection({
   }
 
   return (
-    <section dir={contentDirection} style={sectionStyle} aria-label="Messages">
+    <section dir={contentDirection === "auto" ? undefined : contentDirection} style={sectionStyle} aria-label="Messages">
       <h2 style={sectionLabelStyle}>Messages</h2>
 
       <MessageHistory history={history} />
@@ -139,20 +139,20 @@ export function PublicMessagesSection({
 
         {validationError ? (
           <p role="alert" style={errorTextStyle}>
-            {validationError}
+            <bdi dir="ltr">{validationError}</bdi>
           </p>
         ) : send.status === "error" ? (
           <p role="alert" style={errorTextStyle}>
-            {send.error}
+            <bdi dir="ltr">{send.error}</bdi>
           </p>
         ) : justSent ? (
           <p role="status" style={successTextStyle}>
-            Message sent.
+            <bdi dir="ltr">Message sent.</bdi>
           </p>
         ) : null}
 
         <button type="submit" className="tt-focus" disabled={sending} style={submitButtonStyle}>
-          {sending ? "Sending…" : "Send message"}
+          <bdi dir="ltr">{sending ? "Sending…" : "Send message"}</bdi>
         </button>
       </form>
     </section>
@@ -167,7 +167,7 @@ function MessageHistory({
   if (history.status === "loading" || history.status === "idle") {
     return (
       <p role="status" style={mutedTextStyle}>
-        Loading messages…
+        <bdi dir="ltr">Loading messages…</bdi>
       </p>
     );
   }
@@ -175,13 +175,13 @@ function MessageHistory({
   if (history.status === "error") {
     return (
       <p role="alert" style={mutedTextStyle}>
-        {history.error}
+        <bdi dir="ltr">{history.error}</bdi>
       </p>
     );
   }
 
   if (history.messages.length === 0) {
-    return <p style={mutedTextStyle}>No messages yet.</p>;
+    return <p style={mutedTextStyle}><bdi dir="ltr">No messages yet.</bdi></p>;
   }
 
   return (
