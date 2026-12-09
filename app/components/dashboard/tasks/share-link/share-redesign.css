@@ -18,7 +18,7 @@
   filter: brightness(.94);
 }
 .tt-share-panel :is(select, input:not(.tt-control), textarea:not(.tt-control)):not(:disabled):hover,
-.tt-client-share :is(input:not(.tt-control), textarea):not(:disabled):hover {
+.tt-client-share :is(input, textarea):not(.tt-control):not(:disabled):hover {
   box-shadow: 0 0 0 2px var(--tt-brand-soft);
 }
 .tt-share-live { display: grid; align-content: start; align-self: start; gap: 8px; min-width: 0; background: var(--tt-bg); }
@@ -38,6 +38,7 @@
 .tt-client-share :is(h1, h2) { font-family: var(--font-heading), system-ui, sans-serif; }
 .tt-client-share-owner { margin: 0; color: var(--tt-text-2); font-weight: 600; overflow-wrap: anywhere; }
 .tt-client-share-updated { margin: 0; font-size: 13px; color: var(--tt-text-2); }
+.tt-client-share-message-form .tt-field > label { justify-self: start; }
 .tt-client-share footer { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .tt-client-share-cta {
   padding: 5px 10px;

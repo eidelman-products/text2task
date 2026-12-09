@@ -129,9 +129,9 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
         </header>
 
         {projection.progress ? (
-          <section style={sectionStyle} aria-label="Progress">
+          <section style={clientShareSectionStyle} aria-label="Progress">
             <div style={progressHeaderStyle}>
-              <h2 style={sectionLabelStyle}>Progress</h2>
+              <h2 style={clientShareSectionLabelStyle}>Progress</h2>
               <span style={progressCountStyle}>
                 <bdi dir="ltr">{projection.progress.completed} of {projection.progress.total} complete</bdi>
               </span>
@@ -141,15 +141,15 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
         ) : null}
 
         {projection.latestUpdate ? (
-          <section style={sectionStyle} aria-label="Latest update">
-            <h2 style={sectionLabelStyle}>Latest update</h2>
+          <section style={clientShareSectionStyle} aria-label="Latest update">
+            <h2 style={clientShareSectionLabelStyle}>Latest update</h2>
             <p style={updateBodyStyle}><bdi dir="auto">{projection.latestUpdate.body}</bdi></p>
           </section>
         ) : null}
 
         {projection.tasks.length > 0 ? (
-          <section style={sectionStyle} aria-label="Tasks">
-            <h2 style={sectionLabelStyle}>Tasks</h2>
+          <section style={clientShareSectionStyle} aria-label="Tasks">
+            <h2 style={clientShareSectionLabelStyle}>Tasks</h2>
             <div style={{ display: "grid", gap: dashboardSpacing[4] }}>
               {TASK_DISPLAY_GROUP_ORDER.filter((group) => groupedTasks[group].length > 0).map((group) => (
                 <div key={group} style={{ display: "grid", gap: dashboardSpacing[2] }}>
@@ -167,8 +167,8 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
         ) : null}
 
         {projection.resources.length > 0 ? (
-          <section style={sectionStyle} aria-label="Attachments">
-            <h2 style={sectionLabelStyle}>Attachments</h2>
+          <section style={clientShareSectionStyle} aria-label="Attachments">
+            <h2 style={clientShareSectionLabelStyle}>Attachments</h2>
             <ul style={resourceListStyle}>
               {projection.resources.map((resource, index) => {
                 if (resource.kind === "link") {
@@ -343,13 +343,14 @@ const metaRowStyle: CSSProperties = {
   marginTop: dashboardSpacing[1],
 };
 
-const sectionStyle: CSSProperties = {
+export const clientShareSectionStyle: CSSProperties = {
   background: dashboardColors.background.surface,
   border: `1px solid ${dashboardColors.border.subtle}`,
   borderRadius: dashboardRadii.xl,
   padding: dashboardSpacing[5],
   display: "grid",
   gap: dashboardSpacing[3],
+  minWidth: 0,
 };
 
 // Phase 7D -- promoted from a styled <span> to a real <h2> (see the
@@ -357,7 +358,7 @@ const sectionStyle: CSSProperties = {
 // finding); `margin: 0` keeps the exact same visual spacing a heading
 // element would otherwise add on top of this section's own `gap`-based
 // layout.
-const sectionLabelStyle: CSSProperties = {
+export const clientShareSectionLabelStyle: CSSProperties = {
   margin: 0,
   fontSize: dashboardTypography.size.md,
   fontWeight: 600,

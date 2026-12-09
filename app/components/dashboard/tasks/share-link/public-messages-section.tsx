@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties, type FormEvent } from "react";
+import { Button, Input, Textarea } from "@/app/components/ui/primitives";
 
 import {
   dashboardColors,
@@ -8,6 +9,7 @@ import {
   dashboardSpacing,
   dashboardTypography,
 } from "../../ui/tokens";
+import { clientShareSectionLabelStyle, clientShareSectionStyle } from "./client-project-view";
 import {
   usePublicShareMessages,
   type PublicShareMessage,
@@ -15,10 +17,8 @@ import {
 
 /*
   Phase 5D -- the public Client Communication History + send form,
-  rendered as a sibling section after ClientProjectView (never inside
-  it -- that component is deliberately purely presentational/data-free
-  and reused unchanged by the owner's own authenticated Preview modal,
-  which must never gain a live public-message fetch). Rendered ONLY when
+  provided by the public page as a child of the client project view.
+  The owner's authenticated Preview has no public-message fetch. Rendered ONLY when
   `commentsEnabled` is true; renders nothing at all otherwise, and the
   underlying hook performs no fetch in that case either.
 
@@ -95,47 +95,21 @@ export function PublicMessagesSection({
   }
 
   return (
-    <section dir={contentDirection === "auto" ? undefined : contentDirection} style={sectionStyle} aria-label="Messages">
-      <h2 style={sectionLabelStyle}>Messages</h2>
+    <section dir={contentDirection === "auto" ? undefined : contentDirection} style={clientShareSectionStyle} aria-label="Messages">
+      <h2 style={clientShareSectionLabelStyle}>Messages</h2>
 
       <MessageHistory history={history} />
 
-      <form onSubmit={handleSubmit} style={formStyle}>
-        <div style={fieldStyle}>
-          <label htmlFor="public-message-name" style={labelStyle}>
-            Your name (optional)
-          </label>
-          <input
-            className="tt-focus"
-            id="public-message-name"
-            type="text"
-            dir="auto"
-            value={name}
-            maxLength={400}
-            onChange={(event) => setName(event.target.value)}
-            disabled={sending}
-            style={inputStyle}
-          />
-        </div>
-
-        <div style={fieldStyle}>
-          <label htmlFor="public-message-body" style={labelStyle}>
-            Message
-          </label>
-          <textarea
-            className="tt-focus"
-            id="public-message-body"
-            dir="auto"
-            value={body}
-            onChange={(event) => {
-              setBody(event.target.value);
-              setJustSent(false);
-            }}
-            disabled={sending}
-            rows={4}
-            style={textareaStyle}
-          />
-        </div>
+      <form className="tt-client-share-message-form" onSubmit={handleSubmit} style={formStyle}>
+        <Input label="Your name (optional)" id="public-message-name" type="text" value={name}
+          maxLength={400} onChange={(event) => setName(event.target.value)} disabled={sending}
+          style={name.trim() ? undefined : emptyControlStyle} />
+        <Textarea label="Message" id="public-message-body" value={body}
+          onChange={(event) => {
+            setBody(event.target.value);
+            setJustSent(false);
+          }}
+          disabled={sending} rows={4} style={body.trim() ? undefined : emptyControlStyle} />
 
         {validationError ? (
           <p role="alert" style={errorTextStyle}>
@@ -151,9 +125,9 @@ export function PublicMessagesSection({
           </p>
         ) : null}
 
-        <button type="submit" className="tt-focus" disabled={sending} style={submitButtonStyle}>
-          <bdi dir="ltr">{sending ? "Sending…" : "Send message"}</bdi>
-        </button>
+        <Button type="submit" loading={sending} style={{ justifySelf: "start" }}>
+          {sending ? "Sending…" : "Send message"}
+        </Button>
       </form>
     </section>
   );
@@ -243,28 +217,6 @@ function formatMessageTime(value: string): string {
   }).format(date);
 }
 
-const sectionStyle: CSSProperties = {
-  background: dashboardColors.background.surface,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  borderRadius: dashboardRadii.xl,
-  padding: dashboardSpacing[5],
-  display: "grid",
-  gap: dashboardSpacing[3],
-  maxWidth: 560,
-  margin: "0 auto",
-};
-
-// Phase 7D -- promoted from a styled <span> to a real <h2>; margin: 0
-// preserves the section's existing gap-based spacing.
-const sectionLabelStyle: CSSProperties = {
-  margin: 0,
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.black,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
-  color: dashboardColors.text.muted,
-};
-
 const mutedTextStyle: CSSProperties = {
   margin: 0,
   fontSize: dashboardTypography.size.sm,
@@ -337,34 +289,7 @@ const formStyle: CSSProperties = {
   borderTop: `1px solid ${dashboardColors.border.subtle}`,
 };
 
-const fieldStyle: CSSProperties = {
-  display: "grid",
-  gap: dashboardSpacing[1],
-};
-
-const labelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.secondary,
-};
-
-const inputStyle: CSSProperties = {
-  padding: "8px 10px",
-  borderRadius: dashboardRadii.lg,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  fontSize: dashboardTypography.size.md,
-  fontFamily: dashboardTypography.fontFamily,
-};
-
-const textareaStyle: CSSProperties = {
-  padding: "8px 10px",
-  borderRadius: dashboardRadii.lg,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  fontSize: dashboardTypography.size.md,
-  fontFamily: dashboardTypography.fontFamily,
-  resize: "vertical",
-  minHeight: 88,
-};
+const emptyControlStyle: CSSProperties = { direction: "inherit" };
 
 const errorTextStyle: CSSProperties = {
   margin: 0,
@@ -376,16 +301,4 @@ const successTextStyle: CSSProperties = {
   margin: 0,
   fontSize: dashboardTypography.size.sm,
   color: dashboardColors.status.green,
-};
-
-const submitButtonStyle: CSSProperties = {
-  justifySelf: "start",
-  padding: "10px 18px",
-  borderRadius: dashboardRadii.lg,
-  border: "none",
-  background: dashboardColors.primary[600],
-  color: dashboardColors.text.inverse,
-  fontWeight: dashboardTypography.weight.semibold,
-  fontSize: dashboardTypography.size.md,
-  cursor: "pointer",
 };
