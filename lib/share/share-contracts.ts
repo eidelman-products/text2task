@@ -357,6 +357,11 @@ const managedShareLinkSchema = z
     titleVisible: z.boolean(),
     statusVisible: z.boolean(),
     targetDateVisible: z.boolean(),
+    budgetVisible: z.boolean().optional(),
+    updatesVisible: z.boolean().optional(),
+    tasksVisible: z.boolean().optional(),
+    filesVisible: z.boolean().optional(),
+    ownerDisplayName: z.string().max(120).nullable().optional(),
     configurationVersion: z.number().int().positive(),
     createdAt: strictTimestampSchema,
     activatedAt: strictTimestampSchema.nullable(),
@@ -1003,6 +1008,11 @@ export const saveShareConfigurationSettingsSchema = z
     titleVisible: z.boolean().optional(),
     statusVisible: z.boolean().optional(),
     targetDateVisible: z.boolean().optional(),
+    budgetVisible: z.boolean().optional(),
+    updatesVisible: z.boolean().optional(),
+    tasksVisible: z.boolean().optional(),
+    filesVisible: z.boolean().optional(),
+    ownerDisplayName: z.string().trim().min(1).max(120).nullable().optional(),
   })
   .strict()
   .refine(

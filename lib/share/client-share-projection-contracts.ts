@@ -62,6 +62,7 @@ export const clientProjectTaskSchema = z
     publicGroup: sharePublicGroupSchema,
     workflowStatus: clientProjectTaskWorkflowStatusSchema,
     waitingForClientFeedback: z.boolean(),
+    dueDate: z.string().optional(),
   })
   .strict();
 export type ClientProjectTask = z.infer<typeof clientProjectTaskSchema>;
@@ -151,6 +152,8 @@ export const clientProjectProjectionSchema = z
   .object({
     title: z.string().nullable(),
     subtitle: z.string().nullable(),
+    ownerDisplayName: z.string().max(120).optional(),
+    budget: z.string().optional(),
     status: clientProjectStatusSchema.nullable(),
     targetDate: z.string().nullable(),
     contentDirection: z.enum(["auto", "ltr", "rtl"]),

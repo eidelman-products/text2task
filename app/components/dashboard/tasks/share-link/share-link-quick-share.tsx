@@ -3,6 +3,10 @@
 import { useState, type CSSProperties } from "react";
 
 import { DashboardButton } from "../../ui/button";
+import { Card, Input, ProgressBar, Textarea } from "@/app/components/ui/primitives";
+import { formatProjectBudget } from "../../projects/projects-model";
+import { formatCalendarDate, parseStoredDeadline } from "@/lib/tasks/date-only";
+import { deriveClientProjectStatus } from "@/lib/share/client-share-task-state";
 import { fieldLabel, inputBase, row, stack } from "../../ui/styles";
 import { dashboardColors, dashboardTypography } from "../../ui/tokens";
 import {
@@ -27,23 +31,42 @@ import {
   shareUpdate action (one orchestrated call), never through calls made
   directly from here.
 
-  Final simplification (real browser defect #3 turn): no other entry
-  point exists inside this panel at all -- no "Edit what client sees",
-  no "Manage link", no "Advanced"/settings/kebab-menu escape hatch of any
-  kind. Draft terminology, the three project-visibility checkboxes,
-  comments/text-direction controls, per-task group/waiting-for-feedback
-  controls, technical Resource publicLabel editing, expiry, and every
-  destructive lifecycle action (disable/re-enable/revoke/rotate) are
-  simply not reachable from here -- sharing a project update is meant to
-  feel like sending a message, not configuring a system. None of the
-  underlying backend capabilities were removed (see
-  share-link-configuration-editor.tsx/share-link-access-controls.tsx/
-  share-link-panel.tsx's own LinkStateView, all still fully implemented
-  and tested) -- they are simply not wired into this panel's normal flow
-  any more.
+  Draft visibility settings apply to the live preview immediately.
+  Publishing sends them through the same transaction as selected content.
 */
 
 type ManagedShareLink = NonNullable<ShareLinkManagementStateData["link"]>;
+
+export type SharePresentation = {
+  tasksVisible: boolean;
+  targetDateVisible: boolean;
+  statusVisible: boolean;
+  filesVisible: boolean;
+  updatesVisible: boolean;
+  budgetVisible: boolean;
+  ownerDisplayName: string | null;
+};
+
+const visibilityOptions = [
+  ["tasksVisible", "Tasks"],
+  ["targetDateVisible", "Deadlines"],
+  ["statusVisible", "Status"],
+  ["filesVisible", "Files & links"],
+  ["updatesVisible", "Published updates"],
+  ["budgetVisible", "Budget"],
+] as const;
+
+export function sharePresentation(link: ManagedShareLink | null): SharePresentation {
+  return {
+    tasksVisible: link?.tasksVisible ?? true,
+    targetDateVisible: link?.targetDateVisible ?? false,
+    statusVisible: link?.statusVisible ?? true,
+    filesVisible: link?.filesVisible ?? true,
+    updatesVisible: link?.updatesVisible ?? true,
+    budgetVisible: link?.budgetVisible ?? false,
+    ownerDisplayName: link?.ownerDisplayName ?? null,
+  };
+}
 
 export type ShareUpdateSubmission = {
   updateBody: string;
@@ -64,6 +87,7 @@ export type ShareUpdateSubmission = {
   // change" logic on this side. Reuses the existing commentsEnabled
   // column/RPC field -- not a second comments flag.
   commentsEnabled: boolean;
+  presentation?: SharePresentation;
 };
 
 export type ShareLinkQuickShareProps = {
@@ -111,6 +135,7 @@ export function ShareLinkQuickShare({
     () => new Set(mappedResources.map((resource) => resource.resourceId))
   );
   const [commentsEnabled, setCommentsEnabled] = useState(initialCommentsEnabled);
+  const [presentation, setPresentation] = useState(() => sharePresentation(link));
 
   // A fresh authoritative read (open, or the refresh after a successful
   // share) resets every local draft field -- an owner's typed update
@@ -126,16 +151,20 @@ export function ShareLinkQuickShare({
   const [previousDraftKey, setPreviousDraftKey] = useState(draftKey);
   if (previousDraftKey !== draftKey) {
     setPreviousDraftKey(draftKey);
-    setUpdateBody("");
     setPinEnabled(initialHasPin);
     setPinValue("");
     setPinError(null);
     setSelectedAttachmentIds(new Set(mappedResources.map((resource) => resource.resourceId)));
     setCommentsEnabled(initialCommentsEnabled);
+    setPresentation(sharePresentation(link));
   }
 
   const progress = buildQuickShareTaskProgress(project.subtasks, mappedTasks);
+  const hasSharedTaskProgress = presentation.tasksVisible &&
+    (progress.completed + progress.inProgress + progress.waitingForFeedback > 0);
+  const previewStatus = deriveClientProjectStatus(project.status, hasSharedTaskProgress);
   const percent = percentComplete(progress);
+  const previewDeadline = parseStoredDeadline(project.deadline_date);
   const attachmentCandidates = quickShareAttachmentCandidates(resources);
 
   function toggleAttachment(id: string) {
@@ -179,44 +208,41 @@ export function ShareLinkQuickShare({
 
     setPinError(null);
     onShare({
-      updateBody,
+      updateBody: presentation.updatesVisible ? updateBody : "",
       pin,
       clearPin,
       attachmentResourceIds: Array.from(selectedAttachmentIds),
       commentsEnabled,
+      presentation: { ...presentation, ownerDisplayName: presentation.ownerDisplayName?.trim() || null },
     });
   }
 
   return (
-    <div style={stack(5)}>
-      <section style={stack(2)} aria-label="Project progress">
-        <span style={sectionLabelStyle}>Project progress</span>
-        {progress.total > 0 ? (
-          <>
-            <span style={percentTextStyle}>{percent}% complete</span>
-            <span style={summaryTextStyle}>
-              {formatProgressSummary(progress)}
-            </span>
-          </>
-        ) : (
-          <span style={summaryTextStyle}>This project has no tasks yet.</span>
-        )}
-      </section>
-
-      <label style={stack(1)}>
-        <span style={fieldLabel}>Client update</span>
-        <textarea
-          value={updateBody}
-          disabled={disabled}
-          maxLength={5000}
-          rows={3}
-          placeholder="Optional message to your client, e.g. &quot;Homepage design is complete. We're now working on the product pages.&quot;"
-          onChange={(event) => setUpdateBody(event.target.value)}
-          style={{ ...inputBase, resize: "vertical" as const }}
-        />
-      </label>
-
-      <div style={stack(2)}>
+    <div className="tt-share-composer">
+      <div style={stack(4)}>
+      <fieldset className="tt-share-visibility" disabled={disabled}>
+        <legend>What the client sees</legend>
+        {visibilityOptions.map(([key, label]) => (
+          <label key={key}>
+            <input type="checkbox" checked={presentation[key]}
+              onChange={(event) => setPresentation({ ...presentation, [key]: event.target.checked })} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <Input label="Your name or business name on the link" value={presentation.ownerDisplayName ?? ""}
+        maxLength={120} disabled={disabled}
+        onChange={(event) => setPresentation({ ...presentation, ownerDisplayName: event.target.value })} />
+      {presentation.updatesVisible && <Textarea
+        label="Client update"
+        value={updateBody}
+        disabled={disabled}
+        maxLength={5000}
+        rows={3}
+        placeholder="Optional message to your client"
+        onChange={(event) => setUpdateBody(event.target.value)}
+      />}
+      {presentation.filesVisible && <div style={stack(2)}>
         <span style={fieldLabel}>Attachments</span>
         {attachmentsOpen ? (
           <div style={stack(2)}>
@@ -252,7 +278,7 @@ export function ShareLinkQuickShare({
               : "Add attachment"}
           </DashboardButton>
         )}
-      </div>
+      </div>}
 
       <div style={stack(2)}>
         <span style={fieldLabel}>Security</span>
@@ -301,6 +327,30 @@ export function ShareLinkQuickShare({
       <DashboardButton variant="primary" onClick={handleShare} loading={pending} disabled={disabled}>
         Share update
       </DashboardButton>
+      </div>
+      <Card className="tt-share-live" aria-label="Live client preview">
+        <h3 className="tt-heading">Client preview</h3>
+        {presentation.ownerDisplayName?.trim() && <p dir="auto">{presentation.ownerDisplayName.trim()}</p>}
+        <strong dir="auto">{link?.titleVisible === false ? "Project progress" : project.projectTitle}</strong>
+        {presentation.statusVisible && previewStatus && <p>{previewStatus === "completed" ? "Completed" : previewStatus === "in_progress" ? "In progress" : "Not started"}</p>}
+        {presentation.targetDateVisible && previewDeadline && <p>Deadline {formatCalendarDate(previewDeadline)}</p>}
+        {presentation.budgetVisible && <p>Budget {formatProjectBudget({ project: project.project, tasks: [] })}</p>}
+        {presentation.tasksVisible && (progress.total > 0 ? (
+          <div aria-label="Project progress">
+            <p style={percentTextStyle}>{percent}% complete</p>
+            <ProgressBar value={progress.completed} max={progress.total} label="Project tasks completed" showValue={false} />
+            <p style={summaryTextStyle}>{formatProgressSummary(progress)}</p>
+            <ul>{project.subtasks.filter((task) => !task.deleted_at && !task.is_archived &&
+              (!mappedTasks.length || mappedTasks.some(({ subtaskId }) => subtaskId === String(task.id))))
+              .map((task) => <li key={task.id} dir="auto">{task.title}</li>)}</ul>
+          </div>
+        ) : <p>This project has no tasks yet.</p>)}
+        {presentation.updatesVisible && updateBody.trim() && <p className="tt-share-update-body" dir="auto">{updateBody.trim()}</p>}
+        {presentation.filesVisible && selectedAttachmentIds.size > 0 && <ul>
+          {attachmentCandidates.filter(({ id }) => selectedAttachmentIds.has(id)).map((resource) =>
+            <li key={resource.id}><bdi dir="auto">{resource.title || "Untitled attachment"}</bdi></li>)}
+        </ul>}
+      </Card>
     </div>
   );
 }
@@ -325,14 +375,6 @@ function formatProgressSummary(progress: {
   }
   return parts.join(" · ");
 }
-
-const sectionLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.black,
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  color: dashboardColors.text.muted,
-};
 
 const percentTextStyle: CSSProperties = {
   fontSize: dashboardTypography.size.xl,

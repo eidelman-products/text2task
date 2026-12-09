@@ -327,8 +327,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
               may not work without it.
             </p>
             <p>
-              To request account or data deletion, contact us using the contact
-              information below.
+              To delete your account, sign in and open Settings, then choose
+              Delete account. We first cancel any active Creem subscription.
+              We then delete your sign-in, workspace projects, tasks, client
+              records, files, share links, and messages. If you cannot access
+              your account or want to submit a separate privacy request, use
+              the contact information below.
             </p>
           </PolicyBlock>
 
@@ -337,8 +341,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
               We retain information for as long as needed to provide the
               service, maintain your account, comply with legal obligations,
               resolve disputes, prevent abuse, and enforce agreements. You may
-              request deletion of your account data, subject to legal and
-              operational requirements.
+              request deletion of your account data. Following account deletion,
+              we retain billing and transaction records to the extent and for as
+              long as required by applicable law. We keep a limited record that
+              the deletion was processed. That record contains no project or
+              message content.
             </p>
           </PolicyBlock>
 

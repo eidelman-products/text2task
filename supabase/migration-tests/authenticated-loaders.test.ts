@@ -37,7 +37,7 @@ const platform = `
     id text primary key, name text, type text, public boolean, file_size_limit bigint,
     allowed_mime_types text[], avif_autodetection boolean
   );
-  create table storage.objects (bucket_id text references storage.buckets, name text);
+  create table storage.objects (bucket_id text references storage.buckets, name text, owner_id text);
   alter table storage.objects enable row level security;
   grant usage on schema storage to authenticated;
   grant select, insert, delete on storage.objects to authenticated;
@@ -458,5 +458,77 @@ describe("authenticated access after the ownership correction", () => {
     expect((await db.query(guard)).rows).toEqual([]);
     // The share fixture uses the hosted legacy individual claim as well.
     await db.exec(readFileSync(path.join(tests, "db-round-share-runtime.sql"), "utf8"));
+  });
+
+  it("keeps the legacy share read compatible and versions presentation writes once", async () => {
+    const shareProject = randomUUID();
+    const link = randomUUID();
+    await asOwner(tx =>
+      tx.query("insert into public.projects (id,user_id,title) values ($1,auth.uid(),'Share presentation')", [shareProject]));
+    await db.query("insert into public.project_share_links (id,user_id,project_id,public_id) values ($1,$2,$3,$4)",
+      [link, owner, shareProject, link.replaceAll("-", "")]);
+
+    const read = (actor = owner) => asOwner(tx => tx.query(
+      "select public.get_share_link_management_state($1,true) as state", [shareProject]), actor);
+    const defaults = { budgetVisible: false, filesVisible: true, tasksVisible: true, updatesVisible: true, ownerDisplayName: null };
+    expect((await read()).rows).toMatchObject([{ state: { link: defaults } }]);
+    const settings = { budgetVisible: true, filesVisible: false, tasksVisible: false, updatesVisible: false, ownerDisplayName: "Studio" };
+    const save = (actor = owner) => asOwner(tx => tx.query<{ result: { configurationVersion: number } }>(
+      "select public.save_share_configuration($1,$2,null,null,null) as result", [link, JSON.stringify(settings)]), actor);
+    await expect(save(otherOwner)).rejects.toThrow(/SHARE_LINK_NOT_FOUND/);
+    const { rows: [{ configuration_version }] } = await db.query<{ configuration_version: number }>(
+      "select configuration_version from public.project_share_links where id=$1", [link]);
+    expect((await save()).rows[0].result.configurationVersion).toBe(configuration_version + 1);
+    expect((await save()).rows[0].result.configurationVersion).toBe(configuration_version + 1);
+    expect((await read()).rows).toMatchObject([{ state: { link: settings } }]);
+    const legacy = await asOwner(tx => tx.query<{ state: { link: unknown } }>(
+      "select public.get_share_link_management_state($1) as state", [shareProject]));
+    expect(legacy.rows[0].state.link).not.toHaveProperty("budgetVisible");
+    await expect(read(otherOwner)).rejects.toThrow(/PROJECT_NOT_FOUND/);
+  });
+
+  it("deletes only the leased account after billing and Storage, retaining a content-free record", async () => {
+    const id = randomUUID();
+    const lease = randomUUID();
+    const retryLease = randomUUID();
+    const projectId = randomUUID();
+    const object = `${id}/test.pdf`;
+    await db.query("insert into auth.users (id) values ($1)", [id]);
+    await db.query("insert into public.users (id,email) values ($1,'deletion@example.test')", [id]);
+    await db.query("insert into public.projects (id,user_id,title) values ($1,$2,'Fixture workspace')", [projectId, id]);
+    await db.query("insert into storage.objects (bucket_id, name, owner_id) values ('task-resources',$1,$2)", [object, id]);
+    await db.query(`insert into public.ai_credit_grants
+      (user_id, pack, amount, remaining, purchased_at, expires_at, creem_order_id, creem_checkout_id, status)
+      values ($1,'credits_100',100,100,now(),now()+interval '1 year','deletion-order','deletion-checkout','active')`, [id]);
+
+    await expect(asOwner((tx) => tx.query("select public.claim_account_deletion($1,$2)", [id, lease])))
+      .rejects.toThrow(/permission denied/i);
+    const claim = (token: string) => asService(tx => tx.query(
+      "select public.claim_account_deletion($1,$2) as result", [id, token]));
+    const finish = (token: string) => asService(tx => tx.query(
+      "select public.finish_account_deletion($1,$2) as result", [id, token]));
+    expect((await claim(lease)).rows).toEqual([{ result: {
+      state: "claimed", subscriptionId: null, customerId: null, needsSubscription: false, billingConfirmed: false,
+    } }]);
+    expect((await claim(retryLease)).rows).toEqual([{ result: { state: "busy" } }]);
+    expect((await finish(lease)).rows).toEqual([{ result: false }]);
+    await asService(tx => tx.query("select public.confirm_account_deletion_billing($1,$2,null)", [id, lease]));
+    expect((await asService(tx => tx.query("select * from public.list_account_deletion_objects($1,$2)", [id, lease]))).rows)
+      .toEqual([{ name: object }]);
+    expect((await finish(lease)).rows).toEqual([{ result: false }]);
+    await asService(tx => tx.query("select public.release_account_deletion($1,$2)", [id, lease]));
+    expect((await claim(retryLease)).rows[0]).toMatchObject({ result: { state: "claimed", billingConfirmed: true } });
+    await expect(db.query("insert into storage.objects (bucket_id,name) values ('task-resources',$1)", [`${id}/late.pdf`]))
+      .rejects.toThrow(/Account unavailable/);
+    await db.query("delete from storage.objects where name = $1", [object]); // Storage API stand-in.
+    expect((await finish(retryLease)).rows).toEqual([{ result: true }]);
+    expect((await claim(lease)).rows).toEqual([{ result: { state: "completed" } }]);
+    expect((await db.query("select id from auth.users where id=$1", [id])).rows).toEqual([]);
+    expect((await db.query("select id from public.projects where id in ($1,$2)", [projectId, otherProject])).rows)
+      .toEqual([{ id: otherProject }]);
+    expect((await db.query("select provider_order_id, pack from text2task_private.deleted_account_credit_receipts")).rows)
+      .toEqual([{ provider_order_id: "deletion-order", pack: "credits_100" }]);
+    expect((await db.query("select stage from text2task_private.account_deletion_audit order by stage")).rows)
+      .toEqual(["billing_confirmed", "completed", "requested", "retry_required"].map(stage => ({ stage })));
   });
 });

@@ -177,6 +177,15 @@ describe("ShareLinkQuickShare - Share update submission", () => {
       clearPin: false,
       attachmentResourceIds: [],
       commentsEnabled: false,
+      presentation: {
+        budgetVisible: false,
+        updatesVisible: true,
+        tasksVisible: true,
+        filesVisible: true,
+        ownerDisplayName: null,
+        statusVisible: true,
+        targetDateVisible: false,
+      },
     });
   });
 
@@ -189,6 +198,15 @@ describe("ShareLinkQuickShare - Share update submission", () => {
       clearPin: false,
       attachmentResourceIds: [],
       commentsEnabled: false,
+      presentation: {
+        budgetVisible: false,
+        updatesVisible: true,
+        tasksVisible: true,
+        filesVisible: true,
+        ownerDisplayName: null,
+        statusVisible: true,
+        targetDateVisible: false,
+      },
     });
   });
 });
@@ -233,6 +251,15 @@ describe("ShareLinkQuickShare - Attachments", () => {
       clearPin: false,
       attachmentResourceIds: ["r1"],
       commentsEnabled: false,
+      presentation: {
+        budgetVisible: false,
+        updatesVisible: true,
+        tasksVisible: true,
+        filesVisible: true,
+        ownerDisplayName: null,
+        statusVisible: true,
+        targetDateVisible: false,
+      },
     });
   });
 });

@@ -107,21 +107,22 @@ describe("ClientProjectView - header visibility", () => {
   });
 
   it("renders the target date when present", () => {
-    render(<ClientProjectView projection={minimalProjection({ targetDate: "2026-09-01" })} />);
-    expect(screen.getByText(/Target:/)).toBeInTheDocument();
+    const { container } = render(<ClientProjectView projection={minimalProjection({ targetDate: "2026-09-01" })} />);
+    expect(container.querySelector("time[datetime='2026-09-01']")).toBeVisible();
   });
 });
 
 describe("ClientProjectView - progress", () => {
-  it("renders the completed/total count and a proportional fill width", () => {
-    const { container } = render(
+  it("renders the completed/total count and exposes progress to assistive technology", () => {
+    render(
       <ClientProjectView projection={minimalProjection({ progress: { completed: 3, total: 5, percent: 60 } })} />
     );
 
     expect(screen.getByLabelText("Progress")).toBeInTheDocument();
     expect(screen.getByText("3 of 5 complete")).toBeInTheDocument();
-    const fill = container.querySelector('[style*="width: 60%"]');
-    expect(fill).toBeInTheDocument();
+    const progress = screen.getByRole("progressbar", { name: "Project progress" });
+    expect(progress).toHaveAttribute("value", "3");
+    expect(progress).toHaveAttribute("max", "5");
   });
 
   it("omits the progress section entirely when progress is null (never a fabricated 0/0)", () => {
@@ -503,17 +504,18 @@ describe("ClientProjectView - PHASE 4C FILE attachment affordance (publicId prov
   // (I) RTL/dir=auto/public layout remains unchanged with publicId and
   // FILE actions present.
   it("(I) RTL/dir and overall layout are unaffected by the new FILE action -- dir attribute and section landmarks still render correctly", () => {
+    const label = "מסמך עיצוב v2.pdf";
     const projection = minimalProjection({
       contentDirection: "rtl",
       title: "השקת אתר",
-      resources: [{ kind: "file", label: "קובץ", canDownload: false, fileRef: "abc123" }],
+      resources: [{ kind: "file", label, canDownload: false, fileRef: "abc123" }],
     });
 
     const { container } = render(<ClientProjectView projection={projection} publicId={PUBLIC_ID} />);
 
     expect(container.querySelector('[dir="rtl"]')).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Attachments" })).toBeInTheDocument();
-    expect(screen.getByText("קובץ")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBe(container.querySelector("bdi[dir=auto]"));
     expect(screen.getByRole("link", { name: "Open file" })).toBeInTheDocument();
   });
 });

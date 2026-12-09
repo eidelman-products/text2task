@@ -72,6 +72,7 @@ export type ResolvedShareLink = Readonly<{
   // configurationVersion above remains the presentation-freshness signal
   // for those, unchanged.
   accessEpoch: number;
+  filesHidden?: true;
   pinEpoch: number;
   pinMaterial: StoredSharePinMaterial | null;
 }>;
@@ -94,11 +95,12 @@ type ShareLinkRow = {
   pin_key_length: number | null;
   configuration_version: number;
   access_epoch: number;
+  files_visible?: boolean;
   pin_epoch: number;
 };
 
 const SHARE_LINK_COLUMNS =
-  "id, project_id, user_id, public_id, state, expires_at, secret_digest, secret_digest_version, pin_hash, pin_salt, pin_hash_version, pin_scrypt_n, pin_scrypt_r, pin_scrypt_p, pin_key_length, configuration_version, access_epoch, pin_epoch";
+  "id, project_id, user_id, public_id, state, expires_at, secret_digest, secret_digest_version, pin_hash, pin_salt, pin_hash_version, pin_scrypt_n, pin_scrypt_r, pin_scrypt_p, pin_key_length, configuration_version, access_epoch, pin_epoch, files_visible";
 
 function toResolvedShareLink(row: ShareLinkRow): ResolvedShareLink {
   const hasPinMaterial =
@@ -121,6 +123,7 @@ function toResolvedShareLink(row: ShareLinkRow): ResolvedShareLink {
     secretDigestVersion: row.secret_digest_version,
     configurationVersion: row.configuration_version,
     accessEpoch: row.access_epoch,
+    ...(row.files_visible === false ? { filesHidden: true } as const : {}),
     pinEpoch: row.pin_epoch,
     pinMaterial: hasPinMaterial
       ? {
@@ -551,6 +554,7 @@ export type VerifiedShareProjectionAuthorization = Readonly<{
   shareLinkId: string;
   projectId: string;
   userId: string;
+  filesHidden?: true;
 }>;
 
 /**
@@ -733,7 +737,8 @@ export async function verifyShareProjectionAuthorization(input: {
   }
 
   logShareProjectionAuthStage("authorization_ok");
-  return { shareLinkId: link.id, projectId: link.projectId, userId: link.userId };
+  return { shareLinkId: link.id, projectId: link.projectId, userId: link.userId,
+    ...(link.filesHidden ? { filesHidden: true } as const : {}) };
 }
 
 /**

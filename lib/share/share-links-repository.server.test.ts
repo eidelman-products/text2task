@@ -198,6 +198,7 @@ describe("getShareLinkManagementState", () => {
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("get_share_link_management_state", {
       p_project_id: VALID_UUID,
+      p_include_presentation: true,
     });
   });
 
@@ -222,6 +223,7 @@ describe("getShareLinkManagementState", () => {
 
     expect(rpc).toHaveBeenCalledWith("get_share_link_management_state", {
       p_project_id: VALID_UUID,
+      p_include_presentation: true,
     });
   });
 

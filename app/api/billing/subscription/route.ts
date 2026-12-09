@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { getCreemSubscription, subscriptionRenewalDate } from "@/lib/billing/creem-subscription.server";
 
 export async function GET() {
   try {
@@ -39,7 +40,7 @@ export async function GET() {
     const { data: appUser } = await supabase
       .from("users")
       .select(
-        "id,email,plan,created_at,updated_at,subscription_status,pro_current_period_end,cancel_at_period_end,creem_customer_id"
+        "id,email,plan,created_at,updated_at,subscription_status,pro_current_period_end,cancel_at_period_end,creem_customer_id,creem_subscription_id"
       )
       .eq("id", user.id)
       .maybeSingle();
@@ -60,6 +61,9 @@ export async function GET() {
         (plan === "pro" ||
           (subscriptionStatus && portalEligibleStatuses.has(subscriptionStatus)))
     );
+    const provider = plan === "pro" && typeof appUser?.creem_subscription_id === "string"
+      ? await getCreemSubscription(appUser.creem_subscription_id, appUser.creem_customer_id ?? null).catch(() => null)
+      : null;
 
     return NextResponse.json({
       id: user.id,
@@ -67,6 +71,10 @@ export async function GET() {
       plan,
       subscription_status: subscriptionStatus,
       pro_current_period_end: appUser?.pro_current_period_end || null,
+      renews_at: plan === "pro" ? subscriptionRenewalDate(provider, appUser?.pro_current_period_end) : null,
+      will_end: provider
+        ? ["scheduled_cancel", "canceled"].includes(provider.status)
+        : Boolean(appUser?.cancel_at_period_end || subscriptionStatus === "scheduled_cancel"),
       cancel_at_period_end: Boolean(appUser?.cancel_at_period_end),
       has_billing_portal: hasBillingPortal,
       created_at: appUser?.created_at || null,

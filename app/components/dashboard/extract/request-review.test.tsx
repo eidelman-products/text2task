@@ -87,7 +87,8 @@ it("keeps ambiguity unselected, confirms the client explicitly, and saves chosen
   expect(screen.getByRole("heading", { name: "3 things to confirm" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Deadline Add date" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Budget Add budget" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Save project · 2 tasks" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save project · 2 tasks · use defaults" })).toBeEnabled();
+  expect(screen.getByRole("heading", { name: "3 things to confirm" }).parentElement?.querySelector("blockquote")).toBeNull();
 
   await user.click(screen.getByRole("button", { name: "Fri, Dec 18" }));
   await user.click(screen.getByRole("button", { name: "€500" }));
@@ -148,7 +149,8 @@ it("requires a distinct name when the user chooses to create a new client", asyn
   expect(name).toHaveValue("");
   await user.click(name);
   await user.paste(client);
-  expect(screen.getByRole("button", { name: "Save project · 1 task" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Save project · 1 task" }));
+  expect(submit).not.toHaveBeenCalled();
   await user.clear(name);
   await user.paste("Sweet Corner Bakery East");
   await user.click(screen.getByRole("button", { name: "Save project · 1 task" }));
@@ -161,14 +163,15 @@ it("requires a distinct name when the user chooses to create a new client", asyn
 it("saves unresolved optional decisions as blank instead of inheriting extracted defaults", async () => {
   const { user, submit } = await startReview(
     "Send draft on Dec 10 or Dec 12. Budget is $500 or $700. Final delivery by next Friday.",
-    { project: { client_name: company, amount: "500 USD", deadline_text: "2026-12-18", deadline_sources: [
+    { project: { client_name: "Sweet Corner Bakery", amount: "500 USD", deadline_text: "2026-12-18", deadline_sources: [
       { task_index: 0, quotes: ["Send draft on Dec 10 or Dec 12"], choices: ["2026-12-10", "2026-12-12"] },
       { quotes: ["Final delivery by next Friday"], choices: ["2026-12-11", "2026-12-18"] },
-    ] }, tasks: [{ ...tasks[0], amount: "500 USD" }] },
+    ] }, tasks: [{ ...tasks[0], client_name: "Sweet Corner Bakery", amount: "500 USD" }] },
+    existingTasks,
   );
-  expect(screen.getByRole("heading", { name: "3 things to confirm" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "4 things to confirm" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Add date for Send draft" })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Save project · 1 task" }));
+  await user.click(screen.getByRole("button", { name: "Save project · 1 task · use defaults" }));
   await waitFor(() => expect(submit).toHaveBeenCalledOnce());
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({
     projects: [expect.objectContaining({ project: expect.objectContaining({ amount: "", deadline_date: null, deadline_text: "",

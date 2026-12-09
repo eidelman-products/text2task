@@ -397,10 +397,20 @@ describe("buildClientShareProjection - safe status mapping", () => {
   ])("maps internal status %s to public status %s", async (internal, expected) => {
     const client = fullFixture({
       projectRows: [{ title: "T", status: internal, deadline_date: null }],
+      taskRows: [],
     });
     const result = await buildClientShareProjection(client, { linkId: VALID_LINK_ID, userId: VALID_USER_ID });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.data.status).toBe(expected);
+  });
+
+  it.each(["In Progress", "In Review", "Done"])("shows a project as in progress when a shared task is %s", async (status) => {
+    const client = fullFixture({
+      projectRows: [{ title: "T", status: "New", deadline_date: null }],
+      taskRows: [{ id: 1, task_title: "Mapped task", status }],
+    });
+    const result = await buildClientShareProjection(client, { linkId: VALID_LINK_ID, userId: VALID_USER_ID });
+    expect(result).toMatchObject({ ok: true, data: { status: "in_progress" } });
   });
 
   it("fails closed to null for any unmapped/unknown project status value", async () => {

@@ -6,6 +6,7 @@ import type {
 } from "@/lib/share/share-contracts";
 import type { ClientProjectProjection } from "@/lib/share/client-share-projection-contracts";
 import type { TaskProjectGroup } from "../task-types";
+import type { ShareUpdateSubmission } from "./share-link-quick-share";
 import { fetchTaskResources, type TaskResource } from "../../resources/resource-api";
 import {
   ShareLinkClientError,
@@ -269,7 +270,7 @@ export function useShareLink() {
   // the `actionPending` *state* value alone cannot prevent a second click
   // fired in the same event-loop tick (before React has re-rendered the
   // disabled button), so a plain ref is checked synchronously instead.
-  const actionInFlightRef = useRef(false);
+  const actionInFlightRef = useRef<symbol | null>(null);
 
   const loadResources = useCallback(async (projectId: string) => {
     setState((current) => ({
@@ -344,7 +345,7 @@ export function useShareLink() {
       // state-write is guarded by loadManagementState's own
       // current.projectId check), it just must not hold this guard open
       // for the new session.
-      actionInFlightRef.current = false;
+      actionInFlightRef.current = null;
 
       if (!projectId) {
         setState({
@@ -372,7 +373,7 @@ export function useShareLink() {
   );
 
   const closePanel = useCallback(() => {
-    actionInFlightRef.current = false;
+    actionInFlightRef.current = null;
     setState(INITIAL_STATE);
   }, []);
 
@@ -393,7 +394,9 @@ export function useShareLink() {
   const runAction = useCallback(
     async (kind: ShareLinkActionKind, run: () => Promise<void>) => {
       if (actionInFlightRef.current) return;
-      actionInFlightRef.current = true;
+      const action = Symbol(kind);
+      const projectId = latestProjectIdRef.current;
+      actionInFlightRef.current = action;
 
       setState((current) => ({
         ...current,
@@ -405,7 +408,8 @@ export function useShareLink() {
       try {
         await run();
       } catch (error) {
-        actionInFlightRef.current = false;
+        if (actionInFlightRef.current !== action) return;
+        actionInFlightRef.current = null;
         setState((current) => ({
           ...current,
           actionPending: null,
@@ -415,13 +419,13 @@ export function useShareLink() {
         return;
       }
 
-      actionInFlightRef.current = false;
-      setState((current) => ({ ...current, actionPending: null }));
-
-      const projectId = latestProjectIdRef.current;
+      if (actionInFlightRef.current !== action) return;
       if (projectId) {
-        void loadManagementState(projectId);
+        await loadManagementState(projectId);
       }
+      if (actionInFlightRef.current !== action) return;
+      actionInFlightRef.current = null;
+      setState((current) => ({ ...current, actionPending: null }));
     },
     [loadManagementState]
   );
@@ -739,13 +743,7 @@ export function useShareLink() {
       link.
   */
   const shareUpdate = useCallback(
-    (input: {
-      updateBody: string;
-      pin: string | null;
-      clearPin: boolean;
-      attachmentResourceIds: string[];
-      commentsEnabled: boolean;
-    }) => {
+    (input: ShareUpdateSubmission) => {
       return runAction("shareUpdate", async () => {
         const projectId = latestProjectIdRef.current;
         if (!projectId) throw new Error("Missing project id.");
@@ -801,13 +799,16 @@ export function useShareLink() {
         } else if (input.commentsEnabled !== currentCommentsEnabled) {
           request.settings = { commentsEnabled: input.commentsEnabled };
         }
+        if (input.presentation) {
+          request.settings = { ...request.settings, ...input.presentation };
+        }
 
         const taskItems = buildQuickShareTaskItems(project.subtasks, mappedTasksAtStart);
         if (taskItems !== undefined) {
           request.tasks = taskItems;
         }
 
-        if (input.attachmentResourceIds.length > 0) {
+        if (input.attachmentResourceIds.length > 0 || (input.presentation && mappedResourcesAtStart.length > 0)) {
           const resourceItems = buildQuickShareResourceItems(
             input.attachmentResourceIds,
             latestResourcesRef.current,

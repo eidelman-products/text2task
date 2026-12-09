@@ -10,17 +10,18 @@ import {
   isNoteResource,
 } from "@/app/components/dashboard/resources/resource-api";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { formatProjectBudget, getProjectBudget } from "@/app/components/dashboard/projects/projects-model";
 import { canonicalizeUuid } from "./share-contracts";
 import { deriveShareFileRef } from "./share-file-ref.server";
 import {
   clientProjectProjectionSchema,
   type ClientProjectProjection,
   type ClientProjectResource,
-  type ClientProjectStatus,
   type ClientProjectTask,
 } from "./client-share-projection-contracts";
 import {
   calculateClientShareProgress,
+  deriveClientProjectStatus,
   deriveClientShareTaskPublicGroup,
   deriveClientShareTaskWorkflowStatus,
 } from "./client-share-task-state";
@@ -104,6 +105,9 @@ type ProjectRow = {
   title: string | null;
   status: string | null;
   deadline_date: string | null;
+  amount?: string | null;
+  amount_value?: number | null;
+  currency_code?: string | null;
 };
 type TaskRow = { id: number; task_title: string | null };
 type CanonicalTaskRow = TaskRow & {
@@ -111,6 +115,7 @@ type CanonicalTaskRow = TaskRow & {
   completed_at?: string | null;
   is_archived?: boolean | null;
   subtask_order?: number | null;
+  deadline_date?: string | null;
 };
 type ResourceRow = {
   id: string;
@@ -119,32 +124,6 @@ type ResourceRow = {
   file_name: string | null;
   resource_type: string | null;
 };
-
-function mapProjectStatusForClient(status: string | null): ClientProjectStatus | null {
-  if (status === null) return null;
-
-  const normalized = status
-    .trim()
-    .toLowerCase()
-    .replace(/[_-]+/g, " ")
-    .replace(/\s+/g, " ");
-
-  if (normalized === "not started" || normalized === "new") return "not_started";
-  if (
-    normalized === "in progress" ||
-    normalized === "working" ||
-    normalized === "review" ||
-    normalized === "in review" ||
-    normalized === "urgent"
-  ) {
-    return "in_progress";
-  }
-  if (normalized === "done" || normalized === "complete" || normalized === "completed") {
-    return "completed";
-  }
-
-  return null;
-}
 
 /**
  * The server-side external-URL security boundary for client-visible link
@@ -206,6 +185,11 @@ type LinkPublicationFields = {
   titleVisible: boolean;
   statusVisible: boolean;
   targetDateVisible: boolean;
+  budgetVisible?: boolean;
+  updatesVisible?: boolean;
+  tasksVisible?: boolean;
+  filesVisible?: boolean;
+  ownerDisplayName?: string | null;
   clientFacingSubtitle: string | null;
   contentDirection: "auto" | "ltr" | "rtl";
   commentsEnabled: boolean;
@@ -244,7 +228,7 @@ function assembleClientProjection(input: {
   const tasks: ClientProjectTask[] = [];
   const projectedTaskStates: Array<{ status: string | null; completedAt: string | null }> = [];
 
-  for (const mapped of input.mappedTasks) {
+  for (const mapped of input.link.tasksVisible === false ? [] : input.mappedTasks) {
     const row = input.taskRowById.get(Number(mapped.subtaskId));
     if (!row || row.is_archived) continue;
     const title =
@@ -264,6 +248,7 @@ function assembleClientProjection(input: {
       publicGroup: deriveClientShareTaskPublicGroup(stateInput),
       workflowStatus: deriveClientShareTaskWorkflowStatus(stateInput),
       waitingForClientFeedback: mapped.waitingForClientFeedback,
+      ...(input.link.targetDateVisible && row.deadline_date ? { dueDate: row.deadline_date } : {}),
     });
     projectedTaskStates.push({
       status: stateInput.status,
@@ -280,7 +265,7 @@ function assembleClientProjection(input: {
   // Resource is excluded outright. A mapped Resource that no longer
   // resolves is simply left out by the caller -- fail-closed disappearance.
   const resources: ClientProjectResource[] = [];
-  for (const mapped of input.mappedResources) {
+  for (const mapped of input.link.filesVisible === false ? [] : input.mappedResources) {
     const row = input.resourceRowById.get(mapped.resourceId);
     if (!row) continue;
 
@@ -307,18 +292,25 @@ function assembleClientProjection(input: {
   }
 
   const progress = calculateClientShareProgress(projectedTaskStates);
+  const hasTaskProgress = tasks.some(({ workflowStatus, waitingForClientFeedback }) =>
+    workflowStatus !== "unknown" && (workflowStatus !== "not_started" || waitingForClientFeedback)
+  );
+  const budgetInput = { project: input.project, tasks: [] };
+  const showsBudget = input.link.budgetVisible && typeof getProjectBudget(budgetInput) !== "string";
 
   const projection: ClientProjectProjection = {
     title: input.link.titleVisible ? input.project?.title ?? null : null,
     subtitle: input.link.clientFacingSubtitle,
+    ...(input.link.ownerDisplayName ? { ownerDisplayName: input.link.ownerDisplayName } : {}),
+    ...(showsBudget ? { budget: formatProjectBudget(budgetInput) } : {}),
     status: input.link.statusVisible
-      ? mapProjectStatusForClient(input.project?.status ?? null)
+      ? deriveClientProjectStatus(input.project?.status ?? null, hasTaskProgress)
       : null,
     targetDate: input.link.targetDateVisible ? input.project?.deadline_date ?? null : null,
     contentDirection: input.link.contentDirection,
     commentsEnabled: input.link.commentsEnabled,
     progress,
-    latestUpdate: input.currentUpdate
+    latestUpdate: input.link.updatesVisible !== false && input.currentUpdate
       ? { body: input.currentUpdate.body, publishedAt: input.currentUpdate.publishedAt }
       : null,
     tasks,
@@ -380,7 +372,7 @@ export async function buildClientShareProjection<Client>(
   // here does not by itself expose them.
   const { data: projectRow, error: projectError } = await client
     .from("projects")
-    .select("title, status, deadline_date")
+    .select(link.budgetVisible ? "title, status, deadline_date, amount, amount_value, currency_code" : "title, status, deadline_date")
     .eq("id", projectId)
     .eq("user_id", input.userId)
     .is("deleted_at", null)
@@ -399,7 +391,7 @@ export async function buildClientShareProjection<Client>(
   if (taskIds.length > 0) {
     const { data: taskRows, error: taskError } = await client
       .from("tasks")
-      .select("id, task_title, status, completed_at, is_archived, subtask_order")
+      .select("id, task_title, status, completed_at, is_archived, subtask_order" + (link.targetDateVisible ? ", deadline_date" : ""))
       .eq("project_id", projectId)
       .eq("user_id", input.userId)
       .is("deleted_at", null)
@@ -475,9 +467,15 @@ export async function buildClientShareProjection<Client>(
 */
 
 type PublicLinkFieldsRow = {
+  expires_at: string | null;
   title_visible: boolean;
   status_visible: boolean;
   target_date_visible: boolean;
+  budget_visible?: boolean;
+  updates_visible?: boolean;
+  tasks_visible?: boolean;
+  files_visible?: boolean;
+  owner_display_name?: string | null;
   client_facing_subtitle: string | null;
   content_direction: string;
   comments_enabled: boolean;
@@ -514,10 +512,13 @@ export async function buildPublicClientShareProjection(
   const { data: linkRow, error: linkError } = await client
     .from("project_share_links")
     .select(
-      "title_visible, status_visible, target_date_visible, client_facing_subtitle, content_direction, comments_enabled"
+      "expires_at, title_visible, status_visible, target_date_visible, client_facing_subtitle, content_direction, comments_enabled, budget_visible, updates_visible, tasks_visible, files_visible, owner_display_name"
     )
     .eq("id", shareLinkId)
     .eq("user_id", input.userId)
+    .eq("project_id", projectId)
+    .eq("state", "active")
+    .is("revoked_at", null)
     .maybeSingle();
 
   if (linkError) {
@@ -527,16 +528,24 @@ export async function buildPublicClientShareProjection(
     return { ok: false, error: { code: "SHARE_LINK_NOT_FOUND" } };
   }
   const linkFields = linkRow as unknown as PublicLinkFieldsRow;
+  if (linkFields.expires_at && !(Date.parse(linkFields.expires_at) > Date.now())) {
+    return { ok: false, error: { code: "SHARE_LINK_NOT_FOUND" } };
+  }
   const link: LinkPublicationFields = {
     titleVisible: linkFields.title_visible,
     statusVisible: linkFields.status_visible,
     targetDateVisible: linkFields.target_date_visible,
+    budgetVisible: linkFields.budget_visible,
+    updatesVisible: linkFields.updates_visible,
+    tasksVisible: linkFields.tasks_visible,
+    filesVisible: linkFields.files_visible,
+    ownerDisplayName: linkFields.owner_display_name,
     clientFacingSubtitle: linkFields.client_facing_subtitle,
     contentDirection: linkFields.content_direction as LinkPublicationFields["contentDirection"],
     commentsEnabled: linkFields.comments_enabled,
   };
 
-  const { data: taskMappingRows, error: taskMappingError } = await client
+  const { data: taskMappingRows, error: taskMappingError } = link.tasksVisible === false ? { data: null, error: null } : await client
     .from("share_link_tasks")
     .select("subtask_id, public_group, waiting_for_client_feedback, display_order")
     .eq("share_link_id", shareLinkId)
@@ -561,7 +570,7 @@ export async function buildPublicClientShareProjection(
       waitingForClientFeedback: row.waiting_for_client_feedback,
     }));
 
-  const { data: resourceMappingRows, error: resourceMappingError } = await client
+  const { data: resourceMappingRows, error: resourceMappingError } = link.filesVisible === false ? { data: null, error: null } : await client
     .from("share_link_resources")
     .select("resource_id, public_label, can_download")
     .eq("share_link_id", shareLinkId)
@@ -578,7 +587,7 @@ export async function buildPublicClientShareProjection(
     canDownload: row.can_download,
   }));
 
-  const { data: updateRow, error: updateError } = await client
+  const { data: updateRow, error: updateError } = link.updatesVisible === false ? { data: null, error: null } : await client
     .from("share_link_updates")
     .select("body, published_at")
     .eq("share_link_id", shareLinkId)
@@ -598,7 +607,7 @@ export async function buildPublicClientShareProjection(
 
   const { data: projectRow, error: projectError } = await client
     .from("projects")
-    .select("title, status, deadline_date")
+    .select(link.budgetVisible ? "title, status, deadline_date, amount, amount_value, currency_code" : "title, status, deadline_date")
     .eq("id", projectId)
     .eq("user_id", input.userId)
     .is("deleted_at", null)
@@ -608,13 +617,14 @@ export async function buildPublicClientShareProjection(
     return { ok: false, error: { code: "UNEXPECTED" } };
   }
   const project = (projectRow as ProjectRow | null) ?? null;
+  if (!project) return { ok: false, error: { code: "SHARE_LINK_NOT_FOUND" } };
 
   const taskIds = mappedTasks.map((t) => Number(t.subtaskId)).filter((id) => Number.isFinite(id));
   const taskRowById = new Map<number, CanonicalTaskRow>();
   if (taskIds.length > 0) {
     const { data: taskRows, error: taskError } = await client
       .from("tasks")
-      .select("id, task_title, status, completed_at, is_archived, subtask_order")
+      .select("id, task_title, status, completed_at, is_archived, subtask_order" + (link.targetDateVisible ? ", deadline_date" : ""))
       .eq("project_id", projectId)
       .eq("user_id", input.userId)
       .is("deleted_at", null)

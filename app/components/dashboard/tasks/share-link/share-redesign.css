@@ -1,0 +1,24 @@
+.tt-share-panel, .tt-client-share {
+  color: var(--tt-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+.tt-share-composer { display: grid; gap: 16px; }
+.tt-share-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tt-share-visibility legend { margin-block-end: 8px; font-weight: 600; }
+.tt-share-visibility label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.tt-share-visibility input { accent-color: var(--tt-brand-solid); }
+.tt-share-visibility input:focus-visible { outline: 2px solid var(--tt-brand-solid); outline-offset: 3px; }
+.tt-share-live { display: grid; align-content: start; align-self: start; gap: 8px; min-width: 0; background: var(--tt-bg); }
+.tt-share-live :is(p, li) { overflow-wrap: anywhere; }
+.tt-share-live ul { margin: 8px 0; padding-inline-start: 18px; list-style: disc; font-size: 13px; }
+.tt-share-update-body { white-space: pre-wrap; }
+.tt-share-muted { font-size: 13px; color: var(--tt-text-3); }
+.tt-share-channels { display: flex; flex-wrap: wrap; gap: 8px; }
+.tt-share-channels p { flex-basis: 100%; }
+.tt-share-security { border-block-start: 1px solid var(--tt-border); padding-block-start: 12px; }
+.tt-share-security-actions { padding-block-start: 10px; }
+.tt-client-share bdi { overflow-wrap: anywhere; }
+.tt-client-share :is(h1, h2) { font-family: var(--font-heading), system-ui, sans-serif; }
+@media (min-width: 720px) {
+  .tt-share-composer { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
+}

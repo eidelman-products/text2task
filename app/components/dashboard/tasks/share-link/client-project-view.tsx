@@ -1,4 +1,7 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { ProgressBar, StatusPill } from "@/app/components/ui/primitives";
+import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
+import "./share-redesign.css";
 
 import type {
   ClientProjectProjection,
@@ -71,6 +74,7 @@ const TASK_DISPLAY_GROUP_LABELS: Record<TaskDisplayGroup, string> = {
 
 export type ClientProjectViewProps = {
   projection: ClientProjectProjection;
+  children?: ReactNode;
   /**
    * PHASE 4C -- the current public share route's own publicId
    * (`/share/[publicId]`), needed only to construct the FILE-delivery
@@ -98,7 +102,7 @@ function buildShareFileUrl(publicId: string, fileRef: string): string {
   return `/api/share/${encodeURIComponent(publicId)}/resources/${encodeURIComponent(fileRef)}`;
 }
 
-export function ClientProjectView({ projection, publicId }: ClientProjectViewProps) {
+export function ClientProjectView({ projection, publicId, children }: ClientProjectViewProps) {
   const groupedTasks = groupTasksByDisplayGroup(projection.tasks);
 
   return (
@@ -107,19 +111,22 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
     // dir value in its own right and must be set explicitly, never omitted:
     // an omitted attribute can inherit an unrelated direction from an
     // ancestor, which is not the same as an explicit "auto".
-    <div dir={projection.contentDirection} style={pageStyle}>
+    <div className="tt-client-share" dir={projection.contentDirection} style={pageStyle}>
       <div style={columnStyle}>
         <header style={headerStyle}>
-          {projection.title ? <h1 style={titleStyle}>{projection.title}</h1> : null}
-          {projection.subtitle ? <p style={subtitleStyle}>{projection.subtitle}</p> : null}
-          {projection.status || projection.targetDate ? (
+          {projection.ownerDisplayName && <p dir="auto" style={subtitleStyle}>{projection.ownerDisplayName}</p>}
+          {projection.title ? <h1 style={titleStyle} dir="auto">{projection.title}</h1> : null}
+          {projection.subtitle ? <p style={subtitleStyle} dir="auto">{projection.subtitle}</p> : null}
+          {projection.status || projection.targetDate || projection.budget ? (
             <div style={metaRowStyle}>
               {projection.status ? (
-                <span style={statusBadgeStyle}>{STATUS_LABELS[projection.status]}</span>
+                <StatusPill status={projection.status === "completed" ? "done" : projection.status === "in_progress" ? "in-progress" : "not-started"}
+                  label={STATUS_LABELS[projection.status]} />
               ) : null}
               {projection.targetDate ? (
-                <span style={targetDateStyle}>Target: {formatTargetDate(projection.targetDate)}</span>
+                <DeadlineBadge deadline={projection.targetDate} completed={projection.status === "completed"} showCalendarDate />
               ) : null}
+              {projection.budget && <span style={subtitleStyle}>Budget <bdi>{projection.budget}</bdi></span>}
             </div>
           ) : null}
         </header>
@@ -132,21 +139,14 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
                 {projection.progress.completed} of {projection.progress.total} complete
               </span>
             </div>
-            <div style={progressTrackStyle}>
-              <div
-                style={{
-                  ...progressFillStyle,
-                  width: `${projection.progress.percent}%`,
-                }}
-              />
-            </div>
+            <ProgressBar label="Project progress" value={projection.progress.completed} max={projection.progress.total} showValue={false} />
           </section>
         ) : null}
 
         {projection.latestUpdate ? (
           <section style={sectionStyle} aria-label="Latest update">
             <h2 style={sectionLabelStyle}>Latest update</h2>
-            <p style={updateBodyStyle}>{projection.latestUpdate.body}</p>
+            <p dir="auto" style={updateBodyStyle}>{projection.latestUpdate.body}</p>
           </section>
         ) : null}
 
@@ -164,6 +164,7 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
                           {task.title}
                         </span>
                         <span style={taskBadgeRowStyle}>
+                          {task.dueDate && <DeadlineBadge deadline={task.dueDate} completed={task.workflowStatus === "completed"} showCalendarDate />}
                           <span style={workflowBadgeStyle}>
                             {TASK_WORKFLOW_LABELS[task.workflowStatus]}
                           </span>
@@ -192,10 +193,9 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
                         href={resource.url}
                         target="_blank"
                         rel="noopener noreferrer nofollow"
-                        dir="auto"
                         style={resourceLinkStyle}
                       >
-                        {resource.label}
+                        <bdi dir="auto">{resource.label}</bdi>
                       </a>
                     </li>
                   );
@@ -228,9 +228,7 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
                 return (
                   <li key={index} style={resourceItemStyle}>
                     <div style={resourceFileRowStyle}>
-                      <span dir="auto" style={resourceFileStyle}>
-                        {resource.label}
-                      </span>
+                      <bdi dir="auto" style={resourceFileStyle}>{resource.label}</bdi>
                       {fileUrl ? (
                         <a
                           href={fileUrl}
@@ -251,7 +249,10 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
           </section>
         ) : null}
 
-        <footer style={footerStyle}>Shared securely via Text2Task.</footer>
+        {children}
+        <footer style={footerStyle}>Shared securely via Text2Task.{" "}
+          {publicId && <a href="/signup" className="tt-focus">Try Text2Task free</a>}
+        </footer>
       </div>
     </div>
   );
@@ -282,17 +283,10 @@ function groupTasksByDisplayGroup(
   return grouped;
 }
 
-function formatTargetDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
-}
-
 const pageStyle: CSSProperties = {
-  background: dashboardColors.background.page,
+  background: "var(--tt-bg)",
   minHeight: "100%",
   padding: `${dashboardSpacing[8]}px ${dashboardSpacing[4]}px`,
-  fontFamily: dashboardTypography.fontFamily,
 };
 
 const columnStyle: CSSProperties = {
@@ -311,7 +305,7 @@ const headerStyle: CSSProperties = {
 const titleStyle: CSSProperties = {
   margin: 0,
   fontSize: dashboardTypography.size["2xl"],
-  fontWeight: dashboardTypography.weight.bold,
+  fontWeight: 600,
   color: dashboardColors.text.primary,
 };
 
@@ -327,22 +321,6 @@ const metaRowStyle: CSSProperties = {
   alignItems: "center",
   gap: dashboardSpacing[3],
   marginTop: dashboardSpacing[1],
-};
-
-const statusBadgeStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "4px 10px",
-  borderRadius: dashboardRadii.full,
-  background: dashboardColors.primary[50],
-  color: dashboardColors.primary[700],
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-};
-
-const targetDateStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
 };
 
 const sectionStyle: CSSProperties = {
@@ -361,10 +339,8 @@ const sectionStyle: CSSProperties = {
 // layout.
 const sectionLabelStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.black,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
+  fontSize: dashboardTypography.size.md,
+  fontWeight: 600,
   color: dashboardColors.text.muted,
 };
 
@@ -377,21 +353,6 @@ const progressHeaderStyle: CSSProperties = {
 const progressCountStyle: CSSProperties = {
   fontSize: dashboardTypography.size.sm,
   color: dashboardColors.text.secondary,
-};
-
-const progressTrackStyle: CSSProperties = {
-  width: "100%",
-  height: 8,
-  borderRadius: dashboardRadii.full,
-  background: dashboardColors.background.surfaceMuted,
-  overflow: "hidden",
-};
-
-const progressFillStyle: CSSProperties = {
-  height: "100%",
-  background: dashboardColors.primary[500],
-  borderRadius: dashboardRadii.full,
-  transition: "width 200ms ease",
 };
 
 const updateBodyStyle: CSSProperties = {

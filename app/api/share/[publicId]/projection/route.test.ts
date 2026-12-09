@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
+const recordView = vi.fn();
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: { rpc: (...args: unknown[]) => recordView(...args) },
+}));
+
 const assertClientShareEnabledMock = vi.fn();
 vi.mock("@/lib/share/share-availability.server", () => ({
   assertClientShareEnabled: () => assertClientShareEnabledMock(),

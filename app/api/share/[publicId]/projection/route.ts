@@ -14,6 +14,7 @@ import { checkShareRateLimit } from "@/lib/share/share-rate-limit.server";
 import { isValidSharePublicId } from "@/lib/share/share-public-id.server";
 import { isRejectableCrossSiteRequest } from "@/lib/share/share-request-security.server";
 import { verifyShareProjectionAuthorization } from "@/lib/share/share-session-grant.server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /*
   Phase 3 -- GET /api/share/[publicId]/projection. The clean-URL,
@@ -145,6 +146,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return genericUnauthorized();
     }
 
+    try {
+      await supabaseAdmin.rpc("record_client_share_view", {
+        p_link_id: authorization.shareLinkId,
+        p_session_digest: sessionDigest,
+      });
+    } catch {
+      // View sampling must not interrupt a verified client read.
+    }
     return jsonResponse({ ok: true, data: result.data }, 200);
   } catch (error) {
     if (isShareAvailabilityError(error)) {

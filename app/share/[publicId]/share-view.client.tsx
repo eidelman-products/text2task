@@ -570,16 +570,13 @@ function ShareViewBody({
       );
     case "ready":
       return (
-        <div style={readyPageStyle}>
-          <ClientProjectView projection={state.projection} publicId={publicId} />
-          <div style={messagesWrapperStyle}>
+          <ClientProjectView projection={state.projection} publicId={publicId}>
             <PublicMessagesSection
               publicId={publicId}
               commentsEnabled={state.projection.commentsEnabled}
               contentDirection={state.projection.contentDirection}
             />
-          </div>
-        </div>
+          </ClientProjectView>
       );
     case "rate_limited":
       return (
@@ -675,15 +672,6 @@ function SharePinForm({
     </div>
   );
 }
-
-const readyPageStyle: CSSProperties = {
-  background: "#f6f8fb",
-  minHeight: "100%",
-};
-
-const messagesWrapperStyle: CSSProperties = {
-  padding: "0 16px 32px",
-};
 
 const containerStyle: CSSProperties = {
   minHeight: "100vh",

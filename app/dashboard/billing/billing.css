@@ -1,0 +1,16 @@
+.tt-billing { display: grid; gap: 22px; max-width: 900px; margin-inline: auto; }
+.tt-billing header p, .tt-billing-panel p { color: var(--tt-text-2); }
+.tt-billing-overview, .tt-billing-packs { display: grid; gap: 14px; }
+.tt-billing-panel { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.tt-billing-plan-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tt-billing-balance { font-size: 26px; font-family: var(--font-heading), system-ui, sans-serif; }
+.tt-billing-notice { background: var(--tt-brand-soft); color: var(--tt-brand-on-soft); padding: 12px; border-radius: var(--tt-radius-button); }
+.tt-billing-notice[role="alert"] { background: var(--tt-danger-soft); color: var(--tt-danger-on-soft); }
+.tt-billing-pack { display: grid; justify-items: start; align-content: start; gap: 10px; }
+.tt-billing-pack strong { font-size: 22px; }
+@media (min-width: 640px) {
+  .tt-billing-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1050px) {
+  .tt-billing-overview { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+}

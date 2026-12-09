@@ -1,8 +1,25 @@
 import { isCanonicalTaskComplete, normalizeCanonicalTaskStatus } from "@/lib/tasks/canonical-task-status";
 import type {
   ClientProjectTask,
+  ClientProjectStatus,
   ClientProjectTaskWorkflowStatus,
 } from "./client-share-projection-contracts";
+
+export function deriveClientProjectStatus(
+  status: string | null,
+  hasSharedTaskProgress: boolean,
+): ClientProjectStatus | null {
+  switch (normalizeCanonicalTaskStatus(status)) {
+    case "not_started":
+      return hasSharedTaskProgress ? "in_progress" : "not_started";
+    case "done":
+      return "completed";
+    case "unknown":
+      return null;
+    default:
+      return "in_progress";
+  }
+}
 
 export type ClientShareTaskStateInput = {
   status: string | null | undefined;

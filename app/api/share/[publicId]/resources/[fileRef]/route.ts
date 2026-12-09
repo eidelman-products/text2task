@@ -206,7 +206,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       publicId,
     });
 
-    if (!authorization) {
+    if (!authorization || authorization.filesHidden) {
       return genericUnavailable("authorization_failed");
     }
 

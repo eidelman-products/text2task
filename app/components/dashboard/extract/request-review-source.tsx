@@ -55,7 +55,7 @@ export function RequestReviewSource({ text, imageName, marks, connect }: {
     {text.slice(marks.at(-1)?.end ?? 0)}
   </p> : <p>No readable text was found in the screenshot.</p>;
 
-  return <Card className="tt-review-source">
+  return <aside className="tt-review-source-slot" aria-label="Request source"><Card className="tt-review-source">
     <div className="tt-review-source-desktop">
       <h2 className="tt-heading">{imageName ? "Screenshot transcription" : "Original message"}</h2>
       {imageName && <p className="tt-review-subtle" dir="auto">{imageName}</p>}
@@ -67,5 +67,5 @@ export function RequestReviewSource({ text, imageName, marks, connect }: {
         {message}
       </Disclosure>
     </div>
-  </Card>;
+  </Card></aside>;
 }

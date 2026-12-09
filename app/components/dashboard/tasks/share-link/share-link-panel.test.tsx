@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 
@@ -195,7 +195,8 @@ describe("ShareLinkPanel - final simplified normal panel content (real browser d
     renderPanel(baseState({ data: { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null } }));
 
     expect(screen.getByRole("heading", { name: /^share with client$/i })).toBeInTheDocument();
-    expect(screen.getByText(/^project progress$/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^client preview$/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /what the client sees/i })).toBeInTheDocument();
     expect(screen.getByText(/^client update$/i)).toBeInTheDocument();
     expect(screen.getByText(/^attachments$/i)).toBeInTheDocument();
     expect(screen.getByText(/protect with a pin \(optional\)/i)).toBeInTheDocument();
@@ -255,25 +256,33 @@ describe("ShareLinkPanel - final simplified normal panel content (real browser d
 });
 
 describe("ShareLinkPanel - result view after a successful Share update", () => {
-  it("shows the result view (Copy/WhatsApp/Email/Preview, plus Phase 7C's Rotate/Disable/Revoke lifecycle controls) once a Share update completes successfully", () => {
-    const { rerender } = renderPanel(baseState({ data: linkData("draft"), actionPending: "shareUpdate" }));
+  it("shows the link and security controls after one share and the management refresh", async () => {
+    const noLink = { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null };
+    const onShareUpdate = vi.fn();
+    const { rerender } = renderPanel(baseState({ data: noLink }), { onShareUpdate });
+
+    await userEvent.click(screen.getByRole("button", { name: /^share update$/i }));
+    expect(onShareUpdate).toHaveBeenCalledTimes(1);
+    rerender(<PanelHarness state={baseState({ data: noLink, actionPending: "shareUpdate", isLoading: true })}
+      overrides={{ onShareUpdate }} />);
+    expect(screen.queryByRole("heading", { name: /link ready/i })).not.toBeInTheDocument();
 
     rerender(
       <PanelHarness state={baseState({ data: linkData("active"), actionPending: null, actionError: null })} />
     );
 
-    expect(screen.getByRole("heading", { name: /project shared/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /link ready/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /copy client link/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /whatsapp/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^email$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
-    // Phase 7C: Rotate/Disable/Revoke are reachable here now (an active
-    // link can be rotated, disabled, or revoked -- Re-enable does not
-    // apply to an active link).
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^disable link$/i })).toBeInTheDocument();
+    const security = screen.getByText("Link security");
+    expect(security.closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(security);
+    expect(screen.getByRole("button", { name: /^replace link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^pause link$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^revoke link$/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^re-enable link$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^resume link$/i })).not.toBeInTheDocument();
   });
 
 });
@@ -296,33 +305,36 @@ describe("ShareLinkPanel - Phase 7C owner lifecycle closure (Disable/Re-enable/R
         overrides={overrides}
       />
     );
+    fireEvent.click(screen.getByText("Link security"));
     return rendered;
   }
 
   it("active link: Disable and Revoke are offered, Re-enable is not", () => {
     renderResultView("active");
 
-    expect(screen.getByRole("button", { name: /^disable link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^pause link$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^revoke link$/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^re-enable link$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^resume link$/i })).not.toBeInTheDocument();
   });
 
   it("disabled link: Re-enable and Revoke are offered, Disable is not, and sharing-channel buttons are hidden", () => {
     renderResultView("disabled");
 
-    expect(screen.getByRole("button", { name: /^re-enable link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^resume link$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^revoke link$/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^disable link$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^pause link$/i })).not.toBeInTheDocument();
     // Copy/WhatsApp/Email require an active link to reveal -- unaffected
     // by this change, already-existing gating.
     expect(screen.queryByRole("button", { name: /copy client link/i })).not.toBeInTheDocument();
   });
 
-  it("clicking Disable calls onDisable immediately -- no confirmation step, matching its temporary/reversible semantics", async () => {
+  it("pauses access only after confirmation", async () => {
     const onDisable = vi.fn();
     renderResultView("active", { onDisable });
 
-    await userEvent.click(screen.getByRole("button", { name: /^disable link$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^pause link$/i }));
+    expect(onDisable).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /^confirm pause$/i }));
 
     expect(onDisable).toHaveBeenCalledTimes(1);
   });
@@ -331,7 +343,7 @@ describe("ShareLinkPanel - Phase 7C owner lifecycle closure (Disable/Re-enable/R
     const onReenable = vi.fn();
     renderResultView("disabled", { onReenable });
 
-    await userEvent.click(screen.getByRole("button", { name: /^re-enable link$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^resume link$/i }));
 
     expect(onReenable).toHaveBeenCalledTimes(1);
   });
@@ -373,7 +385,7 @@ describe("ShareLinkPanel - Phase 7C owner lifecycle closure (Disable/Re-enable/R
   it("Revoke's confirm warning wording is distinct from Rotate's -- 'permanent'/'cannot be undone', not merely 'invalidate'", async () => {
     renderResultView("active");
 
-    await userEvent.click(screen.getByRole("button", { name: /^rotate link$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^replace link$/i }));
     expect(screen.getByText(/invalidate the previously shared client link/i)).toBeInTheDocument();
     expect(screen.queryByText(/permanently ends this share/i)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
@@ -420,7 +432,7 @@ describe("ShareLinkPanel - Phase 7C owner lifecycle closure (Disable/Re-enable/R
     );
 
     expect(screen.queryByRole("button", { name: /^revoke link$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /project shared/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /link ready/i })).not.toBeInTheDocument();
   });
 
   it("Rotate remains distinct from Disable/Revoke -- clicking Rotate never calls onDisable or onRevoke", async () => {
@@ -429,8 +441,8 @@ describe("ShareLinkPanel - Phase 7C owner lifecycle closure (Disable/Re-enable/R
     const onRotate = vi.fn();
     renderResultView("active", { onDisable, onRevoke, onRotate });
 
-    await userEvent.click(screen.getByRole("button", { name: /^rotate link$/i }));
-    await userEvent.click(screen.getByRole("button", { name: /^confirm rotate$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^replace link$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^confirm replacement$/i }));
 
     expect(onRotate).toHaveBeenCalledTimes(1);
     expect(onDisable).not.toHaveBeenCalled();
@@ -472,10 +484,10 @@ describe("ShareLinkPanel - Phase 7D owner-configuration closure (PIN/Expiry/task
     expect(screen.getByText(/show project status/i)).toBeInTheDocument();
     expect(screen.getByText(/show target date/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /save configuration/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /project shared/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /link ready/i })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /back to share options/i }));
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
+    expect(screen.getByText("Link security")).toBeVisible();
   });
 
   it("saving the configuration editor calls onSaveConfiguration with a request built from the current draft", async () => {
@@ -500,7 +512,7 @@ describe("ShareLinkPanel - Phase 7D owner-configuration closure (PIN/Expiry/task
     expect(screen.getByText(/no expiry set/i)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /back to share options/i }));
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
+    expect(screen.getByText("Link security")).toBeVisible();
   });
 
   it("setting a new PIN from the access controls calls onSetPin with the typed value", async () => {
@@ -571,7 +583,7 @@ describe("ShareLinkPanel - result view failure handling", () => {
       />
     );
 
-    expect(screen.queryByRole("heading", { name: /project shared/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /link ready/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^share update$/i })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("That action could not be completed.");
   });
@@ -580,7 +592,7 @@ describe("ShareLinkPanel - result view failure handling", () => {
     const activeState = baseState({ data: linkData("active"), actionPending: null, actionError: null });
     const { rerender } = renderPanel(baseState({ data: linkData("draft"), actionPending: "shareUpdate" }));
     rerender(<PanelHarness state={activeState} />);
-    expect(screen.getByRole("heading", { name: /project shared/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /link ready/i })).toBeInTheDocument();
 
     // Close, then reopen for a different project -- projectId changes.
     rerender(<PanelHarness state={baseState({ isOpen: false })} />);
@@ -590,7 +602,7 @@ describe("ShareLinkPanel - result view failure handling", () => {
       />
     );
 
-    expect(screen.queryByRole("heading", { name: /project shared/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /link ready/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^share update$/i })).toBeInTheDocument();
   });
 });

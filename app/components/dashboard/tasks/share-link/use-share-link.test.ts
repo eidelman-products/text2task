@@ -1023,6 +1023,8 @@ describe("useShareLink - Objective B: shareUpdate (one-action orchestration)", (
     });
     expect(activateShareLinkMock).toHaveBeenCalledWith(LINK_ID);
     expect(result.current.state.actionError).toBeNull();
+    expect(result.current.state.actionPending).toBeNull();
+    expect(result.current.state.data?.link?.state).toBe("active");
   });
 
   it("category B: an already-active link with a persisted task mapping is not reactivated, and its task mapping is never resent/recomputed", async () => {
