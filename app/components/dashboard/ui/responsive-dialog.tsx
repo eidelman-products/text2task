@@ -56,6 +56,7 @@ type ResponsiveDialogBaseProps = {
   triggerRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
   busy?: boolean;
+  desktopMaxWidth?: number;
   lockScroll?: boolean;
   zIndex?: number;
   "aria-describedby"?: string;
@@ -97,6 +98,7 @@ export function ResponsiveDialog({
   triggerRef,
   initialFocusRef,
   busy = false,
+  desktopMaxWidth,
   lockScroll = true,
   zIndex = dashboardZIndex.modal,
   "aria-describedby": ariaDescribedBy,
@@ -254,7 +256,7 @@ export function ResponsiveDialog({
           aria-describedby={ariaDescribedBy}
           tabIndex={-1}
           {...accessibleNameProps}
-          style={{ ...panelPresentationStyle, zIndex }}
+          style={{ ...panelPresentationStyle, maxWidth: desktopMaxWidth ?? panelPresentationStyle.maxWidth, zIndex }}
         >
           {children}
         </div>

@@ -942,6 +942,7 @@ export default function DashboardClient({
         return (
           <TasksView
             clientShareEnabled={clientShareEnabled}
+            accountEmail={email}
             userId={userId}
             canExport={plan === "pro"}
             isLoadingTasks={isLoadingTasks}

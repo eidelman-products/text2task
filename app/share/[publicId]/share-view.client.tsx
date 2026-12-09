@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { rawShareSecretSchema } from "@/lib/share/share-contracts";
-import type { ClientProjectProjection } from "@/lib/share/client-share-projection-contracts";
+import { sharePinHeaderSchema, type ClientProjectProjection, type SharePinHeader } from "@/lib/share/client-share-projection-contracts";
+import { Button, Card, Input } from "@/app/components/ui/primitives";
 import { ClientProjectView } from "@/app/components/dashboard/tasks/share-link/client-project-view";
 import { PublicMessagesSection } from "@/app/components/dashboard/tasks/share-link/public-messages-section";
 
@@ -122,8 +123,7 @@ type PublicShareState =
   | { status: "loading" }
   // FIRST-TIME fragment/secret exchange flow only (POST /api/share/session).
   // Reached only when a raw secret is in hand (secretRef.current is set).
-  | { status: "pin_required"; error: string | null }
-  | { status: "authorizing" }
+  | { status: "pin_required"; error: string | null; header: SharePinHeader | null }
   | { status: "ready"; projection: ClientProjectProjection }
   | { status: "rate_limited" }
   // canAttemptPinRecovery is true only when this state was reached via a
@@ -138,11 +138,11 @@ type PublicShareState =
   // asserted automatically from a 401 alone. Deliberately a SEPARATE status
   // from "pin_required" even though it reuses the same SharePinForm visual
   // component -- see this file's own header comment.
-  | { status: "pin_recovery"; error: string | null };
+  | { status: "pin_recovery"; error: string | null; header: SharePinHeader | null };
 
 type ExchangeSuccessBody =
   | { ok: true; status: "authorized" }
-  | { ok: true; status: "pin_required" };
+  | { ok: true; status: "pin_required"; header?: unknown };
 
 type ExchangeErrorBody = { ok: false; code: string; error: string };
 
@@ -206,12 +206,6 @@ function PublicShareSession({ publicId }: { publicId: string }) {
 
   const exchange = useCallback(
     async (secret: string, pin?: string) => {
-      if (isMountedRef.current) {
-        setState((current) =>
-          current.status === "pin_required" ? { status: "authorizing" } : current
-        );
-      }
-
       try {
         const response = await fetch("/api/share/session", {
           method: "POST",
@@ -239,7 +233,8 @@ function PublicShareSession({ publicId }: { publicId: string }) {
         }
 
         if (response.ok && body && body.ok && body.status === "pin_required") {
-          if (isMountedRef.current) setState({ status: "pin_required", error: null });
+          const header = sharePinHeaderSchema.safeParse(body.header);
+          if (isMountedRef.current) setState({ status: "pin_required", error: null, header: header.success ? header.data : null });
           return;
         }
 
@@ -248,7 +243,9 @@ function PublicShareSession({ publicId }: { publicId: string }) {
           // without reopening the original link -- this is the one
           // non-terminal failure case.
           if (isMountedRef.current) {
-            setState({ status: "pin_required", error: "Incorrect PIN. Please try again." });
+            setState((current) => current.status === "pin_required"
+              ? { ...current, error: "Incorrect PIN. Please try again." }
+              : { status: "pin_required", error: "Incorrect PIN. Please try again.", header: null });
           }
           return;
         }
@@ -308,13 +305,13 @@ function PublicShareSession({ publicId }: { publicId: string }) {
   }, [clearSecret, exchange, fetchProjection]);
 
   const submitPin = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       const secret = secretRef.current;
       if (!secret) {
         setState({ status: "unavailable", canAttemptPinRecovery: false });
         return;
       }
-      void exchange(secret, pin);
+      await exchange(secret, pin);
     },
     [exchange]
   );
@@ -333,8 +330,21 @@ function PublicShareSession({ publicId }: { publicId: string }) {
   // ---------------------------------------------------------------------
 
   const beginPinRecovery = useCallback(() => {
-    if (isMountedRef.current) setState({ status: "pin_recovery", error: null });
-  }, []);
+    if (!isMountedRef.current) return;
+    setState({ status: "pin_recovery", error: null, header: null });
+    void fetch(`/api/share/${encodeURIComponent(publicId)}/pin`, {
+      credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const body = await safeJson(response);
+      const header = sharePinHeaderSchema.safeParse(
+        body && typeof body === "object" && "ok" in body && body.ok === true && "header" in body ? body.header : null
+      );
+      if (header.success && isMountedRef.current) {
+        setState((current) => current.status === "pin_recovery" ? { ...current, header: header.data } : current);
+      }
+    }).catch(() => undefined);
+  }, [publicId]);
 
   const recoverWithPin = useCallback(
     async (pin: string) => {
@@ -373,7 +383,9 @@ function PublicShareSession({ publicId }: { publicId: string }) {
           // mutation ever occurs on this path (the server route only
           // calls ensureCurrentGrant after the PIN verifies correctly).
           if (isMountedRef.current) {
-            setState({ status: "pin_recovery", error: "Incorrect PIN. Please try again." });
+            setState((current) => current.status === "pin_recovery"
+              ? { ...current, error: "Incorrect PIN. Please try again." }
+              : current);
           }
           return;
         }
@@ -391,18 +403,6 @@ function PublicShareSession({ publicId }: { publicId: string }) {
       }
     },
     [publicId, fetchProjection]
-  );
-
-  const submitPinRecovery = useCallback(
-    (pin: string) => {
-      if (isMountedRef.current) {
-        setState((current) =>
-          current.status === "pin_recovery" ? { status: "authorizing" } : current
-        );
-      }
-      void recoverWithPin(pin);
-    },
-    [recoverWithPin]
   );
 
   // Phase 7C -- serializes every background revalidation attempt (see
@@ -515,7 +515,7 @@ function PublicShareSession({ publicId }: { publicId: string }) {
       state={state}
       onSubmitPin={submitPin}
       onBeginPinRecovery={beginPinRecovery}
-      onSubmitPinRecovery={submitPinRecovery}
+      onSubmitPinRecovery={recoverWithPin}
       publicId={publicId}
     />
   );
@@ -537,20 +537,19 @@ function ShareViewBody({
   publicId,
 }: {
   state: PublicShareState;
-  onSubmitPin: (pin: string) => void;
+  onSubmitPin: (pin: string) => Promise<void>;
   onBeginPinRecovery: () => void;
-  onSubmitPinRecovery: (pin: string) => void;
+  onSubmitPinRecovery: (pin: string) => Promise<void>;
   publicId: string;
 }) {
   switch (state.status) {
     case "loading":
       return <ShareViewMessage title="Loading shared project…" liveRole="status" />;
-    case "authorizing":
-      return <ShareViewMessage title="Checking PIN…" liveRole="status" />;
     case "pin_required":
       return (
         <SharePinForm
           heading="This project is PIN protected."
+          header={state.header}
           error={state.error}
           onSubmit={onSubmitPin}
         />
@@ -564,22 +563,20 @@ function ShareViewBody({
       return (
         <SharePinForm
           heading="Enter PIN to continue."
+          header={state.header}
           error={state.error}
           onSubmit={onSubmitPinRecovery}
         />
       );
     case "ready":
       return (
-        <div style={readyPageStyle}>
-          <ClientProjectView projection={state.projection} publicId={publicId} />
-          <div style={messagesWrapperStyle}>
+          <ClientProjectView projection={state.projection} publicId={publicId}>
             <PublicMessagesSection
               publicId={publicId}
               commentsEnabled={state.projection.commentsEnabled}
               contentDirection={state.projection.contentDirection}
             />
-          </div>
-        </div>
+          </ClientProjectView>
       );
     case "rate_limited":
       return (
@@ -589,9 +586,9 @@ function ShareViewBody({
       return (
         <ShareViewMessage title="This shared project view is not available." liveRole="alert">
           {state.canAttemptPinRecovery ? (
-            <button type="button" onClick={onBeginPinRecovery} style={pinRecoveryLinkStyle}>
+            <Button variant="text" onClick={onBeginPinRecovery} className="tt-pin-recovery-link">
               Have a PIN? Enter PIN
-            </button>
+            </Button>
           ) : null}
         </ShareViewMessage>
       );
@@ -636,54 +633,70 @@ function ShareViewMessage({
 
 function SharePinForm({
   heading,
+  header,
   error,
   onSubmit,
 }: {
   heading: string;
+  header: SharePinHeader | null;
   error: string | null;
-  onSubmit: (pin: string) => void;
+  onSubmit: (pin: string) => Promise<void>;
 }) {
   const [pin, setPin] = useState("");
+  const [checking, setChecking] = useState(false);
+  const inFlight = useRef(false);
 
   return (
-    <div style={containerStyle} dir="auto">
-      <div style={pinCardStyle}>
-        <h1 style={messageStyle}>{heading}</h1>
+    <div className="tt-client-share" style={containerStyle}>
+      <Card className="tt-share-pin-card">
+        <header className="tt-share-pin-heading">
+          <span className="tt-share-pin-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <rect x="5" y="10" width="14" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 1 1 8 0v3" strokeLinecap="round" />
+            </svg>
+          </span>
+          {header?.ownerDisplayName && <p className="tt-client-share-owner" dir="auto">{header.ownerDisplayName}</p>}
+          <h1 className="tt-heading tt-page-heading" dir="auto">{header?.title || heading}</h1>
+          {header?.title && <p>{heading}</p>}
+        </header>
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            onSubmit(pin);
+            if (pin.length < 4 || inFlight.current) return;
+            inFlight.current = true;
+            setChecking(true);
+            setPin("");
+            void onSubmit(pin).finally(() => {
+              inFlight.current = false;
+              setChecking(false);
+            });
           }}
-          style={{ display: "grid", gap: 12 }}
+          className="tt-share-pin-form"
         >
-          <input
+          <Input
+            label="PIN"
             type="text"
             inputMode="numeric"
             autoComplete="off"
             maxLength={6}
+            dir="ltr"
             value={pin}
+            readOnly={checking}
             onChange={(event) => setPin(event.target.value.replace(/[^0-9]/g, ""))}
-            aria-label="PIN"
-            style={pinInputStyle}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "share-pin-error" : undefined}
           />
-          {error ? <p style={errorTextStyle}>{error}</p> : null}
-          <button type="submit" disabled={pin.length < 4} style={continueButtonStyle}>
-            Continue
-          </button>
+          {error ? <p id="share-pin-error" role="alert" className="tt-field-error">{error}</p> : null}
+          <Button type="submit" loading={checking} disabled={pin.length < 4}>
+            {checking ? "Checking PIN…" : "Continue"}
+          </Button>
+          {checking && <span className="sr-only" role="status">Checking PIN…</span>}
         </form>
-      </div>
+      </Card>
     </div>
   );
 }
-
-const readyPageStyle: CSSProperties = {
-  background: "#f6f8fb",
-  minHeight: "100%",
-};
-
-const messagesWrapperStyle: CSSProperties = {
-  padding: "0 16px 32px",
-};
 
 const containerStyle: CSSProperties = {
   minHeight: "100vh",
@@ -702,51 +715,4 @@ const messageStyle: CSSProperties = {
   fontWeight: 400,
   color: "#334155",
   textAlign: "center",
-};
-
-const pinCardStyle: CSSProperties = {
-  display: "grid",
-  gap: 16,
-  width: "100%",
-  maxWidth: 320,
-  padding: 24,
-  borderRadius: 16,
-  background: "#ffffff",
-  border: "1px solid #e2e8f0",
-};
-
-const pinInputStyle: CSSProperties = {
-  fontSize: 20,
-  letterSpacing: "0.3em",
-  textAlign: "center",
-  padding: "10px 12px",
-  borderRadius: 10,
-  border: "1px solid #cbd5e1",
-};
-
-const errorTextStyle: CSSProperties = {
-  margin: 0,
-  fontSize: 13,
-  color: "#dc2626",
-};
-
-const continueButtonStyle: CSSProperties = {
-  padding: "10px 16px",
-  borderRadius: 10,
-  border: "none",
-  background: "#1e40af",
-  color: "#ffffff",
-  fontWeight: 600,
-  cursor: "pointer",
-};
-
-const pinRecoveryLinkStyle: CSSProperties = {
-  padding: "8px 4px",
-  border: "none",
-  background: "none",
-  color: "#1e40af",
-  fontSize: 14,
-  fontWeight: 600,
-  cursor: "pointer",
-  textDecoration: "underline",
 };

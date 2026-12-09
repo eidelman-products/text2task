@@ -523,15 +523,29 @@ export default function ExtractWorkspace({
   const groupsToSave = omitRequestTasks(reviewGroups, omitted);
   const selectedTaskCount = groupsToSave.reduce((count, group) => count + group.items.length, 0);
   const hasPreview = reviewGroups.length > 0;
-  const canSave = selectedTaskCount > 0 && groupsToSave.every((group) => {
+  const validProjects = groupsToSave.every((group) => {
     const id = group.items[0].preview.previewId;
     // An omitted first task still identifies the same project draft.
     const draft = reviewGroups.find((entry) => entry.key === group.key);
     const edit = projectEdits[draft?.items[0].preview.previewId ?? id];
     const match = findReviewClient(knownClients, group.clientName);
     return group.projectTitle.trim() && group.clientName.trim() &&
-      (!match || (!edit?.newClient && edit?.confirmedClient === match.name)) &&
+      !(match && edit?.newClient) &&
       group.items.every(({ preview }) => preview.task.trim());
+  });
+  const usesDefaults = sourceGroups.some(({ group, evidence }) => {
+    const id = group.items[0].preview.previewId;
+    const draft = reviewGroups.find((entry) => entry.items[0].preview.previewId === id);
+    if (!draft || !draft.items.some(({ preview }) => !omitted.has(preview.previewId))) return false;
+    const edit = projectEdits[id];
+    const match = findReviewClient(knownClients, draft.clientName);
+    return Boolean(
+      (match && !edit?.newClient && edit?.confirmedClient !== match.name) ||
+      (evidence.projectDeadline?.choices && !draft.deadlineDate) ||
+      (evidence.budget && !draft.amount) ||
+      draft.items.some(({ preview }) => !omitted.has(preview.previewId) &&
+        evidence.taskDeadlines[preview.previewId]?.choices && !preview.deadline_date)
+    );
   });
 
   function createPreviewId() {
@@ -917,7 +931,11 @@ export default function ExtractWorkspace({
   }
 
   async function savePreviewToTasks() {
-    if (!canSave || isSavingAll || saveSuccess) return;
+    if (isSavingAll || saveSuccess) return;
+    if (!selectedTaskCount || !validProjects) {
+      toast.error(selectedTaskCount ? "Check the names of the project, client, and selected tasks." : "Select at least one task to save.");
+      return;
+    }
 
     const importMode = previewProjectMetadata
       ? PROJECT_IMPORT_MODE_TEXT_EXTRACTION_PROJECT_METADATA
@@ -1076,9 +1094,9 @@ return <>
           </div>
           <Card className="tt-review-save">
             <Button variant="text" disabled={isSavingAll || isSavingDuplicateAnyway || saveSuccess} onClick={resetPreviewState}>Discard</Button>
-            <Button loading={isSavingAll || isSavingDuplicateAnyway} disabled={!canSave || saveSuccess}
+            <Button loading={isSavingAll || isSavingDuplicateAnyway} disabled={saveSuccess}
               onClick={() => void savePreviewToTasks()}>{saveSuccess ? "Saved" :
-                `Save ${groupsToSave.length > 1 ? "projects" : "project"} · ${selectedTaskCount} ${selectedTaskCount === 1 ? "task" : "tasks"}`}</Button>
+                `Save ${groupsToSave.length > 1 ? "projects" : "project"} · ${selectedTaskCount} ${selectedTaskCount === 1 ? "task" : "tasks"}${usesDefaults ? " · use defaults" : ""}`}</Button>
           </Card>
         </div>
       </>}

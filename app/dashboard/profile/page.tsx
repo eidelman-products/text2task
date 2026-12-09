@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import RoutedDashboardShell from "@/app/components/dashboard/routed-dashboard-shell";
+import { DeleteAccountCard } from "./delete-account-card";
 
 type AccountInfo = {
   id: string;
@@ -300,6 +301,8 @@ export default function ProfilePage() {
             </section>
           </aside>
         </div>
+
+        {account && <DeleteAccountCard />}
 
         <section style={styles.feedbackCtaCard}>
           <div style={styles.feedbackCtaCopy}>

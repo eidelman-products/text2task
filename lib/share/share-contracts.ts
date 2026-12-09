@@ -357,6 +357,11 @@ const managedShareLinkSchema = z
     titleVisible: z.boolean(),
     statusVisible: z.boolean(),
     targetDateVisible: z.boolean(),
+    budgetVisible: z.boolean().optional(),
+    updatesVisible: z.boolean().optional(),
+    tasksVisible: z.boolean().optional(),
+    filesVisible: z.boolean().optional(),
+    ownerDisplayName: z.string().max(120).nullable().optional(),
     configurationVersion: z.number().int().positive(),
     createdAt: strictTimestampSchema,
     activatedAt: strictTimestampSchema.nullable(),
@@ -420,6 +425,7 @@ export type MappedShareLinkResource = z.infer<typeof mappedShareLinkResourceSche
  */
 const noManagedShareLinkDataSchema = z
   .object({
+    ownerDisplayNameSuggestion: z.string().min(1).max(120).optional(),
     link: z.null(),
     mappedTasks: z.array(mappedShareLinkTaskSchema).max(0),
     mappedResources: z.array(mappedShareLinkResourceSchema).max(0),
@@ -429,6 +435,7 @@ const noManagedShareLinkDataSchema = z
 
 const withManagedShareLinkDataSchema = z
   .object({
+    ownerDisplayNameSuggestion: z.string().min(1).max(120).optional(),
     link: managedShareLinkSchema,
     // Bounded and duplicate-checked defensively: a single link can never
     // have more mapped items than a single save_share_configuration call
@@ -1003,6 +1010,11 @@ export const saveShareConfigurationSettingsSchema = z
     titleVisible: z.boolean().optional(),
     statusVisible: z.boolean().optional(),
     targetDateVisible: z.boolean().optional(),
+    budgetVisible: z.boolean().optional(),
+    updatesVisible: z.boolean().optional(),
+    tasksVisible: z.boolean().optional(),
+    filesVisible: z.boolean().optional(),
+    ownerDisplayName: z.string().trim().min(1).max(120).nullable().optional(),
   })
   .strict()
   .refine(

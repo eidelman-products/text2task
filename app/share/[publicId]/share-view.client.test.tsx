@@ -157,6 +157,28 @@ describe("ShareView - authorized -> ready renders the real Phase 2D ClientProjec
 });
 
 describe("ShareView - PIN flow", () => {
+  it("shows the published identity and keeps the PIN form visible while checking", async () => {
+    setLocation(`/share/${VALID_PUBLIC_ID}`, `#${VALID_SECRET}`);
+    let finish!: (response: Response) => void;
+    fetchMock
+      .mockImplementationOnce(() => jsonResponse({ ok: true, status: "pin_required",
+        header: { title: "Website launch", ownerDisplayName: "Studio" } }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+
+    render(<ShareView publicId={VALID_PUBLIC_ID} />);
+    expect(await screen.findByRole("heading", { name: "Website launch" })).toBeVisible();
+    expect(screen.getByText("Studio")).toBeVisible();
+    await userEvent.type(screen.getByLabelText("PIN"), "1234");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(screen.getByRole("heading", { name: "Website launch" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Checking PIN…" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByLabelText("PIN")).toBeVisible();
+    finish(await jsonResponse({ ok: false, code: "PIN_INCORRECT" }, 401));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/incorrect pin/i);
+    expect(screen.getByText("Studio")).toBeVisible();
+  });
+
   it("shows the PIN form when the server returns pin_required", async () => {
     setLocation(`/share/${VALID_PUBLIC_ID}`, `#${VALID_SECRET}`);
     fetchMock.mockImplementation(() => jsonResponse({ ok: true, status: "pin_required" }));
@@ -293,13 +315,16 @@ describe("ShareView - returning-session PIN recovery (2026-08-26)", () => {
   it("case A -- PIN newly added to a previously PIN-less link: cookie-only load fails generically, the neutral recovery action is offered (secretRef.current is null -- no fragment was ever present), and choosing it + a correct PIN authorizes via POST /pin only", async () => {
     setLocation(`/share/${VALID_PUBLIC_ID}`, "");
     let pinCalled = false;
-    fetchMock.mockImplementation((url: string) => {
+    fetchMock.mockImplementation((url: string, options?: RequestInit) => {
       if (url === PROJECTION_URL) {
         return pinCalled
           ? jsonResponse({ ok: true, data: fakeProjection() })
           : jsonResponse({ ok: false, code: "UNAVAILABLE", error: "not available" }, 401);
       }
       if (url === PIN_RECOVERY_URL) {
+        if (options?.method !== "POST") {
+          return jsonResponse({ ok: true, header: { title: "Website launch", ownerDisplayName: "Studio" } });
+        }
         pinCalled = true;
         return jsonResponse({ ok: true, status: "authorized" });
       }
@@ -309,12 +334,12 @@ describe("ShareView - returning-session PIN recovery (2026-08-26)", () => {
     render(<ShareView publicId={VALID_PUBLIC_ID} />);
 
     const pinInput = await findAndClickRecoveryButton();
+    expect(await screen.findByText("Studio")).toBeVisible();
     await userEvent.type(pinInput, "4321");
     await userEvent.click(screen.getByRole("button", { name: /continue/i }));
 
-    await screen.findByText("Website launch");
-
-    const pinCall = fetchMock.mock.calls.find(([url]) => url === PIN_RECOVERY_URL);
+    await screen.findByRole("link", { name: "Try Text2Task free" });
+    const pinCall = fetchMock.mock.calls.find(([url, options]) => url === PIN_RECOVERY_URL && options.method === "POST");
     expect(pinCall).toBeDefined();
     expect(JSON.parse((pinCall![1] as RequestInit).body as string)).toEqual({ pin: "4321" });
     expect(fetchMock.mock.calls.some(([url]) => url === "/api/share/session")).toBe(false);
@@ -323,13 +348,14 @@ describe("ShareView - returning-session PIN recovery (2026-08-26)", () => {
   it("case B -- PIN changed on an already-PIN-protected link: the exact same recovery path works with the new PIN", async () => {
     setLocation(`/share/${VALID_PUBLIC_ID}`, "");
     let pinCalled = false;
-    fetchMock.mockImplementation((url: string) => {
+    fetchMock.mockImplementation((url: string, options?: RequestInit) => {
       if (url === PROJECTION_URL) {
         return pinCalled
           ? jsonResponse({ ok: true, data: fakeProjection() })
           : jsonResponse({ ok: false, code: "UNAVAILABLE", error: "not available" }, 401);
       }
       if (url === PIN_RECOVERY_URL) {
+        if (options?.method !== "POST") return jsonResponse({ ok: false }, 404);
         pinCalled = true;
         return jsonResponse({ ok: true, status: "authorized" });
       }

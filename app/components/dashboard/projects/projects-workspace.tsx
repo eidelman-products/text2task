@@ -133,7 +133,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
     <>
       <header className="tt-projects-header">
         <div className="tt-projects-heading-group">
-          <h1 id="projects-title" tabIndex={-1} className="tt-heading">Projects</h1>
+          <h1 id="projects-title" tabIndex={-1} className="tt-heading tt-page-heading">Projects</h1>
           <div role="group" aria-label="Project scope" className="tt-projects-segment">
             {scopes.map(({ key, label, count }) => (
               <Button key={key} variant="text" size="sm" aria-pressed={scope === key} onClick={() => props.onScope(key)}>

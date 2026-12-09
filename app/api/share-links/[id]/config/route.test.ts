@@ -2,8 +2,18 @@ import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const getUserMock = vi.fn();
+const updateUserMock = vi.fn();
+const linkQuery = {
+  select: vi.fn().mockReturnThis(),
+  eq: vi.fn().mockReturnThis(),
+  is: vi.fn().mockReturnThis(),
+  maybeSingle: vi.fn(),
+};
+const fromMock = vi.fn(() => linkQuery);
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: () => Promise.resolve({ auth: { getUser: getUserMock } }),
+  createClient: () => Promise.resolve({
+    auth: { getUser: getUserMock, updateUser: updateUserMock }, from: fromMock,
+  }),
 }));
 
 const saveShareConfigurationMock = vi.fn();
@@ -105,6 +115,10 @@ function buildStreamRequest(options: {
 
 beforeEach(() => {
   getUserMock.mockReset();
+  updateUserMock.mockReset().mockResolvedValue({ error: null });
+  fromMock.mockClear();
+  linkQuery.eq.mockClear();
+  linkQuery.maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
   saveShareConfigurationMock.mockReset();
   consoleErrorSpy.mockClear();
   vi.stubEnv("TEXT2TASK_CLIENT_SHARE_ENABLED", "true");
@@ -112,6 +126,59 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("saving a share name as the default", () => {
+  const namedSettings = { settings: { ownerDisplayName: "Link Name" } };
+
+  it("saves the committed name from an active link for an account without a name", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "owner", user_metadata: {} } }, error: null });
+    saveShareConfigurationMock.mockResolvedValue({ ok: true, data: validData() });
+    linkQuery.maybeSingle.mockResolvedValue({ data: { owner_display_name: "Link Name", expires_at: null }, error: null });
+
+    const response = await PATCH(buildRequest(namedSettings), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(200);
+    expect(linkQuery.eq).toHaveBeenCalledWith("state", "active");
+    expect(updateUserMock).toHaveBeenCalledExactlyOnceWith({ data: { share_owner_display_name: "Link Name" } });
+  });
+
+  it("leaves the account name unset while the named link is still a draft", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "owner" } }, error: null });
+    saveShareConfigurationMock.mockResolvedValue({ ok: true, data: validData() });
+
+    const response = await PATCH(buildRequest(namedSettings), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(200);
+    expect(linkQuery.eq).toHaveBeenCalledWith("state", "active");
+    expect(updateUserMock).not.toHaveBeenCalled();
+  });
+
+  it.each([{ full_name: "Alex Rivera" }, { share_owner_display_name: "Rivera Studio" }])(
+    "accepts a custom link name while keeping the saved account name %j",
+    async (metadata) => {
+      getUserMock.mockResolvedValue({ data: { user: { id: "owner", user_metadata: metadata } }, error: null });
+      saveShareConfigurationMock.mockResolvedValue({ ok: true, data: validData() });
+
+      const response = await PATCH(buildRequest(namedSettings), buildContext(VALID_UUID));
+
+      expect(response.status).toBe(200);
+      expect(saveShareConfigurationMock).toHaveBeenCalledWith(expect.anything(), VALID_UUID, namedSettings);
+      expect(fromMock).not.toHaveBeenCalled();
+      expect(updateUserMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not save the name when the share configuration fails", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "owner", user_metadata: {} } }, error: null });
+    saveShareConfigurationMock.mockResolvedValue({ ok: false, error: { code: "SHARE_LINK_STATE_CONFLICT" } });
+
+    const response = await PATCH(buildRequest(namedSettings), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(409);
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(updateUserMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("PATCH /api/share-links/[id]/config - feature gate", () => {

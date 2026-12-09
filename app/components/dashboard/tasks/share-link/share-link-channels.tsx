@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Disclosure } from "@/app/components/ui/primitives";
 
 import { DashboardButton } from "../../ui/button";
 import { stack } from "../../ui/styles";
@@ -94,6 +95,8 @@ export type ShareLinkChannelsProps = {
   // every pre-existing call site/test keeps its original behavior unless
   // it explicitly opts in or out.
   showLifecycleControls?: boolean;
+  collapsedSecurity?: boolean;
+  lastViewedAt?: string | null;
 };
 
 const ROTATE_WARNING =
@@ -136,7 +139,10 @@ export function ShareLinkChannels({
   showChannelButtons = true,
   showRotate = true,
   showLifecycleControls = true,
+  collapsedSecurity = false,
+  lastViewedAt,
 }: ShareLinkChannelsProps) {
+  const [confirmingPause, setConfirmingPause] = useState(false);
   const canRevealForSharing = linkState === "active" && showChannelButtons;
   const canRotate = (linkState === "active" || linkState === "disabled") && showRotate;
   // Phase 7C -- mirrors canRotate's own state gating exactly (disable_share_link
@@ -191,9 +197,57 @@ export function ShareLinkChannels({
     onWhatsApp(popup);
   }
 
+  const security = <div className="tt-share-security-actions" style={stack(2)}>
+    {canRotate && <ConfirmableActionButton
+      label={collapsedSecurity ? "Replace link" : "Rotate link"}
+      confirmLabel={collapsedSecurity ? "Confirm replacement" : "Confirm rotate"}
+      isConfirming={confirmingRotate}
+      loading={actionPending === "rotate"}
+      disabled={disabled}
+      variant="danger"
+      onClick={onRequestRotate}
+      onCancel={onCancelRotateConfirm}
+      warning={ROTATE_WARNING}
+    />}
+    {canDisable && (collapsedSecurity ? <ConfirmableActionButton
+      label="Pause link"
+      confirmLabel="Confirm pause"
+      isConfirming={confirmingPause}
+      loading={actionPending === "disable"}
+      disabled={disabled}
+      variant="danger"
+      onClick={() => {
+        if (confirmingPause) {
+          setConfirmingPause(false);
+          onDisable();
+        } else setConfirmingPause(true);
+      }}
+      onCancel={() => setConfirmingPause(false)}
+      warning="Clients will lose access until you resume this link."
+    /> : <DashboardButton variant="secondary" onClick={onDisable} loading={actionPending === "disable"} disabled={disabled}>
+      Disable link
+    </DashboardButton>)}
+    {canReenable && <DashboardButton variant="secondary" onClick={onReenable} loading={actionPending === "reenable"} disabled={disabled}>
+      {collapsedSecurity ? "Resume link" : "Re-enable link"}
+    </DashboardButton>}
+    {canRevoke && <ConfirmableActionButton
+      label="Revoke link"
+      confirmLabel="Confirm revoke"
+      isConfirming={confirmingRevoke}
+      loading={actionPending === "revoke"}
+      disabled={disabled}
+      variant="danger"
+      onClick={onRequestRevoke}
+      onCancel={onCancelRevokeConfirm}
+      warning={REVOKE_WARNING}
+    />}
+  </div>;
+
   return (
     <div style={stack(4)}>
-      <SectionHeading title="Link" />
+      {collapsedSecurity ? <p className="tt-share-muted">Last viewed {lastViewedAt
+        ? <time dateTime={lastViewedAt}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(lastViewedAt))}</time>
+        : "· No recorded views"}</p> : <SectionHeading title="Link" />}
 
       <DashboardButton
         variant="secondary"
@@ -205,7 +259,7 @@ export function ShareLinkChannels({
       </DashboardButton>
 
       {canRevealForSharing ? (
-        <div style={stack(2)}>
+        <div className="tt-share-channels">
           <DashboardButton
             variant="primary"
             onClick={onCopyLink}
@@ -255,61 +309,9 @@ export function ShareLinkChannels({
         </div>
       ) : null}
 
-      {canRotate ? (
-        <ConfirmableActionButton
-          label="Rotate link"
-          confirmLabel="Confirm rotate"
-          isConfirming={confirmingRotate}
-          loading={actionPending === "rotate"}
-          disabled={disabled}
-          variant="danger"
-          onClick={onRequestRotate}
-          onCancel={onCancelRotateConfirm}
-          warning={ROTATE_WARNING}
-        />
-      ) : null}
-
-      {canDisable || canReenable || canRevoke ? (
-        <div style={stack(2)}>
-          <SectionHeading title="Manage link" />
-
-          {canDisable ? (
-            <DashboardButton
-              variant="secondary"
-              onClick={onDisable}
-              loading={actionPending === "disable"}
-              disabled={disabled}
-            >
-              Disable link
-            </DashboardButton>
-          ) : null}
-
-          {canReenable ? (
-            <DashboardButton
-              variant="secondary"
-              onClick={onReenable}
-              loading={actionPending === "reenable"}
-              disabled={disabled}
-            >
-              Re-enable link
-            </DashboardButton>
-          ) : null}
-
-          {canRevoke ? (
-            <ConfirmableActionButton
-              label="Revoke link"
-              confirmLabel="Confirm revoke"
-              isConfirming={confirmingRevoke}
-              loading={actionPending === "revoke"}
-              disabled={disabled}
-              variant="danger"
-              onClick={onRequestRevoke}
-              onCancel={onCancelRevokeConfirm}
-              warning={REVOKE_WARNING}
-            />
-          ) : null}
-        </div>
-      ) : null}
+      {(canRotate || canDisable || canReenable || canRevoke) && (collapsedSecurity
+        ? <Disclosure className="tt-share-security" label="Link security">{security}</Disclosure>
+        : <div style={stack(2)}><SectionHeading title="Manage link" />{security}</div>)}
     </div>
   );
 }

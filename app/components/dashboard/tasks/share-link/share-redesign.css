@@ -1,0 +1,73 @@
+.tt-share-panel, .tt-client-share {
+  color: var(--tt-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+.tt-share-panel-header { display: grid; gap: 4px; padding-inline-end: 60px; min-width: 0; text-align: left; }
+.tt-share-panel-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-share-composer { display: grid; gap: 16px; }
+.tt-share-visibility { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tt-share-visibility legend { margin-block-end: 8px; font-weight: 600; }
+.tt-share-visibility label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.tt-share-visibility:not(:disabled) label { cursor: pointer; }
+.tt-share-panel :is(button, a, select, input, summary, textarea):focus-visible {
+  outline: 2px solid var(--tt-brand-on-soft);
+  outline-offset: 2px;
+}
+.tt-share-panel button:not(.tt-button):not(:disabled):hover,
+.tt-client-share button:not(.tt-button):not(:disabled):hover {
+  filter: brightness(.94);
+}
+.tt-share-panel :is(select, input:not(.tt-control), textarea:not(.tt-control)):not(:disabled):hover,
+.tt-client-share :is(input, textarea):not(.tt-control):not(:disabled):hover {
+  box-shadow: 0 0 0 2px var(--tt-brand-soft);
+}
+.tt-share-live { display: grid; align-content: start; align-self: start; gap: 8px; min-width: 0; background: var(--tt-bg); }
+.tt-share-live :is(p, li) { overflow-wrap: anywhere; }
+.tt-share-live ul { margin: 8px 0; padding-inline-start: 18px; list-style: disc; font-size: 13px; }
+.tt-share-live[dir="rtl"] .tt-share-preview-task-list { display: grid; gap: 8px; padding-inline-start: 0; list-style: none; }
+.tt-client-task-badges:dir(rtl) { margin-inline-start: auto; }
+.tt-client-share, .tt-share-live { text-align: start; }
+.tt-share-live bdi { overflow-wrap: anywhere; }
+.tt-share-update-body { white-space: pre-wrap; }
+.tt-share-muted { font-size: 13px; color: var(--tt-text-3); }
+.tt-share-channels { display: flex; flex-wrap: wrap; gap: 8px; }
+.tt-share-channels p { flex-basis: 100%; }
+.tt-share-security { border-block-start: 1px solid var(--tt-border); padding-block-start: 12px; }
+.tt-share-security-actions { padding-block-start: 10px; }
+.tt-client-share bdi { overflow-wrap: anywhere; }
+.tt-client-share :is(h1, h2) { font-family: var(--font-heading), system-ui, sans-serif; }
+.tt-client-share-owner { margin: 0; color: var(--tt-text-2); font-weight: 600; overflow-wrap: anywhere; }
+.tt-client-share-updated { margin: 0; font-size: 13px; color: var(--tt-text-2); }
+.tt-client-share-message-form .tt-field > label { justify-self: start; }
+.tt-client-share footer { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.tt-client-share-cta {
+  padding: 5px 10px;
+  border-radius: var(--tt-radius-button);
+  background: var(--tt-brand-soft);
+  color: var(--tt-brand-on-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tt-client-share-cta:hover { text-decoration: underline; background: var(--tt-divider); }
+.tt-share-resource-link { text-decoration: underline; }
+.tt-share-resource-link:hover { text-decoration-thickness: 2px; background: var(--tt-brand-soft); }
+.tt-pin-recovery-link { text-decoration: underline; }
+.tt-share-pin-card { display: grid; width: min(100%, 380px); gap: 18px; padding: 24px; }
+.tt-share-pin-heading { display: grid; justify-items: center; gap: 6px; text-align: center; min-width: 0; }
+.tt-share-pin-heading h1 { overflow-wrap: anywhere; }
+.tt-share-pin-heading p { color: var(--tt-text-2); }
+.tt-share-pin-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-block-end: 4px;
+  border-radius: var(--tt-radius-button);
+  background: var(--tt-brand-soft);
+  color: var(--tt-brand-on-soft);
+}
+.tt-share-pin-form { display: grid; gap: 12px; }
+.tt-share-pin-form input { text-align: center; letter-spacing: .25em; }
+@media (min-width: 720px) {
+  .tt-share-composer { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
+}

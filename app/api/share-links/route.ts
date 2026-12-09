@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getSavedShareOwnerName } from "@/lib/share/share-owner-name.server";
 import {
   createShareLinkDraftRequestSchema,
   shareLinkManagementStateQuerySchema,
@@ -100,8 +101,10 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const ownerDisplayNameSuggestion = getSavedShareOwnerName(user.user_metadata);
+
     return NextResponse.json(
-      { ok: true, data: result.data },
+      { ok: true, data: ownerDisplayNameSuggestion ? { ...result.data, ownerDisplayNameSuggestion } : result.data },
       { headers: SHARE_LINKS_NO_STORE_HEADERS }
     );
   } catch (error) {

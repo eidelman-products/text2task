@@ -66,7 +66,7 @@ export function useProjectActivity(projectId: string | null, revision: number) {
 }
 
 export function useProjectShareSummary(projectId: string | null, enabled: boolean, panelOpen: boolean) {
-  const [state, setState] = useState<LoadState<ShareLinkSummaryEntry | null>>(null);
+  const [state, setState] = useState<(NonNullable<LoadState<ShareLinkSummaryEntry | null>> & { projectId: string }) | null>(null);
 
   useEffect(() => {
     if (!projectId || !enabled || panelOpen) return;
@@ -80,14 +80,14 @@ export function useProjectShareSummary(projectId: string | null, enabled: boolea
         if (!response.ok || !parsed.success || !parsed.data.ok || !parsed.data.data[projectId]) {
           throw new Error("Could not load the client link status.");
         }
-        if (!controller.signal.aborted) setState({ value: parsed.data.data[projectId], error: false });
+        if (!controller.signal.aborted) setState({ projectId, value: parsed.data.data[projectId], error: false });
       } catch {
-        if (!controller.signal.aborted) setState({ value: null, error: true });
+        if (!controller.signal.aborted) setState({ projectId, value: null, error: true });
       }
     };
     void load();
     return () => controller.abort();
   }, [projectId, enabled, panelOpen]);
 
-  return state;
+  return state?.projectId === projectId ? state : null;
 }

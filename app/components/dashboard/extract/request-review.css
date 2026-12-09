@@ -139,8 +139,12 @@
 
 @media (min-width: 1024px) {
   .tt-review-layout { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
-  .tt-review-source {
+  .tt-review-source-slot {
     grid-row: 1 / span 2;
+    align-self: stretch;
+    min-width: 0;
+  }
+  .tt-review-source {
     position: sticky;
     top: 14px;
     max-height: calc(100dvh - 32px);

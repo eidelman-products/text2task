@@ -43,6 +43,29 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the project page", () => {
+  it("replaces the empty client-link summary with the modal's confirmed link before closing", async () => {
+    const fetchMock = vi.fn(async (url: string) => Response.json(
+      url.startsWith("/api/share-links/summary?")
+        ? { ok: true, data: { [id]: {
+          projectId: id, linkId: null, state: null, expiresAt: null, hasPin: false, createdAt: null,
+          lastViewedAt: null, viewCount: 0, taskCount: 0, resourceCount: 0, unreadCount: null,
+        } } }
+        : { ok: true, events: [], updates: [] }
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    const props = setup({ onOpenShare: vi.fn() });
+    const { rerender } = render(<ProjectDetail {...props} />);
+    expect(await screen.findByText("No link created")).toBeVisible();
+
+    const managedShareLink = { id: client.id, state: "active" as const };
+    rerender(<ProjectDetail {...props} shareOpen managedShareLink={managedShareLink} />);
+    expect(screen.getByText("Active")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Manage client link" })).toBeVisible();
+    rerender(<ProjectDetail {...props} managedShareLink={managedShareLink} />);
+    expect(screen.getByText("Active")).toBeVisible();
+    expect(fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/share-links/summary?"))).toHaveLength(1);
+  });
+
   it("rewrites project values only after a successful explicit save", async () => {
     const props = setup();
     function Fixture() {

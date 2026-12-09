@@ -6,6 +6,7 @@ import type {
 } from "@/lib/share/share-contracts";
 import type { ClientProjectProjection } from "@/lib/share/client-share-projection-contracts";
 import type { TaskProjectGroup } from "../task-types";
+import type { ShareUpdateSubmission } from "./share-link-quick-share";
 import { fetchTaskResources, type TaskResource } from "../../resources/resource-api";
 import {
   ShareLinkClientError,
@@ -231,9 +232,15 @@ function describeError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+type ProjectShareLinkRead = {
+  projectId: string;
+  link: Pick<NonNullable<ShareLinkManagementStateData["link"]>, "id" | "state"> | null;
+};
+
 export function useShareLink() {
-  const [state, setState] = useState<ShareLinkPanelState>(INITIAL_STATE);
+  const [state, setState] = useState<ShareLinkPanelState & { lastLinkRead?: ProjectShareLinkRead }>(INITIAL_STATE);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const managementRequest = useRef(0);
 
   // Ref mirrors of state, kept current on every render, so the
   // useCallback-memoized action functions below always read the latest
@@ -269,7 +276,7 @@ export function useShareLink() {
   // the `actionPending` *state* value alone cannot prevent a second click
   // fired in the same event-loop tick (before React has re-rendered the
   // disabled button), so a plain ref is checked synchronously instead.
-  const actionInFlightRef = useRef(false);
+  const actionInFlightRef = useRef<symbol | null>(null);
 
   const loadResources = useCallback(async (projectId: string) => {
     setState((current) => ({
@@ -301,19 +308,24 @@ export function useShareLink() {
   }, []);
 
   const loadManagementState = useCallback(async (projectId: string) => {
+    const request = ++managementRequest.current;
     setState((current) => ({ ...current, isLoading: true, loadError: null }));
 
     try {
       const data = await getShareLinkManagementState(projectId);
+      const link = data.link ? { id: data.link.id, state: data.link.state } : null;
 
       setState((current) =>
-        current.projectId === projectId
-          ? { ...current, isLoading: false, loadError: null, data }
+        current.projectId === projectId && managementRequest.current === request
+          ? {
+              ...current, isLoading: false, loadError: null, data,
+              lastLinkRead: { projectId, link },
+            }
           : current
       );
     } catch (error) {
       setState((current) =>
-        current.projectId === projectId
+        current.projectId === projectId && managementRequest.current === request
           ? {
               ...current,
               isLoading: false,
@@ -344,26 +356,29 @@ export function useShareLink() {
       // state-write is guarded by loadManagementState's own
       // current.projectId check), it just must not hold this guard open
       // for the new session.
-      actionInFlightRef.current = false;
+      actionInFlightRef.current = null;
 
       if (!projectId) {
-        setState({
+        managementRequest.current += 1;
+        setState((current) => ({
           ...INITIAL_STATE,
+          lastLinkRead: current.lastLinkRead,
           isOpen: true,
           project,
           loadError: "This project needs a saved project id before it can be shared.",
-        });
+        }));
         return;
       }
 
-      setState({
+      setState((current) => ({
         ...INITIAL_STATE,
+        lastLinkRead: current.lastLinkRead,
         isOpen: true,
         project,
         projectId,
         isLoading: true,
         resourcesLoading: true,
-      });
+      }));
 
       void loadManagementState(projectId);
       void loadResources(projectId);
@@ -372,8 +387,9 @@ export function useShareLink() {
   );
 
   const closePanel = useCallback(() => {
-    actionInFlightRef.current = false;
-    setState(INITIAL_STATE);
+    actionInFlightRef.current = null;
+    managementRequest.current += 1;
+    setState((current) => ({ ...INITIAL_STATE, lastLinkRead: current.lastLinkRead }));
   }, []);
 
   const refresh = useCallback(() => {
@@ -393,7 +409,9 @@ export function useShareLink() {
   const runAction = useCallback(
     async (kind: ShareLinkActionKind, run: () => Promise<void>) => {
       if (actionInFlightRef.current) return;
-      actionInFlightRef.current = true;
+      const action = Symbol(kind);
+      const projectId = latestProjectIdRef.current;
+      actionInFlightRef.current = action;
 
       setState((current) => ({
         ...current,
@@ -405,7 +423,8 @@ export function useShareLink() {
       try {
         await run();
       } catch (error) {
-        actionInFlightRef.current = false;
+        if (actionInFlightRef.current !== action) return;
+        actionInFlightRef.current = null;
         setState((current) => ({
           ...current,
           actionPending: null,
@@ -415,13 +434,13 @@ export function useShareLink() {
         return;
       }
 
-      actionInFlightRef.current = false;
-      setState((current) => ({ ...current, actionPending: null }));
-
-      const projectId = latestProjectIdRef.current;
+      if (actionInFlightRef.current !== action) return;
       if (projectId) {
-        void loadManagementState(projectId);
+        await loadManagementState(projectId);
       }
+      if (actionInFlightRef.current !== action) return;
+      actionInFlightRef.current = null;
+      setState((current) => ({ ...current, actionPending: null }));
     },
     [loadManagementState]
   );
@@ -739,13 +758,7 @@ export function useShareLink() {
       link.
   */
   const shareUpdate = useCallback(
-    (input: {
-      updateBody: string;
-      pin: string | null;
-      clearPin: boolean;
-      attachmentResourceIds: string[];
-      commentsEnabled: boolean;
-    }) => {
+    (input: ShareUpdateSubmission) => {
       return runAction("shareUpdate", async () => {
         const projectId = latestProjectIdRef.current;
         if (!projectId) throw new Error("Missing project id.");
@@ -801,13 +814,16 @@ export function useShareLink() {
         } else if (input.commentsEnabled !== currentCommentsEnabled) {
           request.settings = { commentsEnabled: input.commentsEnabled };
         }
+        if (input.presentation) {
+          request.settings = { ...request.settings, ...input.presentation };
+        }
 
         const taskItems = buildQuickShareTaskItems(project.subtasks, mappedTasksAtStart);
         if (taskItems !== undefined) {
           request.tasks = taskItems;
         }
 
-        if (input.attachmentResourceIds.length > 0) {
+        if (input.attachmentResourceIds.length > 0 || (input.presentation && mappedResourcesAtStart.length > 0)) {
           const resourceItems = buildQuickShareResourceItems(
             input.attachmentResourceIds,
             latestResourcesRef.current,

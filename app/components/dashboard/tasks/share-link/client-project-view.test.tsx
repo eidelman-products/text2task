@@ -65,28 +65,39 @@ describe("ClientProjectView - empty states", () => {
 });
 
 describe("ClientProjectView - LTR / RTL / auto direction", () => {
-  it("sets dir='auto' explicitly for contentDirection 'auto' -- never omitted, since an omitted attribute can inherit direction from an ancestor instead of being genuinely auto", () => {
-    const { container } = render(<ClientProjectView projection={minimalProjection({ contentDirection: "auto" })} />);
-    expect(container.querySelector('[dir="auto"]')).toBeInTheDocument();
-  });
+  it.each([
+    { contentDirection: "auto", title: null, taskTitle: "123 …", expected: "ltr" },
+    { contentDirection: "auto", title: "Website launch", taskTitle: "עיצוב", expected: "ltr" },
+    { contentDirection: "auto", title: "סטודיו גפן — אתר תדמית", taskTitle: "Write API docs", expected: "rtl" },
+    { contentDirection: "auto", title: "123 …", taskTitle: "עיצוב API", expected: "rtl" },
+    { contentDirection: "ltr", title: "השקת אתר", taskTitle: "עיצוב", expected: "ltr" },
+    { contentDirection: "rtl", title: "Website launch", taskTitle: "Design hero", expected: "rtl" },
+  ] as const)(
+    "sets $expected direction for $contentDirection with title $title and task $taskTitle",
+    ({ contentDirection, title, taskTitle, expected }) => {
+      const projection = minimalProjection({ contentDirection, title, tasks: [clientTask({ title: taskTitle })] });
+      const { container } = render(<ClientProjectView projection={projection} />);
 
-  it("sets dir='ltr' explicitly for contentDirection 'ltr'", () => {
-    const { container } = render(<ClientProjectView projection={minimalProjection({ contentDirection: "ltr" })} />);
-    expect(container.querySelector('[dir="ltr"]')).toBeInTheDocument();
-  });
+      expect(container.querySelector(".tt-client-share")).toHaveAttribute("dir", expected);
+      expect(screen.getByText(taskTitle).matches('bdi[dir="auto"]')).toBe(true);
+    },
+  );
 
-  it("sets dir='rtl' explicitly for contentDirection 'rtl', and still renders tasks/resources correctly under it", () => {
-    const projection = minimalProjection({
-      contentDirection: "rtl",
-      title: "השקת אתר",
-      tasks: [clientTask({ title: "עיצוב" })],
-    });
-
+  it("isolates mixed text without setting a different direction on the header and task rows", () => {
+    const projection = minimalProjection({ title: "סטודיו גפן — Website 2", ownerDisplayName: "Studio גפן",
+      lastUpdatedAt: "2026-12-09T12:00:00Z", status: "in_progress", progress: { completed: 1, total: 2, percent: 50 },
+      tasks: [clientTask({ title: "Build אתר (v2)", workflowStatus: "in_review" })] });
     const { container } = render(<ClientProjectView projection={projection} />);
-
-    expect(container.querySelector('[dir="rtl"]')).toBeInTheDocument();
-    expect(screen.getByText("השקת אתר")).toBeInTheDocument();
-    expect(screen.getByText("עיצוב")).toBeInTheDocument();
+    const root = container.querySelector(".tt-client-share");
+    expect(root).toHaveAttribute("dir", "rtl");
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveAttribute("dir");
+    expect(screen.getByText("סטודיו גפן — Website 2").matches('bdi[dir="auto"]')).toBe(true);
+    expect(screen.getByText("Studio גפן").matches('bdi[dir="auto"]')).toBe(true);
+    expect(screen.getByText(/last updated/i).matches('bdi[dir="ltr"]')).toBe(true);
+    expect(root).toContainElement(screen.getByRole("progressbar"));
+    const task = screen.getByText("Build אתר (v2)");
+    expect(task.matches('bdi[dir="auto"]')).toBe(true);
+    expect(task.closest("li")?.querySelector(".tt-client-task-badges")).toHaveTextContent("In review");
   });
 });
 
@@ -107,21 +118,32 @@ describe("ClientProjectView - header visibility", () => {
   });
 
   it("renders the target date when present", () => {
-    render(<ClientProjectView projection={minimalProjection({ targetDate: "2026-09-01" })} />);
-    expect(screen.getByText(/Target:/)).toBeInTheDocument();
+    const { container } = render(<ClientProjectView projection={minimalProjection({ targetDate: "2026-09-01" })} />);
+    expect(container.querySelector("time[datetime='2026-09-01']")).toBeVisible();
+  });
+
+  it("shows the published owner and last-updated date alongside the public footer", () => {
+    render(<ClientProjectView projection={minimalProjection({
+      title: "Website launch", ownerDisplayName: "Studio North", lastUpdatedAt: "2026-12-09T12:00:00Z",
+    })} publicId="fixture-public-id" />);
+    expect(screen.getByText("Studio North")).toBeVisible();
+    expect(screen.getByText(/last updated/i).querySelector("time")).toHaveAttribute("datetime", "2026-12-09T12:00:00.000Z");
+    expect(screen.getByText("Shared securely via Text2Task.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Try Text2Task free" })).toHaveAttribute("href", "/signup");
   });
 });
 
 describe("ClientProjectView - progress", () => {
-  it("renders the completed/total count and a proportional fill width", () => {
-    const { container } = render(
+  it("renders the completed/total count and exposes progress to assistive technology", () => {
+    render(
       <ClientProjectView projection={minimalProjection({ progress: { completed: 3, total: 5, percent: 60 } })} />
     );
 
     expect(screen.getByLabelText("Progress")).toBeInTheDocument();
     expect(screen.getByText("3 of 5 complete")).toBeInTheDocument();
-    const fill = container.querySelector('[style*="width: 60%"]');
-    expect(fill).toBeInTheDocument();
+    const progress = screen.getByRole("progressbar", { name: "Project progress" });
+    expect(progress).toHaveAttribute("value", "3");
+    expect(progress).toHaveAttribute("max", "5");
   });
 
   it("omits the progress section entirely when progress is null (never a fabricated 0/0)", () => {
@@ -503,17 +525,18 @@ describe("ClientProjectView - PHASE 4C FILE attachment affordance (publicId prov
   // (I) RTL/dir=auto/public layout remains unchanged with publicId and
   // FILE actions present.
   it("(I) RTL/dir and overall layout are unaffected by the new FILE action -- dir attribute and section landmarks still render correctly", () => {
+    const label = "מסמך עיצוב v2.pdf";
     const projection = minimalProjection({
       contentDirection: "rtl",
       title: "השקת אתר",
-      resources: [{ kind: "file", label: "קובץ", canDownload: false, fileRef: "abc123" }],
+      resources: [{ kind: "file", label, canDownload: false, fileRef: "abc123" }],
     });
 
     const { container } = render(<ClientProjectView projection={projection} publicId={PUBLIC_ID} />);
 
     expect(container.querySelector('[dir="rtl"]')).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Attachments" })).toBeInTheDocument();
-    expect(screen.getByText("קובץ")).toBeInTheDocument();
+    expect(screen.getByText(label).matches("bdi[dir=auto]")).toBe(true);
     expect(screen.getByRole("link", { name: "Open file" })).toBeInTheDocument();
   });
 });

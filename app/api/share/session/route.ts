@@ -20,6 +20,8 @@ import {
 import { checkShareRateLimit } from "@/lib/share/share-rate-limit.server";
 import { createShareSecretDigest, isValidRawShareSecret } from "@/lib/share/share-secret.server";
 import { isValidSharePin, verifySharePin } from "@/lib/share/share-pin.server";
+import { readSharePinHeader } from "@/lib/share/share-pin-header.server";
+import type { SharePinHeader } from "@/lib/share/client-share-projection-contracts";
 import { isValidSharePublicId } from "@/lib/share/share-public-id.server";
 import {
   ensureCurrentGrant,
@@ -66,7 +68,7 @@ const requestBodySchema = z
 
 type SessionExchangeSuccess =
   | { ok: true; status: "authorized" }
-  | { ok: true; status: "pin_required" };
+  | { ok: true; status: "pin_required"; header: SharePinHeader };
 
 type SessionExchangeError = { ok: false; code: string; error: string };
 
@@ -246,7 +248,8 @@ export async function POST(request: NextRequest) {
     const linkRequiresPin = link.pinMaterial !== null;
 
     if (linkRequiresPin && pin === undefined) {
-      return jsonResponse({ ok: true, status: "pin_required" }, 200);
+      const header = await readSharePinHeader(link);
+      return header ? jsonResponse({ ok: true, status: "pin_required", header }, 200) : genericUnavailable();
     }
 
     if (linkRequiresPin && pin !== undefined) {

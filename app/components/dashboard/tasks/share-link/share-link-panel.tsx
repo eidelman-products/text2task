@@ -23,7 +23,10 @@ import { ShareLinkConfigurationEditor } from "./share-link-configuration-editor"
 import { ShareLinkQuickShare, type ShareUpdateSubmission } from "./share-link-quick-share";
 import { useOwnerShareMessages } from "./use-owner-share-messages";
 import { useShareLinkHistory } from "./use-share-link-history";
+import { Button } from "@/app/components/ui/primitives";
+import { getAccountDisplayName } from "@/lib/dashboard/account-display-name";
 import type { ShareLinkActionKind, ShareLinkPanelState } from "./use-share-link";
+import "./share-redesign.css";
 
 /*
   Owner-UX simplification (real browser defect #3 turn), Phase 7C
@@ -79,6 +82,7 @@ import type { ShareLinkActionKind, ShareLinkPanelState } from "./use-share-link"
 
 export type ShareLinkPanelProps = {
   state: ShareLinkPanelState;
+  accountEmail?: string;
   triggerRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onRetry: () => void;
@@ -137,6 +141,7 @@ type PanelView = "quick" | "result";
 
 export function ShareLinkPanel({
   state,
+  accountEmail,
   triggerRef,
   onClose,
   onRetry,
@@ -195,7 +200,7 @@ export function ShareLinkPanel({
   // component: once management state has genuinely loaded
   // (`state.data !== null`, not merely still-loading) and confirms no
   // link exists while `view` still says "result", fall back to "quick".
-  if (view === "result" && link === null && state.data !== null) {
+  if (view === "result" && link === null && state.data !== null && !state.isLoading && !state.loadError) {
     setView("quick");
   }
 
@@ -375,35 +380,38 @@ export function ShareLinkPanel({
       onRequestClose={handleRequestClose}
       triggerRef={triggerRef}
       busy={busy}
+      desktopMaxWidth={760}
       aria-labelledby={headingId}
     >
-      <div style={panelStyle}>
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={handleRequestClose}
-          disabled={busy}
-          style={closeButtonStyle}
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
-
-        <div style={stack(1)}>
-          <h2 id={headingId} style={headingStyle}>
+      <div className="tt-share-panel" style={panelStyle}>
+        <header className="tt-share-panel-header" dir="ltr">
+          <button
+            type="button"
+            className="tt-share-close tt-focus"
+            aria-label="Close"
+            onClick={handleRequestClose}
+            disabled={busy}
+            style={closeButtonStyle}
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+          <h2 className="tt-heading" id={headingId} style={headingStyle}>
             {/* Phase 7C fix: matches the body's own actual render
                 condition (view === "result" && link) exactly, not view
                 alone -- previously, after Revoke made `link` null, `view`
                 itself never reset, so this heading kept saying "Project
                 shared" even though the body had already correctly fallen
                 back to the quick-share form below. */}
-            {view === "result" && link ? "Project shared" : "Share with client"}
+            {view === "result" && link ? (link.state === "active" ? "Link ready" : "Manage client link") : "Share with client"}
           </h2>
-          <p style={subheadingStyle}>{projectTitle}</p>
-        </div>
+          <p className="tt-share-panel-project-name" style={subheadingStyle}><bdi dir="auto">{projectTitle}</bdi></p>
+        </header>
 
-        {!state.isLoading && !state.loadError && !state.previewOpen && !messagesOpen && messagesLinkId ? (
+        {!state.isLoading && !state.loadError && !state.previewOpen && !messagesOpen && messagesLinkId &&
+          (view !== "result" || link?.commentsEnabled) ? (
           <button
             type="button"
+            className="tt-share-message-chip tt-focus"
             onClick={() => setMessagesOpen(true)}
             disabled={busy}
             style={messagesEntryButtonStyle}
@@ -420,7 +428,7 @@ export function ShareLinkPanel({
           </button>
         ) : null}
 
-        {state.isLoading ? (
+        {state.isLoading && !state.data ? (
           <div style={statusRowStyle}>Loading share link status...</div>
         ) : state.loadError ? (
           <div style={stack(3)}>
@@ -499,6 +507,8 @@ export function ShareLinkPanel({
           <div style={stack(4)}>
             <ShareLinkChannels
               linkState={link.state}
+              lastViewedAt={link.lastViewedAt}
+              collapsedSecurity
               actionPending={state.actionPending}
               disabled={busy}
               copyStatus={state.copyStatus}
@@ -517,6 +527,9 @@ export function ShareLinkPanel({
               onCancelRevokeConfirm={() => setConfirmingRevoke(false)}
             />
             <div style={row(2)}>
+              <Button variant="text" size="sm" onClick={() => setView("quick")} disabled={busy}>
+                Share another update
+              </Button>
               <DashboardButton
                 variant="secondary"
                 size="sm"
@@ -536,10 +549,17 @@ export function ShareLinkPanel({
             </div>
           </div>
         ) : state.project ? (
+          <>
+          {link && (link.state === "active" || link.state === "disabled") && <Button variant="text" size="sm"
+            disabled={busy} onClick={() => { setManageView("channels"); setView("result"); }}>
+            Manage existing link
+          </Button>}
           <ShareLinkQuickShare
             link={link}
+            ownerDisplayNameSuggestion={state.data?.ownerDisplayNameSuggestion ?? getAccountDisplayName(accountEmail).slice(0, 120).trim()}
             mappedTasks={state.data?.mappedTasks ?? []}
             mappedResources={state.data?.mappedResources ?? []}
+            publishedUpdateAt={state.data?.currentUpdate?.publishedAt}
             project={state.project}
             resources={state.resources}
             resourcesLoading={state.resourcesLoading}
@@ -547,6 +567,7 @@ export function ShareLinkPanel({
             disabled={busy}
             onShare={onShareUpdate}
           />
+          </>
         ) : null}
 
         {state.actionError ? (
@@ -641,7 +662,6 @@ const closeButtonStyle: CSSProperties = {
 
 const headingStyle: CSSProperties = {
   margin: 0,
-  paddingRight: dashboardSpacing[8],
   fontSize: dashboardTypography.size.xl,
   fontWeight: dashboardTypography.weight.semibold,
   color: dashboardColors.text.primary,

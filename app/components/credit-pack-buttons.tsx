@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { CREDIT_PACKS, type CreditPack } from "@/lib/billing/credit-packs";
-import { Button } from "./ui/primitives";
+import { Button, Card } from "./ui/primitives";
 
 export const CREDIT_CHECKOUT_BALANCE = "tt-credit-checkout-balance";
 
-export default function CreditPackButtons({ bestValue = false, balance }: { bestValue?: boolean; balance?: number } = {}) {
+export default function CreditPackButtons({ bestValue = false, cards = false, balance }: { bestValue?: boolean; cards?: boolean; balance?: number } = {}) {
   const [buying, setBuying] = useState<CreditPack | null>(null);
   const [error, setError] = useState("");
 
@@ -36,19 +36,27 @@ export default function CreditPackButtons({ bestValue = false, balance }: { best
 
   return (
     <>
-      <div className={bestValue ? "tt-request-quota-packs" : "flex flex-wrap gap-2"}>
-        {(["credits_100", "credits_300"] as const).map((pack) => (
-          <Button
-            key={pack}
+      <div className={cards ? "tt-billing-packs" : bestValue ? "tt-request-quota-packs" : "flex flex-wrap gap-2"}>
+        {(["credits_100", "credits_300"] as const).map((pack) => {
+          const featured = bestValue && pack === "credits_300";
+          const button = <Button
             variant="secondary"
             loading={buying === pack}
             disabled={buying !== null}
             onClick={() => void buy(pack)}
           >
             {buying === pack ? "Opening checkout…" : `Buy ${CREDIT_PACKS[pack].actions} actions · ${CREDIT_PACKS[pack].price}`}
-            {bestValue && pack === "credits_300" && <span className="tt-request-pack-best">Best value</span>}
-          </Button>
-        ))}
+            {!cards && featured && <span className="tt-request-pack-best">Best value</span>}
+          </Button>;
+          return cards ? <Card className="tt-billing-pack" key={pack}>
+            <div className="tt-billing-pack-heading">
+              <h3 className="tt-heading">{CREDIT_PACKS[pack].actions} AI actions</h3>
+              {featured && <span className="tt-billing-pack-badge">Best value</span>}
+            </div>
+            <strong>{CREDIT_PACKS[pack].price}</strong>
+            {button}
+          </Card> : <div key={pack}>{button}</div>;
+        })}
       </div>
       {error && <p role="alert">{error}</p>}
     </>

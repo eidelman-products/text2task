@@ -85,6 +85,22 @@ describe("PublicMessagesSection - visibility", () => {
     expect(screen.getByRole("heading", { name: "Messages" })).toBeInTheDocument();
   });
 
+  it("uses the shared input, textarea, and primary submit button", () => {
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: { messages: [] } }));
+    renderSection();
+
+    const nameInput = screen.getByRole("textbox", { name: "Your name (optional)" });
+    const messageInput = screen.getByRole("textbox", { name: "Message" });
+    expect(nameInput).toHaveClass("tt-control", "tt-focus");
+    expect(messageInput).toHaveClass("tt-control", "tt-focus");
+    expect(nameInput).toHaveAttribute("dir", "auto");
+    expect(messageInput).toHaveAttribute("dir", "auto");
+    const button = screen.getByRole("button", { name: "Send message" });
+    expect(button).toHaveClass("tt-button", "tt-focus");
+    expect(button).toHaveAttribute("data-variant", "primary");
+    expect(button).toHaveAttribute("type", "submit");
+  });
+
   it("3. requests GET history on mount when enabled", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: { messages: [] } }));
     renderSection();

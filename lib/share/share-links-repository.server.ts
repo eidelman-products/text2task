@@ -381,6 +381,7 @@ export async function getShareLinkManagementState<Client>(
   const client = supabase as ShareLinksSupabaseLikeClient;
   const { data, error } = await client.rpc(GET_SHARE_LINK_MANAGEMENT_STATE_RPC, {
     p_project_id: canonicalizeUuid(projectId),
+    p_include_presentation: true,
   });
 
   if (error) {

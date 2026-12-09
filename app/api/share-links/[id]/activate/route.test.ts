@@ -2,8 +2,18 @@ import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const getUserMock = vi.fn();
+const updateUserMock = vi.fn();
+const linkQuery = {
+  select: vi.fn().mockReturnThis(),
+  eq: vi.fn().mockReturnThis(),
+  is: vi.fn().mockReturnThis(),
+  maybeSingle: vi.fn(),
+};
+const fromMock = vi.fn(() => linkQuery);
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: () => Promise.resolve({ auth: { getUser: getUserMock } }),
+  createClient: () => Promise.resolve({
+    auth: { getUser: getUserMock, updateUser: updateUserMock }, from: fromMock,
+  }),
 }));
 
 const activateShareLinkMock = vi.fn();
@@ -50,6 +60,10 @@ function expectNoStoreHeaders(response: Response) {
 
 beforeEach(() => {
   getUserMock.mockReset();
+  updateUserMock.mockReset().mockResolvedValue({ error: null });
+  fromMock.mockClear();
+  linkQuery.eq.mockClear();
+  linkQuery.maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
   activateShareLinkMock.mockReset();
   consoleErrorSpy.mockClear();
   vi.stubEnv("TEXT2TASK_CLIENT_SHARE_ENABLED", "true");
@@ -57,6 +71,67 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("saving the owner's default after activation", () => {
+  it("remembers the persisted active link name when the owner's profile has none", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "owner", user_metadata: {} } }, error: null });
+    activateShareLinkMock.mockResolvedValue({ ok: true, data: validActivateData() });
+    linkQuery.maybeSingle.mockResolvedValue({
+      data: { owner_display_name: ` \u0000North\u202e Studio \u007f${"א".repeat(130)} `, expires_at: null },
+      error: null,
+    });
+
+    const response = await POST(buildRequest(), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(200);
+    expect(linkQuery.eq).toHaveBeenCalledWith("user_id", "owner");
+    expect(linkQuery.eq).toHaveBeenCalledWith("state", "active");
+    expect(linkQuery.eq).toHaveBeenCalledWith("configuration_version", validActivateData().configurationVersion);
+    expect(updateUserMock).toHaveBeenCalledExactlyOnceWith({
+      data: { share_owner_display_name: `North Studio ${"א".repeat(107)}` },
+    });
+  });
+
+  it.each([
+    { name: " \u0000\u202e\u007f ", expiresAt: null },
+    { name: "North Studio", expiresAt: "2001-01-01T00:00:00Z" },
+  ])("leaves the default unset when the name is blank or the link is expired", async ({ name, expiresAt }) => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "owner", user_metadata: {} } }, error: null });
+    activateShareLinkMock.mockResolvedValue({ ok: true, data: validActivateData() });
+    linkQuery.maybeSingle.mockResolvedValue({ data: { owner_display_name: name, expires_at: expiresAt }, error: null });
+
+    const response = await POST(buildRequest(), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(200);
+    expect(updateUserMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves a profile name found when checking again after publication", async () => {
+    getUserMock
+      .mockResolvedValueOnce({ data: { user: { id: "owner", user_metadata: {} } }, error: null })
+      .mockResolvedValueOnce({ data: { user: { id: "owner", user_metadata: { business_name: "Existing Studio" } } }, error: null });
+    activateShareLinkMock.mockResolvedValue({ ok: true, data: validActivateData() });
+    linkQuery.maybeSingle.mockResolvedValue({ data: { owner_display_name: "Link Name", expires_at: null }, error: null });
+
+    const response = await POST(buildRequest(), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(200);
+    expect(getUserMock).toHaveBeenCalledTimes(2);
+    expect(updateUserMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the activated link available when Auth cannot save the account preference", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "owner", user_metadata: {} } }, error: null });
+    activateShareLinkMock.mockResolvedValue({ ok: true, data: validActivateData() });
+    linkQuery.maybeSingle.mockResolvedValue({ data: { owner_display_name: "North Studio", expires_at: null }, error: null });
+    updateUserMock.mockResolvedValue({ error: new Error("Auth unavailable") });
+
+    const response = await POST(buildRequest(), buildContext(VALID_UUID));
+
+    expect(response.status).toBe(200);
+    expect(consoleErrorSpy).toHaveBeenCalledExactlyOnceWith("share_owner_name_default_save_failed");
+  });
 });
 
 describe("POST /api/share-links/[id]/activate - feature gate", () => {

@@ -101,6 +101,32 @@ describe("GET/POST /api/share-links - feature gate", () => {
 
     expect(response.status).toBe(200);
   });
+
+  it("suggests the signed-in owner's business name for the share composer", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-1",
+      user_metadata: { business_name: " Studio North ", full_name: "Alex", share_owner_display_name: "Previous Share" } } }, error: null });
+    getShareLinkManagementStateMock.mockResolvedValue({
+      ok: true, data: { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null },
+    });
+    const response = await GET(buildRequest(`?projectId=${VALID_UUID}`));
+    expect(await response.json()).toMatchObject({ ok: true, data: { ownerDisplayNameSuggestion: "Studio North" } });
+  });
+
+  it.each([
+    { metadata: { business_name: " \u0000\u202e\u007f ", full_name: {},
+      share_owner_display_name: ` \u0000${"א".repeat(119)}😀\u007f ` }, expected: "א".repeat(119) },
+    { metadata: { business_name: " ", share_owner_display_name: " \u0000\u202e\u007f " }, expected: undefined },
+  ])("sanitizes the Auth share name suggestion", async ({ metadata, expected }) => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-1", user_metadata: metadata } }, error: null });
+    getShareLinkManagementStateMock.mockResolvedValue({
+      ok: true, data: { link: null, mappedTasks: [], mappedResources: [], currentUpdate: null },
+    });
+
+    const response = await GET(buildRequest(`?projectId=${VALID_UUID}`));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.ownerDisplayNameSuggestion).toBe(expected);
+  });
 });
 
 describe("GET /api/share-links - authentication", () => {

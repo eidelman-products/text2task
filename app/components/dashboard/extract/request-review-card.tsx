@@ -84,11 +84,10 @@ function BudgetEditor({ value, onSave, onCancel }: { value: string; onSave: (val
   </form>;
 }
 
-function Decision({ title, quotes = [], children }: { title: string; quotes?: string[]; children: ReactNode }) {
+function Decision({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return <div className="tt-review-decision" role="group" aria-labelledby={id}>
     <h3 className="tt-heading" id={id} dir="auto">{title}</h3>
-    {quotes.map((quote) => <blockquote dir="auto" key={quote}>“{quote}”</blockquote>)}
     <div className="tt-round-b-actions">{children}</div>
   </div>;
 }
@@ -106,7 +105,7 @@ function DeadlineDecision({ name, contact, quotes, choices, onPick, onOther }: {
     ? weekday ? "Which " + weekday[0].toUpperCase() + weekday.slice(1).toLowerCase() + " did " + (contact || "the client") + " mean?" :
       "Which project deadline did the client mean?"
     : "When is " + name + " due?";
-  return <Decision title={title} quotes={quotes}>
+  return <Decision title={title}>
     {choices.flatMap((choice) => {
       const date = parseDateOnly(choice);
       return date ? [<Button key={date} variant="secondary" size="sm" onClick={() => onPick(date)}>
@@ -205,7 +204,7 @@ export function RequestReviewCard({ group, evidence, clientMatch, confirmedClien
         name={title} quotes={pending.quotes} choices={pending.choices ?? []}
         onPick={(date) => { onTaskDate(index, date); focusAfterAnswer(taskFieldKey(taskId, "date")); }}
         onOther={() => setDateTarget({ name: "Due date for " + title, value: null, taskIndex: index })} />)}
-      {needsBudget && <Decision title={needsBudget.question} quotes={needsBudget.quote ? [needsBudget.quote] : []}>
+      {needsBudget && <Decision title={needsBudget.question}>
         {needsBudget.options.map((amount) => <Button key={amount} variant="secondary" size="sm"
           onClick={() => { onProject({ amount }); focusAfterAnswer(fieldKey(id, "budget")); }}>
           {formatProjectBudget({ project: { amount }, tasks: [] })}

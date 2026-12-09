@@ -1,10 +1,14 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { ProgressBar, StatusPill } from "@/app/components/ui/primitives";
+import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
+import "./share-redesign.css";
 
 import type {
   ClientProjectProjection,
   ClientProjectStatus,
   ClientProjectTask,
 } from "@/lib/share/client-share-projection-contracts";
+import { resolveClientShareDirection } from "@/lib/share/client-share-direction";
 import { dashboardColors, dashboardRadii, dashboardSpacing, dashboardTypography } from "../../ui/tokens";
 
 /*
@@ -71,6 +75,7 @@ const TASK_DISPLAY_GROUP_LABELS: Record<TaskDisplayGroup, string> = {
 
 export type ClientProjectViewProps = {
   projection: ClientProjectProjection;
+  children?: ReactNode;
   /**
    * PHASE 4C -- the current public share route's own publicId
    * (`/share/[publicId]`), needed only to construct the FILE-delivery
@@ -98,80 +103,61 @@ function buildShareFileUrl(publicId: string, fileRef: string): string {
   return `/api/share/${encodeURIComponent(publicId)}/resources/${encodeURIComponent(fileRef)}`;
 }
 
-export function ClientProjectView({ projection, publicId }: ClientProjectViewProps) {
+export function ClientProjectView({ projection, publicId, children }: ClientProjectViewProps) {
   const groupedTasks = groupTasksByDisplayGroup(projection.tasks);
+  const direction = resolveClientShareDirection(projection.contentDirection, projection.title, projection.tasks);
 
   return (
-    // The projection's contentDirection ("auto" | "ltr" | "rtl") is passed
-    // through EXACTLY as the dir attribute value -- "auto" is a valid HTML
-    // dir value in its own right and must be set explicitly, never omitted:
-    // an omitted attribute can inherit an unrelated direction from an
-    // ancestor, which is not the same as an explicit "auto".
-    <div dir={projection.contentDirection} style={pageStyle}>
+    <div className="tt-client-share" dir={direction} style={pageStyle}>
       <div style={columnStyle}>
         <header style={headerStyle}>
-          {projection.title ? <h1 style={titleStyle}>{projection.title}</h1> : null}
-          {projection.subtitle ? <p style={subtitleStyle}>{projection.subtitle}</p> : null}
-          {projection.status || projection.targetDate ? (
+          {projection.ownerDisplayName && <p className="tt-client-share-owner"><bdi dir="auto">{projection.ownerDisplayName}</bdi></p>}
+          {projection.title ? <h1 style={titleStyle}><bdi dir="auto">{projection.title}</bdi></h1> : null}
+          {projection.subtitle ? <p style={subtitleStyle}><bdi dir="auto">{projection.subtitle}</bdi></p> : null}
+          <ClientShareUpdatedDate lastUpdatedAt={projection.lastUpdatedAt ?? projection.latestUpdate?.publishedAt} />
+          {projection.status || projection.targetDate || projection.budget ? (
             <div style={metaRowStyle}>
               {projection.status ? (
-                <span style={statusBadgeStyle}>{STATUS_LABELS[projection.status]}</span>
+                <ClientShareStatus status={projection.status} />
               ) : null}
               {projection.targetDate ? (
-                <span style={targetDateStyle}>Target: {formatTargetDate(projection.targetDate)}</span>
+                <DeadlineBadge deadline={projection.targetDate} completed={projection.status === "completed"} showCalendarDate />
               ) : null}
+              {projection.budget && <span style={subtitleStyle}>Budget <bdi>{projection.budget}</bdi></span>}
             </div>
           ) : null}
         </header>
 
         {projection.progress ? (
-          <section style={sectionStyle} aria-label="Progress">
+          <section style={clientShareSectionStyle} aria-label="Progress">
             <div style={progressHeaderStyle}>
-              <h2 style={sectionLabelStyle}>Progress</h2>
+              <h2 style={clientShareSectionLabelStyle}>Progress</h2>
               <span style={progressCountStyle}>
-                {projection.progress.completed} of {projection.progress.total} complete
+                <bdi dir="ltr">{projection.progress.completed} of {projection.progress.total} complete</bdi>
               </span>
             </div>
-            <div style={progressTrackStyle}>
-              <div
-                style={{
-                  ...progressFillStyle,
-                  width: `${projection.progress.percent}%`,
-                }}
-              />
-            </div>
+            <ProgressBar label="Project progress" value={projection.progress.completed} max={projection.progress.total} showValue={false} />
           </section>
         ) : null}
 
         {projection.latestUpdate ? (
-          <section style={sectionStyle} aria-label="Latest update">
-            <h2 style={sectionLabelStyle}>Latest update</h2>
-            <p style={updateBodyStyle}>{projection.latestUpdate.body}</p>
+          <section style={clientShareSectionStyle} aria-label="Latest update">
+            <h2 style={clientShareSectionLabelStyle}>Latest update</h2>
+            <p style={updateBodyStyle}><bdi dir="auto">{projection.latestUpdate.body}</bdi></p>
           </section>
         ) : null}
 
         {projection.tasks.length > 0 ? (
-          <section style={sectionStyle} aria-label="Tasks">
-            <h2 style={sectionLabelStyle}>Tasks</h2>
+          <section style={clientShareSectionStyle} aria-label="Tasks">
+            <h2 style={clientShareSectionLabelStyle}>Tasks</h2>
             <div style={{ display: "grid", gap: dashboardSpacing[4] }}>
               {TASK_DISPLAY_GROUP_ORDER.filter((group) => groupedTasks[group].length > 0).map((group) => (
                 <div key={group} style={{ display: "grid", gap: dashboardSpacing[2] }}>
                   <span style={groupLabelStyle}>{TASK_DISPLAY_GROUP_LABELS[group]}</span>
                   <ul style={taskListStyle}>
                     {groupedTasks[group].map((task, index) => (
-                      <li key={`${group}-${index}`} style={taskItemStyle}>
-                        <span dir="auto" style={taskTitleStyle}>
-                          {task.title}
-                        </span>
-                        <span style={taskBadgeRowStyle}>
-                          <span style={workflowBadgeStyle}>
-                            {TASK_WORKFLOW_LABELS[task.workflowStatus]}
-                          </span>
-                          {task.waitingForClientFeedback ? (
-                            <span style={feedbackBadgeStyle}>Feedback needed</span>
-                          ) : null}
-                        </span>
-                      </li>
+                      <ClientShareTaskRow key={`${group}-${index}`} title={task.title} workflowStatus={task.workflowStatus}
+                        dueDate={task.dueDate} waitingForClientFeedback={task.waitingForClientFeedback} />
                     ))}
                   </ul>
                 </div>
@@ -181,21 +167,21 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
         ) : null}
 
         {projection.resources.length > 0 ? (
-          <section style={sectionStyle} aria-label="Attachments">
-            <h2 style={sectionLabelStyle}>Attachments</h2>
+          <section style={clientShareSectionStyle} aria-label="Attachments">
+            <h2 style={clientShareSectionLabelStyle}>Attachments</h2>
             <ul style={resourceListStyle}>
               {projection.resources.map((resource, index) => {
                 if (resource.kind === "link") {
                   return (
                     <li key={index} style={resourceItemStyle}>
                       <a
+                        className="tt-share-resource-link tt-focus"
                         href={resource.url}
                         target="_blank"
                         rel="noopener noreferrer nofollow"
-                        dir="auto"
                         style={resourceLinkStyle}
                       >
-                        {resource.label}
+                        <bdi dir="auto">{resource.label}</bdi>
                       </a>
                     </li>
                   );
@@ -228,11 +214,10 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
                 return (
                   <li key={index} style={resourceItemStyle}>
                     <div style={resourceFileRowStyle}>
-                      <span dir="auto" style={resourceFileStyle}>
-                        {resource.label}
-                      </span>
+                      <bdi dir="auto" style={resourceFileStyle}>{resource.label}</bdi>
                       {fileUrl ? (
                         <a
+                          className="tt-share-resource-link tt-focus"
                           href={fileUrl}
                           target="_blank"
                           rel="noopener noreferrer nofollow"
@@ -251,9 +236,45 @@ export function ClientProjectView({ projection, publicId }: ClientProjectViewPro
           </section>
         ) : null}
 
-        <footer style={footerStyle}>Shared securely via Text2Task.</footer>
+        {children}
+        <footer style={footerStyle}>
+          <bdi dir="ltr">Shared securely via Text2Task.</bdi>
+          {publicId && <a href="/signup" className="tt-client-share-cta tt-focus">Try Text2Task free</a>}
+        </footer>
       </div>
     </div>
+  );
+}
+
+export function ClientShareStatus({ status }: { status: ClientProjectStatus }) {
+  return <StatusPill status={status === "completed" ? "done" : status === "in_progress" ? "in-progress" : "not-started"}
+    label={STATUS_LABELS[status]} />;
+}
+
+export function ClientShareUpdatedDate({ lastUpdatedAt }: { lastUpdatedAt?: string | null }) {
+  const date = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
+  if (!date || !Number.isFinite(date.getTime())) return null;
+
+  return (
+    <p className="tt-client-share-updated">
+      <bdi dir="ltr">Last updated{" "}
+        <time dateTime={date.toISOString()}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date)}</time>
+      </bdi>
+    </p>
+  );
+}
+
+export function ClientShareTaskRow({ title, workflowStatus, dueDate, waitingForClientFeedback }:
+  Pick<ClientProjectTask, "title" | "workflowStatus" | "dueDate" | "waitingForClientFeedback">) {
+  return (
+    <li style={taskItemStyle}>
+      <bdi dir="auto" style={taskTitleStyle}>{title}</bdi>
+      <span className="tt-client-task-badges" style={taskBadgeRowStyle}>
+        {dueDate && <DeadlineBadge deadline={dueDate} completed={workflowStatus === "completed"} showCalendarDate />}
+        <span style={workflowBadgeStyle}>{TASK_WORKFLOW_LABELS[workflowStatus]}</span>
+        {waitingForClientFeedback && <span style={feedbackBadgeStyle}>Feedback needed</span>}
+      </span>
+    </li>
   );
 }
 
@@ -282,17 +303,10 @@ function groupTasksByDisplayGroup(
   return grouped;
 }
 
-function formatTargetDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
-}
-
 const pageStyle: CSSProperties = {
-  background: dashboardColors.background.page,
+  background: "var(--tt-bg)",
   minHeight: "100%",
   padding: `${dashboardSpacing[8]}px ${dashboardSpacing[4]}px`,
-  fontFamily: dashboardTypography.fontFamily,
 };
 
 const columnStyle: CSSProperties = {
@@ -311,7 +325,7 @@ const headerStyle: CSSProperties = {
 const titleStyle: CSSProperties = {
   margin: 0,
   fontSize: dashboardTypography.size["2xl"],
-  fontWeight: dashboardTypography.weight.bold,
+  fontWeight: 600,
   color: dashboardColors.text.primary,
 };
 
@@ -329,29 +343,14 @@ const metaRowStyle: CSSProperties = {
   marginTop: dashboardSpacing[1],
 };
 
-const statusBadgeStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  padding: "4px 10px",
-  borderRadius: dashboardRadii.full,
-  background: dashboardColors.primary[50],
-  color: dashboardColors.primary[700],
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-};
-
-const targetDateStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
-};
-
-const sectionStyle: CSSProperties = {
+export const clientShareSectionStyle: CSSProperties = {
   background: dashboardColors.background.surface,
   border: `1px solid ${dashboardColors.border.subtle}`,
   borderRadius: dashboardRadii.xl,
   padding: dashboardSpacing[5],
   display: "grid",
   gap: dashboardSpacing[3],
+  minWidth: 0,
 };
 
 // Phase 7D -- promoted from a styled <span> to a real <h2> (see the
@@ -359,12 +358,10 @@ const sectionStyle: CSSProperties = {
 // finding); `margin: 0` keeps the exact same visual spacing a heading
 // element would otherwise add on top of this section's own `gap`-based
 // layout.
-const sectionLabelStyle: CSSProperties = {
+export const clientShareSectionLabelStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.black,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
+  fontSize: dashboardTypography.size.md,
+  fontWeight: 600,
   color: dashboardColors.text.muted,
 };
 
@@ -377,21 +374,6 @@ const progressHeaderStyle: CSSProperties = {
 const progressCountStyle: CSSProperties = {
   fontSize: dashboardTypography.size.sm,
   color: dashboardColors.text.secondary,
-};
-
-const progressTrackStyle: CSSProperties = {
-  width: "100%",
-  height: 8,
-  borderRadius: dashboardRadii.full,
-  background: dashboardColors.background.surfaceMuted,
-  overflow: "hidden",
-};
-
-const progressFillStyle: CSSProperties = {
-  height: "100%",
-  background: dashboardColors.primary[500],
-  borderRadius: dashboardRadii.full,
-  transition: "width 200ms ease",
 };
 
 const updateBodyStyle: CSSProperties = {
@@ -476,7 +458,6 @@ const resourceItemStyle: CSSProperties = {
 const resourceLinkStyle: CSSProperties = {
   color: dashboardColors.primary[700],
   fontWeight: dashboardTypography.weight.medium,
-  textDecoration: "underline",
   overflowWrap: "anywhere",
   wordBreak: "break-word",
 };
@@ -504,7 +485,6 @@ const resourceFileActionStyle: CSSProperties = {
   flexShrink: 0,
   color: dashboardColors.primary[700],
   fontWeight: dashboardTypography.weight.semibold,
-  textDecoration: "underline",
   whiteSpace: "nowrap",
 };
 

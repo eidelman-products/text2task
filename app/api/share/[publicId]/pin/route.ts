@@ -17,6 +17,9 @@ import {
 } from "@/lib/share/share-identity.server";
 import { checkShareRateLimit } from "@/lib/share/share-rate-limit.server";
 import { isValidSharePin, verifySharePin } from "@/lib/share/share-pin.server";
+import { readSharePinHeader } from "@/lib/share/share-pin-header.server";
+import type { SharePinHeader } from "@/lib/share/client-share-projection-contracts";
+import { isRejectableCrossSiteRequest } from "@/lib/share/share-request-security.server";
 import { isValidSharePublicId } from "@/lib/share/share-public-id.server";
 import {
   ensureCurrentGrant,
@@ -27,6 +30,7 @@ import {
 } from "@/lib/share/share-session-grant.server";
 import {
   getShareBrowserSessionCookiePolicy,
+  hashShareBrowserSessionSecret,
   isValidRawShareBrowserSessionSecret,
 } from "@/lib/share/share-browser-session.server";
 
@@ -106,7 +110,7 @@ const requestBodySchema = z
   })
   .strict();
 
-type PinRecoverySuccess = { ok: true; status: "authorized" };
+type PinRecoverySuccess = { ok: true; status: "authorized" } | { ok: true; header: SharePinHeader };
 type PinRecoveryError = { ok: false; code: string; error: string };
 
 function jsonResponse(
@@ -143,6 +147,48 @@ function logShareRouteError(stage: string, error: unknown): void {
 }
 
 type RouteContext = { params: Promise<{ publicId: string }> };
+
+function readBrowserCookie(request: NextRequest) {
+  const cookieValue = request.cookies.get(getShareBrowserSessionCookiePolicy().name)?.value;
+  return cookieValue && isValidRawShareBrowserSessionSecret(cookieValue) ? cookieValue : null;
+}
+
+async function resolveRecoveryProof(cookieValue: string, publicId: string) {
+  const session = await resolveBrowserSessionFromCookie(cookieValue);
+  if (!session) return null;
+
+  const link = await resolveShareLinkByPublicId(publicId);
+  if (!link || !await isShareLinkCurrentlyPubliclyActive(link) || !link.pinMaterial) return null;
+
+  const priorGrant = await findAnyGrantForSession(session.id, link.id);
+  if (!priorGrant || priorGrant.grantedAccessEpoch !== link.accessEpoch) return null;
+  return { session, link, pinMaterial: link.pinMaterial };
+}
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  try {
+    assertClientShareEnabled();
+    if (isRejectableCrossSiteRequest(request.headers)) return genericUnavailable();
+
+    const { publicId } = await context.params;
+    const cookieValue = readBrowserCookie(request);
+    if (!isValidSharePublicId(publicId) || !cookieValue) return genericUnavailable();
+
+    const limit = await checkShareRateLimit({
+      action: "projection_read",
+      scope: "browser_session",
+      identityDigest: hashShareBrowserSessionSecret(cookieValue),
+      identityDigestVersion: 1,
+    });
+    if (!limit.allowed) return rateLimited(limit.retryAfterSeconds);
+
+    const proof = await resolveRecoveryProof(cookieValue, publicId);
+    const header = proof && await readSharePinHeader(proof.link);
+    return header ? jsonResponse({ ok: true, header }, 200) : genericUnavailable();
+  } catch {
+    return genericUnavailable();
+  }
+}
 
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
@@ -184,50 +230,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return jsonResponse({ ok: false, code: "INVALID_REQUEST", error: "Invalid request." }, 400);
     }
 
-    const cookiePolicy = getShareBrowserSessionCookiePolicy();
-    const cookieValue = request.cookies.get(cookiePolicy.name)?.value ?? null;
-
-    if (cookieValue === null || !isValidRawShareBrowserSessionSecret(cookieValue)) {
-      return genericUnavailable();
-    }
-
-    const session = await resolveBrowserSessionFromCookie(cookieValue);
-    if (!session) {
-      return genericUnavailable();
-    }
-
-    const link = await resolveShareLinkByPublicId(publicId);
-    if (!link) {
-      return genericUnavailable();
-    }
-
-    const linkActive = await isShareLinkCurrentlyPubliclyActive(link);
-    if (!linkActive) {
-      return genericUnavailable();
-    }
-
-    if (link.pinMaterial === null) {
-      // No PIN is required at all -- nothing for this route to recover.
-      // A stale grant against a no-PIN link is an access_epoch matter
-      // (rotation), never reachable here.
-      return genericUnavailable();
-    }
-
-    // Proof this exact browser session once completed a genuine
-    // secret-based exchange for THIS exact link (see this file's own
-    // header comment, point 1).
-    const priorGrant = await findAnyGrantForSession(session.id, link.id);
-    if (!priorGrant) {
-      return genericUnavailable();
-    }
-
-    // The link's secret must NOT have been rotated since that grant was
-    // issued -- no PIN, however correct, may substitute for a fresh
-    // secret-based exchange after rotation (see this file's own header
-    // comment, point 2).
-    if (priorGrant.grantedAccessEpoch !== link.accessEpoch) {
-      return genericUnavailable();
-    }
+    const cookieValue = readBrowserCookie(request);
+    const proof = cookieValue && await resolveRecoveryProof(cookieValue, publicId);
+    if (!proof) return genericUnavailable();
+    const { session, link, pinMaterial } = proof;
 
     // Same share_link-scoped PIN rate-limit bucket the session-exchange
     // route's own PIN branch already uses -- no new abuse budget.
@@ -246,7 +252,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     let pinCorrect: boolean;
     try {
-      pinCorrect = await verifySharePin(pin, link.pinMaterial);
+      pinCorrect = await verifySharePin(pin, pinMaterial);
     } catch {
       pinCorrect = false;
     }

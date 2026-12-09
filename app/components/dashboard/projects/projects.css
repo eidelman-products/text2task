@@ -19,7 +19,6 @@
 }
 .tt-projects-header { justify-content: space-between; gap: 12px; }
 .tt-projects-heading-group { gap: 16px; }
-.tt-projects-header h1 { font-size: 24px; }
 .tt-projects-segment {
   display: flex;
   flex-wrap: wrap;
