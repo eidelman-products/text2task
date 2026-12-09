@@ -3,6 +3,7 @@ import {
   resolveProjectUpdateDeadline,
 } from "@/lib/project-updates/project-update-field-normalizers";
 import { deadlineEvidence, matchDatedTask } from "@/lib/project-updates/project-update-review-evidence";
+import { dateOnlyToLocalDate, localDateToDateOnly, parseDateOnly } from "@/lib/tasks/date-only";
 import type { TextExtractedProjectMetadata } from "./schemas";
 
 export const PROJECT_SCOPE_INSTRUCTIONS = `
@@ -33,6 +34,30 @@ function significant(value: string) {
 
 const firstDraft = /\b(?:first|initial)\s+(?:[\p{L}]+\s+){0,2}draft\b|טיוטה ראשונה/iu;
 
+const nextWeekday = /\bnext\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|(?:ביום|ליום|יום)\s+(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)\s+הבא/iu;
+
+function deadlineChoices(quote: string, dateOf: (text: string) => string | null) {
+  const dates = new Set(quote.split(/\bor\b|(?:^|\s)או(?:\s|$)/iu).flatMap((part) => {
+    const date = dateOf(part);
+    return date ? [date] : [];
+  }));
+  const relative = nextWeekday.exec(quote)?.[0];
+  if (relative) {
+    const next = parseDateOnly(dateOf(relative));
+    const soonest = parseDateOnly(dateOf(relative.replace(/^next\s+/iu, "").replace(/\s+הבא$/u, "")));
+    if (next && soonest) {
+      dates.add(soonest);
+      if (next !== soonest) dates.add(next);
+      else {
+        const following = dateOnlyToLocalDate(next);
+        following.setDate(following.getDate() + 7);
+        dates.add(localDateToDateOnly(following));
+      }
+    }
+  }
+  return [...dates].sort();
+}
+
 export function normalizeProjectExtraction<T extends { client_name: string; task_title: string; deadline_text: string }>(
   source: string,
   project: TextExtractedProjectMetadata | undefined,
@@ -53,6 +78,7 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
   const reviewQuotes = dates.ambiguous.map(item => item.quote);
   const assignments = new Map<T, Array<{ date: string; quote: string }>>();
   const draftsToMerge = new Set<T>();
+  const unassigned: typeof dates.ambiguous = [];
   const titleOf = (task: T) => task.task_title;
   for (const entry of dates.taskCandidates) {
     const primaryDraft = firstDraft.test(entry.quote)
@@ -61,6 +87,7 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     const task = primaryDraft ?? matchDatedTask(tasks, titleOf, entry.quote, true);
     if (!task) {
       reviewQuotes.push(entry.quote);
+      unassigned.push(entry);
       continue;
     }
     assignments.set(task, [...(assignments.get(task) ?? []), entry]);
@@ -71,12 +98,32 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
       }
     }
   }
-  const normalizedTasks = tasks.filter(task => !draftsToMerge.has(task)).map(task => {
+  const retained = tasks.filter(task => !draftsToMerge.has(task));
+  const projectQuestions = [...unassigned];
+  const taskQuestions = new Map<T, typeof dates.ambiguous>();
+  for (const entry of dates.ambiguous) {
+    const task = matchDatedTask(retained, titleOf, entry.quote, true);
+    if (task) taskQuestions.set(task, [...(taskQuestions.get(task) ?? []), entry]);
+    else projectQuestions.push(entry);
+  }
+  const sources: NonNullable<TextExtractedProjectMetadata["deadline_sources"]> = [];
+  const quotesOf = (entries: typeof dates.ambiguous) => [...new Set(entries.map(({ quote }) => quote.slice(0, 400)))];
+  const choicesOf = (entries: typeof dates.ambiguous) => [...new Set(entries.flatMap(({ quote }) => deadlineChoices(quote, dateOf)))].sort();
+  const normalizedTasks = retained.map((task, task_index) => {
     const entries = assignments.get(task) ?? [];
-    const dates = new Set(entries.map(entry => entry.date));
-    if (dates.size > 1) reviewQuotes.push(...entries.map(entry => entry.quote));
-    return { ...task, deadline_text: dates.size === 1 ? entries[0].date : "" };
+    const questions = taskQuestions.get(task) ?? [];
+    const taskDates = new Set(entries.map(entry => entry.date));
+    const ambiguous = questions.length > 0 || taskDates.size > 1 || entries.some(({ quote }) => nextWeekday.test(quote));
+    const evidence = [...entries, ...questions];
+    if (evidence.length) sources.push({ task_index, quotes: quotesOf(evidence),
+      ...(ambiguous ? { choices: choicesOf(evidence) } : {}) });
+    if (taskDates.size > 1) reviewQuotes.push(...entries.map(({ quote }) => quote));
+    return { ...task, deadline_text: taskDates.size === 1 ? entries[0].date : "" };
   });
+  const projectEntries = dates.project ? [dates.project] : projectQuestions;
+  const confirmProject = !dates.project || nextWeekday.test(dates.project.quote);
+  if (projectEntries.length) sources.push({ quotes: quotesOf(projectEntries),
+    ...(confirmProject ? { choices: choicesOf(projectEntries) } : {}) });
   const result = {
     ...project,
     client_name: client,
@@ -84,6 +131,7 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     deadline_text: dates.project?.date ?? "",
     deadline_review_quote: reviewQuotes[0]?.slice(0, 400),
     deadline_review_date: !dates.project && reviewQuotes[0] ? dateOf(reviewQuotes[0]) ?? undefined : undefined,
+    ...(sources.length ? { deadline_sources: sources } : {}),
   };
   return {
     tasks: normalizedTasks,

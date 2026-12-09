@@ -30,6 +30,11 @@ export const TextExtractedProjectMetadataSchema = z
     deadline_text: z.string().optional(),
     deadline_review_quote: z.string().max(400).optional(),
     deadline_review_date: z.iso.date().optional(),
+    deadline_sources: z.array(z.object({
+      task_index: z.number().int().nonnegative().optional(),
+      quotes: z.array(z.string().max(400)),
+      choices: z.array(z.iso.date()).optional(),
+    })).optional(),
     priority: ExtractedPrioritySchema.nullable().optional(),
   })
   .strict();

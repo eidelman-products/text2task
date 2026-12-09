@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { buildPreviewProjectGroups, type PreviewProjectGroup, type PreviewProjectPriority } from "./editable-preview-list";
 import DuplicateProjectModal from "./duplicate-project-modal";
@@ -11,11 +11,14 @@ import { Button, Card, EmptyState } from "@/app/components/ui/primitives";
 import { RequestComposer } from "./extract/request-composer";
 import { RequestQuotaDialog } from "./extract/request-quota-dialog";
 import { RequestReviewCard, type ReviewProjectEdits } from "./extract/request-review-card";
+import { RequestReviewSource, useReviewLinks } from "./extract/request-review-source";
+import { findReviewClient, getReviewClients, getReviewEvidence, getSourceMarks } from "./extract/review-evidence";
 import "./extract/round-b.css";
+import "./extract/request-review.css";
 
 import { formatDeadline } from "@/lib/tasks/format-deadline";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
-import { parseDateOnly } from "@/lib/tasks/date-only";
+import { parseDateOnly, parseStoredDeadline } from "@/lib/tasks/date-only";
 import type { ExtractedPreview } from "@/lib/preview/hybrid-preview";
 import {
   TextExtractedProjectMetadataSchema,
@@ -459,6 +462,12 @@ export default function ExtractWorkspace({
     useState<PreviewProjectPriority | null>(null);
   const [omitted, setOmitted] = useState<ReadonlySet<string>>(new Set());
   const [projectEdits, setProjectEdits] = useState<Record<string, ReviewProjectEdits>>({});
+  const [reviewSource, setReviewSource] = useState<{
+    text: string;
+    imageName?: string;
+    items: PreviewItem[];
+  } | null>(null);
+  const connectReviewField = useReviewLinks();
 
   const [hasTriedExtract, setHasTriedExtract] = useState(false);
   const [step, setStep] = useState<ExtractionStep | null>(null);
@@ -493,12 +502,37 @@ export default function ExtractWorkspace({
   const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const importAttemptIdRef = useRef<string | null>(null);
 
+  const knownClients = useMemo(() => getReviewClients(existingTasks), [existingTasks]);
+  const sourceGroups = useMemo(() => reviewSource
+    ? buildPreviewProjectGroups(reviewSource.items, previewProjectMetadata).map((group) => ({
+      group, evidence: getReviewEvidence(group, reviewSource.text, previewProjectMetadata),
+    })) : [], [reviewSource, previewProjectMetadata]);
+  const marks = useMemo(() => getSourceMarks(reviewSource?.text ?? "", sourceGroups), [reviewSource, sourceGroups]);
+  const sourceById = new Map(sourceGroups.map((entry) => [entry.group.items[0].preview.previewId, entry]));
+  const reviewEdits = Object.fromEntries(sourceGroups.map(({ group, evidence }) => {
+    const id = group.items[0].preview.previewId;
+    return [id, {
+      ...(evidence.projectDeadline?.choices ? { deadline: "", deadlineDate: "" } : {}),
+      ...(evidence.budget ? { amount: "" } : {}),
+      ...projectEdits[id],
+    }];
+  }));
   const reviewGroups = prepareRequestGroups(
-    buildPreviewProjectGroups(previewItems, previewProjectMetadata, projectPriorityOverride), existingTasks, projectEdits,
+    buildPreviewProjectGroups(previewItems, previewProjectMetadata, projectPriorityOverride), existingTasks, reviewEdits,
   );
   const groupsToSave = omitRequestTasks(reviewGroups, omitted);
   const selectedTaskCount = groupsToSave.reduce((count, group) => count + group.items.length, 0);
   const hasPreview = reviewGroups.length > 0;
+  const canSave = selectedTaskCount > 0 && groupsToSave.every((group) => {
+    const id = group.items[0].preview.previewId;
+    // An omitted first task still identifies the same project draft.
+    const draft = reviewGroups.find((entry) => entry.key === group.key);
+    const edit = projectEdits[draft?.items[0].preview.previewId ?? id];
+    const match = findReviewClient(knownClients, group.clientName);
+    return group.projectTitle.trim() && group.clientName.trim() &&
+      (!match || (!edit?.newClient && edit?.confirmedClient === match.name)) &&
+      group.items.every(({ preview }) => preview.task.trim());
+  });
 
   function createPreviewId() {
     previewIdRef.current += 1;
@@ -516,6 +550,7 @@ export default function ExtractWorkspace({
     setProjectPriorityOverride(null);
     setOmitted(new Set());
     setProjectEdits({});
+    setReviewSource(null);
     setHasTriedExtract(false);
     setInputText("");
     clearSelectedImage();
@@ -533,10 +568,11 @@ export default function ExtractWorkspace({
     const record = asJsonRecordOf(task);
     const originalDeadlineText = pickString(record.deadline_text);
     const parsedDeadline = parseDeadline(originalDeadlineText);
+    const deadlineDate = parseStoredDeadline(record.deadline_date) ?? parsedDeadline.deadlineDate;
     const contactName = getNormalizedExtractedContactName(task);
 
     const displayDeadline =
-      formatDeadline(originalDeadlineText, parsedDeadline.deadlineDate) ||
+      formatDeadline(originalDeadlineText, deadlineDate) ||
       originalDeadlineText;
 
     return {
@@ -552,7 +588,7 @@ export default function ExtractWorkspace({
       task: pickString(record.task_title),
       amount: pickString(record.amount),
       deadline: displayDeadline,
-      deadline_date: parsedDeadline.deadlineDate,
+      deadline_date: deadlineDate,
       deadline_original_text: originalDeadlineText || null,
       priority: normalizePriority(record.priority),
       status: "Not Started",
@@ -621,10 +657,28 @@ export default function ExtractWorkspace({
       if (!result.ok && handleExtractError(result.data, "Analysis failed")) return;
 
       const source = image ? "Image extraction" : "AI extraction";
-      const rawInput = image ? pickString(asJsonRecordOf(result.data).raw_input) || "Extracted from uploaded image" : text;
+      const sourceText = image ? pickString(asJsonRecordOf(result.data).raw_input) : text;
+      const rawInput = sourceText || "Extracted from uploaded image";
+      const metadata = getExtractResponseProjectMetadata(result.data);
+      const items = getExtractResponseTasks(result.data).map(task => mapTaskToPreview(task, source, rawInput));
+      const maskedItems = new Map<string, PreviewItem>();
+      for (const group of buildPreviewProjectGroups(items, metadata)) {
+        const evidence = getReviewEvidence(group, sourceText, metadata);
+        for (const { preview } of group.items) {
+          const unresolvedDate = evidence.taskDeadlines[preview.previewId]?.choices;
+          const repeatedBudget = evidence.budget && preview.amount === group.amount;
+          if (unresolvedDate || repeatedBudget) maskedItems.set(preview.previewId, {
+            ...preview,
+            ...(unresolvedDate ? { deadline_date: "" } : {}),
+            ...(repeatedBudget ? { amount: "" } : {}),
+          });
+        }
+      }
       setHasTriedExtract(true);
-      setPreviewItems(getExtractResponseTasks(result.data).map(task => mapTaskToPreview(task, source, rawInput)));
-      setPreviewProjectMetadata(getExtractResponseProjectMetadata(result.data));
+      setPreviewItems(items.map((item) => maskedItems.get(item.previewId) ?? item));
+      setPreviewProjectMetadata(metadata);
+      setReviewSource({ text: image && sourceText === "Extracted from uploaded image" ? "" : sourceText,
+        imageName: image?.name, items });
     } catch (error) {
       if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : "Analysis failed");
     } finally {
@@ -687,6 +741,12 @@ export default function ExtractWorkspace({
       else next.add(id);
       return next;
     });
+  }
+
+  function applyDeadlineToTasks(group: PreviewProjectGroup, date: string) {
+    const selected = new Set(group.items.map(({ preview }) => preview.previewId).filter((id) => !omitted.has(id)));
+    setPreviewItems((current) => current.map((item) =>
+      selected.has(item.previewId) ? { ...item, deadline_date: date } : item));
   }
 
   function updateProjectPriorityOverride(priority: PreviewProjectPriority) {
@@ -857,7 +917,7 @@ export default function ExtractWorkspace({
   }
 
   async function savePreviewToTasks() {
-    if (!groupsToSave.length || isSavingAll || saveSuccess) return;
+    if (!canSave || isSavingAll || saveSuccess) return;
 
     const importMode = previewProjectMetadata
       ? PROJECT_IMPORT_MODE_TEXT_EXTRACTION_PROJECT_METADATA
@@ -982,7 +1042,7 @@ export default function ExtractWorkspace({
   }
 
 return <>
-    <section className="tt-round-b" aria-label="New request">
+    <section className={hasPreview ? "tt-round-b tt-review-workspace" : "tt-round-b"} aria-label="New request">
       {!hasPreview && <RequestComposer text={inputText}
         image={selectedImage ? { url: selectedImage.previewUrl, name: selectedImage.file.name } : null}
         plan={plan} summary={summary} loadingBalance={!hasLoaded} step={step}
@@ -990,28 +1050,35 @@ return <>
         onSubmit={() => void analyzeRequest()} onCancel={() => extraction.current?.abort()} />}
       {hasPreview && <>
         <header className="tt-round-b-header"><h1 className="tt-heading">Review before saving</h1></header>
-        <div className="tt-request-review">
-          <div className="tt-round-b-stack">
+        <div className="tt-review-layout">
+          {reviewSource && <RequestReviewSource text={reviewSource.text} imageName={reviewSource.imageName}
+            marks={marks} connect={connectReviewField} />}
+          <div className="tt-round-b-stack tt-review-result">
             {reviewGroups.map((group) => {
               const draftId = group.items[0].preview.previewId;
-              return <RequestReviewCard key={draftId} group={group} deadlineQuote={previewProjectMetadata?.deadline_review_quote}
-                existingClient={existingTasks.some((task) => clientMatches(task, group.clientName))}
+              const source = sourceById.get(draftId);
+              if (!source) return null;
+              const edit = projectEdits[draftId];
+              const currentClient = findReviewClient(knownClients, group.clientName);
+              const clientMatch = currentClient ?? (edit?.newClient ? findReviewClient(knownClients, source.group.clientName) : undefined);
+              return <RequestReviewCard key={draftId} group={group} evidence={source.evidence} connect={connectReviewField}
+                clientMatch={clientMatch} confirmedClient={edit?.confirmedClient} newClient={edit?.newClient}
+                existingNameTaken={Boolean(currentClient)}
                 omitted={omitted} onToggleTask={toggleTask}
                 onProject={(edits) => setProjectEdits((current) => ({
                   ...current, [draftId]: { ...current[draftId], ...edits },
                 }))}
                 onPriority={updateProjectPriorityOverride}
                 onTaskTitle={(index, title) => updatePreviewItem(index, "task", title)}
-                onTaskDate={(index, date) => updatePreviewItem(index, "deadline_date", date)} />;
+                onTaskDate={(index, date) => updatePreviewItem(index, "deadline_date", date)}
+                onApplyToTasks={(date) => applyDeadlineToTasks(group, date)} />;
             })}
           </div>
-          <Card className="tt-round-b-stack tt-request-save">
-            <h2 className="tt-heading">Ready to save</h2>
-            <p>{groupsToSave.length} {groupsToSave.length === 1 ? "project" : "projects"} · {selectedTaskCount} {selectedTaskCount === 1 ? "task" : "tasks"}</p>
-            <Button loading={isSavingAll || isSavingDuplicateAnyway} disabled={!selectedTaskCount || saveSuccess ||
-              groupsToSave.some((group) => !group.projectTitle.trim() || group.items.some(({ preview }) => !preview.task.trim()))}
-              onClick={() => void savePreviewToTasks()}>{saveSuccess ? "Saved" : "Save project"}</Button>
+          <Card className="tt-review-save">
             <Button variant="text" disabled={isSavingAll || isSavingDuplicateAnyway || saveSuccess} onClick={resetPreviewState}>Discard</Button>
+            <Button loading={isSavingAll || isSavingDuplicateAnyway} disabled={!canSave || saveSuccess}
+              onClick={() => void savePreviewToTasks()}>{saveSuccess ? "Saved" :
+                `Save ${groupsToSave.length > 1 ? "projects" : "project"} · ${selectedTaskCount} ${selectedTaskCount === 1 ? "task" : "tasks"}`}</Button>
           </Card>
         </div>
       </>}
@@ -1023,12 +1090,6 @@ return <>
       onViewExisting={viewExistingDuplicateProject} onSaveAnyway={saveDuplicateProjectAnyway} />
     <RequestQuotaDialog notice={quotaNotice} balance={summary?.creditBalance} onClose={() => setQuotaNotice(null)} />
   </>;
-}
-
-function clientMatches(task: TaskRow, name: string) {
-  const normalized = name.trim().toLowerCase();
-  return Boolean(normalized && [task.client?.name, task.project?.client_name]
-    .some((existing) => existing?.trim().toLowerCase() === normalized));
 }
 
 export function prepareRequestGroups(groups: PreviewProjectGroup[], existingTasks: TaskRow[], edits: Record<string, ReviewProjectEdits>) {

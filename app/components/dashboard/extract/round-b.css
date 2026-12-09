@@ -19,18 +19,9 @@
 .tt-request-progress li { display: flex; gap: 8px; font-size: 13px; color: var(--tt-text-3); }
 .tt-request-progress li[data-state="current"] { color: var(--tt-ai-on-soft); font-weight: 600; }
 .tt-request-progress li[data-state="done"] span { color: var(--tt-success-on-soft); }
-.tt-request-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 250px); align-items: start; gap: 16px; }
-.tt-request-save { position: sticky; top: 12px; }
-.tt-request-review .tt-request-save > .tt-button { width: 100%; }
-.tt-request-review-card .tt-request-client { display: flex; gap: 8px; align-items: center; color: var(--tt-text-2); }
-.tt-request-review-card .tt-disclosure > summary { width: fit-content; color: var(--tt-brand-on-soft); }
 .tt-request-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .tt-request-fields .tt-field { min-width: 0; }
 .tt-request-quote { margin: 0; border-inline-start: 3px solid var(--tt-warning); padding: 8px 10px; background: var(--tt-warning-soft); color: var(--tt-warning-on-soft); border-radius: var(--tt-radius-button); }
-.tt-request-task { border-top: 1px solid var(--tt-divider); padding: 9px 0 0; display: grid; gap: 7px; min-width: 0; }
-.tt-request-task > label { display: flex; align-items: baseline; gap: 7px; font-weight: 600; overflow-wrap: anywhere; }
-.tt-request-task[data-omitted="true"] { color: var(--tt-text-3); }
-.tt-request-task .tt-request-fields { align-items: center; }
 .tt-request-quota-packs { display: grid; gap: 8px; }
 .tt-request-pack-best { color: var(--tt-ai-on-soft); background: var(--tt-ai-soft); border-radius: var(--tt-radius-button); padding: 2px 7px; margin-inline-start: 8px; }
 .tt-update-change { display: grid; gap: 8px; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-card); padding: 12px; background: var(--tt-surface); min-width: 0; }
@@ -64,10 +55,6 @@
 .tt-files-menu > summary { list-style: none; display: flex; }
 .tt-files-menu > summary::-webkit-details-marker { display: none; }
 @media (max-width: 700px) { .tt-client-update-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 750px) {
-  .tt-request-review { grid-template-columns: minmax(0, 1fr); }
-  .tt-request-save { top: auto; bottom: 0; z-index: 2; }
-}
 @media (max-width: 450px) {
   .tt-request-fields { grid-template-columns: minmax(0, 1fr); }
 }
