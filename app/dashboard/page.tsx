@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import DashboardClient from "../components/dashboard-client";
 import { requireDashboardUser } from "@/lib/supabase/requireDashboardUser";
 import { parseDashboardWorkspaceView } from "@/lib/dashboard/workspace-navigation";
@@ -7,13 +8,20 @@ import { createClient } from "@/lib/supabase/server";
 
 type DashboardPageProps = {
   searchParams: Promise<{ view?: string | string[]; taskId?: string | string[]; projectId?: string | string[];
+    checkout?: string | string[]; checkout_id?: string | string[]; order_id?: string | string[];
     updateId?: string | string[]; messageId?: string | string[]; messageLinkId?: string | string[] }>;
 };
 
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const appUser = await requireDashboardUser();
 
-  const { view, taskId, projectId, updateId, messageId, messageLinkId } = await searchParams;
+  const { view, taskId, projectId, updateId, messageId, messageLinkId, checkout, checkout_id, order_id } = await searchParams;
+  if (checkout === "success") {
+    const destination = new URLSearchParams({ checkout });
+    if (typeof checkout_id === "string") destination.set("checkout_id", checkout_id);
+    if (typeof order_id === "string") destination.set("order_id", order_id);
+    redirect("/dashboard/billing?" + destination);
+  }
   const rawView = Array.isArray(view) ? view[0] : view;
   const rawTaskId = Array.isArray(taskId) ? taskId[0] : taskId;
   const parsedTaskId = rawTaskId ? Number(rawTaskId) : NaN;

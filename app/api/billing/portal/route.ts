@@ -1,157 +1,37 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { deploymentCreemMode, isCreemUrl, requestCreem } from "@/lib/billing/creem-api.server";
+import { readSubscriptionEvidence } from "@/lib/billing/creem-evidence.server";
+import { getBillingEntitlement } from "@/lib/billing/entitlement.server";
+import { hasAllowedAppOrigin } from "@/lib/http/app-origin.server";
+import { createClient } from "@/lib/supabase/server";
 import { getPortalUrl } from "./creem-response";
 
-export async function POST() {
+export async function POST(request: Request) {
+  const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
+  if (!hasAllowedAppOrigin(request.headers.get("origin"))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403, headers });
+  }
   try {
-    const cookieStore = await cookies();
+    const supabase = await createClient();
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (error || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
 
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-          setAll(cookiesToSet) {
-            try {
-              cookiesToSet.forEach(({ name, value, options }) => {
-                cookieStore.set(name, value, options);
-              });
-            } catch {
-              // Safe to ignore in route handlers where cookies may be read-only.
-            }
-          },
-        },
-      }
-    );
-
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user?.id || !user.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const entitlement = await getBillingEntitlement(user.id);
+    const product = process.env.CREEM_PRODUCT_ID?.trim();
+    if (!entitlement?.customerId || !entitlement.subscriptionId || !product ||
+        (entitlement.mode !== null && entitlement.mode !== deploymentCreemMode())) {
+      return NextResponse.json({ error: "Billing portal unavailable" }, { status: 403, headers });
     }
-
-    const { data: appUser, error: appUserError } = await supabaseAdmin
-      .from("users")
-      .select(
-        "id,email,plan,subscription_status,creem_customer_id"
-      )
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (appUserError) {
-      console.error("Billing portal user lookup failed");
-      return NextResponse.json(
-        { error: "Failed to load billing account" },
-        { status: 500 }
-      );
+    if (entitlement.mode === null && !await readSubscriptionEvidence(entitlement.subscriptionId, entitlement.customerId, product)) {
+      return NextResponse.json({ error: "Billing portal unavailable" }, { status: 403, headers });
     }
-
-    if (!appUser) {
-      return NextResponse.json(
-        { error: "Billing account not found" },
-        { status: 401 }
-      );
-    }
-
-    const subscriptionStatus =
-      typeof appUser.subscription_status === "string"
-        ? appUser.subscription_status
-        : null;
-    const canManageBilling =
-      appUser.plan === "pro" ||
-      subscriptionStatus === "active" ||
-      subscriptionStatus === "trialing" ||
-      subscriptionStatus === "paid" ||
-      subscriptionStatus === "scheduled_cancel";
-
-    if (!canManageBilling) {
-      return NextResponse.json(
-        { error: "Billing portal is only available for active Pro accounts" },
-        { status: 403 }
-      );
-    }
-
-    if (!appUser.creem_customer_id) {
-      return NextResponse.json(
-        {
-          error:
-            "Billing portal is not available for this account yet. Please contact billing support.",
-        },
-        { status: 409 }
-      );
-    }
-
-    const apiKey = process.env.CREEM_API_KEY?.trim();
-    const rawApiBaseUrl = (
-      process.env.CREEM_API_BASE_URL || "https://api.creem.io"
-    )
-      .trim()
-      .replace(/\/$/, "");
-    const apiBaseUrl = rawApiBaseUrl.endsWith("/v1")
-      ? rawApiBaseUrl.slice(0, -3)
-      : rawApiBaseUrl;
-
-    if (!apiKey) {
-      console.error("Missing CREEM_API_KEY for billing portal");
-      return NextResponse.json(
-        { error: "Billing portal is not configured" },
-        { status: 500 }
-      );
-    }
-
-    const creemResponse = await fetch(
-      `${apiBaseUrl}/v1/customers/billing`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          customer_id: appUser.creem_customer_id,
-        }),
-      }
-    );
-
-    const data = await creemResponse.json().catch(() => null);
-
-    if (!creemResponse.ok) {
-      console.error("CREEM BILLING PORTAL ERROR:", {
-        status: creemResponse.status,
-      });
-
-      return NextResponse.json(
-        { code: "BILLING_PORTAL_UNAVAILABLE", error: "Could not open the billing portal. Please try again." },
-        { status: creemResponse.status }
-      );
-    }
-
-    const url = getPortalUrl(data);
-
-    if (!url) {
-      console.error("Creem billing portal response has no URL");
-
-      return NextResponse.json(
-        { code: "BILLING_PORTAL_UNAVAILABLE", error: "Could not open the billing portal. Please try again." },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ url });
+    const url = getPortalUrl(await requestCreem("customers/billing", { customer_id: entitlement.customerId }));
+    if (!isCreemUrl(url)) throw new Error("Invalid billing portal response");
+    return NextResponse.json({ url }, { headers });
   } catch {
-    console.error("Billing portal request failed");
-
-    return NextResponse.json(
-      { code: "BILLING_PORTAL_UNAVAILABLE", error: "Could not open the billing portal. Please try again." },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      code: "BILLING_PORTAL_UNAVAILABLE",
+      error: "Could not open the billing portal. Please try again.",
+    }, { status: 502, headers });
   }
 }

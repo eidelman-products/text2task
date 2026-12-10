@@ -36,9 +36,11 @@ function useAiUsageState(enabled: boolean) {
     if (!enabled) return;
     void refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener("tt:payment-changed", refresh);
     return () => {
       active.current?.abort();
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("tt:payment-changed", refresh);
     };
   }, [enabled, refresh]);
 

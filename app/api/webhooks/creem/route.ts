@@ -2,6 +2,8 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { schedulePaidConversionAnalytics } from "@/lib/analytics/seo-funnel-events.server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { creemMode, deploymentCreemMode } from "@/lib/billing/creem-api.server";
+import { finalizeVerifiedCredit, verifyCheckout } from "@/lib/billing/checkout-verification.server";
 
 import { getCreditPackProductId, matchesCreditCheckout } from "@/lib/billing/credit-packs.server";
 import { CREDIT_PACKS, isCreditPack } from "@/lib/billing/credit-packs";
@@ -774,11 +776,33 @@ function logWebhookResult({
   console.info("Creem webhook processed:", payload);
 }
 
-async function processWebhook(webhook: NormalizedCreemWebhook) {
+function getSnapshotDetails(payload: unknown, eventType: string) {
+  if (!eventType.startsWith("subscription.") || !isRecord(payload)) return null;
+  const object = getWebhookObject(payload);
+  if (!object) return null;
+  const transaction = getRecordField(object, "last_transaction");
+  const amount = transaction?.amount_paid;
+  const currency = transaction?.currency;
+  const paid = eventType === "subscription.paid" && transaction?.status === "paid" &&
+    typeof amount === "number" && Number.isSafeInteger(amount) && amount >= 0 && amount <= 2147483647 &&
+    typeof currency === "string" && /^[A-Z]{3}$/.test(currency);
+  return {
+    startedAt: parseTimestamp(object.created_at),
+    ...(Object.hasOwn(object, "next_transaction_date")
+      ? { nextChargeAt: parseTimestamp(object.next_transaction_date) } : {}),
+    lastPaymentAmount: paid ? amount : null,
+    lastPaymentCurrency: paid ? currency : null,
+    transactionId: firstBoundedString(MAX_PROVIDER_FIELD_LENGTH, object.last_transaction_id, transaction?.id),
+    orderId: getObjectId(transaction?.order),
+  };
+}
+
+async function processWebhook(webhook: NormalizedCreemWebhook, payload: unknown, mode: "test" | "prod") {
   const { data, error } = await supabaseAdmin.rpc(
-    "process_creem_webhook_event",
+    "process_creem_billing_event",
     {
-      p_provider_event_id: webhook.providerEventId,
+      p_event: {
+        p_provider_event_id: webhook.providerEventId,
       p_event_type: webhook.eventType,
       p_provider_event_created_at: webhook.providerEventCreatedAt,
       p_provider_state_updated_at: webhook.providerStateUpdatedAt,
@@ -787,7 +811,7 @@ async function processWebhook(webhook: NormalizedCreemWebhook) {
       p_subscription_id: webhook.subscriptionId,
       p_customer_id: webhook.customerId,
       p_product_id: webhook.productId,
-      p_environment: webhook.environment,
+      p_environment: mode,
       p_creem_request_id: webhook.creemRequestId,
       p_internal_user_id_candidate: webhook.internalUserId,
       p_action: webhook.action,
@@ -801,6 +825,8 @@ async function processWebhook(webhook: NormalizedCreemWebhook) {
       p_refund_currency: webhook.refundCurrency,
       p_transaction_currency: webhook.transactionCurrency,
       p_reason_code: webhook.reasonCode,
+      },
+      p_details: getSnapshotDetails(payload, webhook.eventType),
     }
   );
 
@@ -852,7 +878,7 @@ function getCreditPayment(payload: unknown, webhookSecret: string, subscriptionP
       return { kind: "ignored" } as const;
     }
 
-    return { kind: "payment", args: {
+    return { kind: "paid", requestId, args: {
       p_order_id: orderId, p_checkout_id: checkoutId, p_transaction_id: transactionId,
       p_refund: false, p_user_id: userId, p_pack: pack, p_purchased_at: purchasedAt,
     } } as const;
@@ -877,7 +903,7 @@ function getCreditPayment(payload: unknown, webhookSecret: string, subscriptionP
   const transactionId = getObjectId(transaction) ?? getObjectId(order?.transaction);
   if (!orderId && !checkoutId && !transactionId) return { kind: "unmatched" } as const;
 
-  return { kind: "payment", args: {
+  return { kind: "refund", args: {
     p_order_id: orderId, p_checkout_id: checkoutId, p_transaction_id: transactionId, p_refund: true,
   } } as const;
 }
@@ -929,15 +955,45 @@ export async function POST(req: NextRequest) {
     return jsonResponse({ error: "Malformed Creem webhook" }, 400);
   }
 
+  let mode: "test" | "prod";
+  try {
+    mode = deploymentCreemMode();
+  } catch {
+    return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
+  }
+  if (isRecord(parsedPayload)) {
+    const object = getWebhookObject(parsedPayload);
+    if (object) {
+      const modes = [
+        getEnvironment(parsedPayload, object),
+        ...[parsedPayload, object, getCheckoutObject(object), getSubscriptionObject(object),
+          getRecordField(object, "order"), getRecordField(object, "transaction"),
+          getRecordField(object, "last_transaction")].flatMap(value => [value?.mode, value?.environment]),
+      ];
+      if (modes.some(value => value != null && creemMode(value) !== mode)) {
+        return jsonResponse({ error: "Invalid Creem mode" }, 400);
+      }
+    }
+  }
+
   const creditPayment = getCreditPayment(parsedPayload, webhookSecret, expectedProductId);
   if (creditPayment) {
     if (creditPayment.kind === "unmatched") {
       return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
     }
-    if (creditPayment.kind === "payment") {
+    if (creditPayment.kind === "paid" || creditPayment.kind === "refund") {
       try {
-        const { data, error } = await supabaseAdmin.rpc("process_ai_credit_payment", creditPayment.args);
-        if (error || !["active", "duplicate", "refunded", "refund_recorded"].includes(data)) {
+        let result;
+        if (creditPayment.kind === "refund") {
+          const { data, error } = await supabaseAdmin.rpc("process_ai_credit_payment", creditPayment.args);
+          if (error) return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
+          result = data;
+        } else {
+          const payment = creditPayment.args;
+          result = await finalizeVerifiedCredit(payment.p_user_id, payment.p_pack, creditPayment.requestId,
+            payment.p_checkout_id, payment.p_order_id, payment.p_transaction_id, payment.p_purchased_at);
+        }
+        if (!["active", "duplicate", "refunded", "refund_recorded"].includes(result)) {
           return jsonResponse({ error: "Failed to process Creem webhook" }, 503);
         }
       } catch {
@@ -957,7 +1013,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await processWebhook(normalized.webhook);
+    const event = normalized.webhook;
+    if (event.action === "sync_checkout" && event.checkoutId && event.internalUserId && event.creemRequestId) {
+      await verifyCheckout({
+        userId: event.internalUserId,
+        id: event.checkoutId,
+        intent: "upgrade_pro",
+        expectedRequestId: event.creemRequestId,
+      });
+    }
+    const result = await processWebhook(event, parsedPayload, mode);
 
     if (!result) {
       return jsonResponse({ error: "Failed to process Creem webhook" }, 500);

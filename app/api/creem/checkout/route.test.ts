@@ -39,7 +39,7 @@ function continueRequest(origin?: string, requestOrigin = productionOrigin) {
 function expectReturnOrigin(origin: string) {
   expect(getOrCreateProCheckout).toHaveBeenLastCalledWith({
     user,
-    successUrl: `${origin}/dashboard?checkout=success`,
+    successUrl: `${origin}/dashboard/billing?checkout=success`,
   });
 }
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
-import CreditPackButtons, { CREDIT_CHECKOUT_BALANCE } from "@/app/components/credit-pack-buttons";
+import { useRouter, useSearchParams } from "next/navigation";
+import CreditPackButtons from "@/app/components/credit-pack-buttons";
 import { Button, Card, ProgressBar } from "@/app/components/ui/primitives";
 import "./billing.css";
-import { showToast } from "@/app/components/ui/toast";
+import { CheckoutPaymentStatus, notifyPaymentChanged } from "@/app/components/dashboard/checkout-payment-status";
 import { useAiUsageSummary } from "@/lib/ai/use-ai-usage-summary";
 import { formatBillingDate } from "@/lib/ai/format-billing-date";
 import RoutedDashboardShell from "@/app/components/dashboard/routed-dashboard-shell";
@@ -16,7 +16,13 @@ type AccountInfo = {
   plan: "free" | "pro";
   hasBillingPortal: boolean;
   renewsAt: string | null;
+  source: "free" | "paid" | "complimentary" | "legacy";
+  status: string | null;
   willEnd: boolean;
+  accessEndsAt: string | null;
+  startedAt: string | null;
+  lastPaymentAmount: number | null;
+  lastPaymentCurrency: string | null;
 };
 
 type BillingRecoveryNotice = {
@@ -25,10 +31,6 @@ type BillingRecoveryNotice = {
 };
 
 function getBillingRecoveryNotice(params: Pick<URLSearchParams, "get">): BillingRecoveryNotice | null {
-
-  if (params.get("credits") === "success") {
-    return { kind: "status", message: "Checkout complete. Your balance updates as soon as payment is confirmed." };
-  }
 
   switch (params.get("checkout_error")) {
     case "checkout_unavailable":
@@ -46,13 +48,6 @@ function getBillingRecoveryNotice(params: Pick<URLSearchParams, "get">): Billing
       break;
   }
 
-  if (params.get("checkout_status") === "pending") {
-    return {
-      message: "Checkout is already being prepared. Wait a moment, then try again.",
-      kind: "status",
-    };
-  }
-
   return null;
 }
 
@@ -61,6 +56,7 @@ export default function BillingPage() {
 }
 
 function BillingContent() {
+  const router = useRouter();
   const params = useSearchParams();
   const recoveryNotice = getBillingRecoveryNotice(params);
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -78,7 +74,7 @@ function BillingContent() {
         });
 
         if (res.status === 401) {
-          window.location.href = "/login";
+          router.replace("/login");
           return;
         }
 
@@ -91,6 +87,12 @@ function BillingContent() {
             hasBillingPortal: Boolean(data.has_billing_portal),
             renewsAt: typeof data.renews_at === "string" ? data.renews_at : null,
             willEnd: Boolean(data.will_end),
+            source: data.source,
+            status: data.subscription_status,
+            accessEndsAt: data.access_ends_at,
+            startedAt: data.started_at,
+            lastPaymentAmount: data.last_payment_amount,
+            lastPaymentCurrency: data.last_payment_currency,
           });
         }
       } catch (error) {
@@ -101,7 +103,9 @@ function BillingContent() {
     }
 
     void loadAccount();
-  }, []);
+    window.addEventListener("tt:payment-changed", loadAccount);
+    return () => window.removeEventListener("tt:payment-changed", loadAccount);
+  }, [router]);
 
   async function startCheckout() {
     if (isCheckoutLoading) return;
@@ -117,7 +121,17 @@ function BillingContent() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data?.error || "Failed to start checkout");
+        if (data?.error === "already_pro") {
+          notifyPaymentChanged();
+          setIsCheckoutLoading(false);
+          return;
+        }
+        if (data?.error === "checkout_in_progress") {
+          window.dispatchEvent(new Event("tt:check-pro-payment"));
+          setIsCheckoutLoading(false);
+          return;
+        }
+        throw new Error("Failed to start checkout");
       }
 
       if (data?.url) {
@@ -152,7 +166,7 @@ function BillingContent() {
       }
 
       if (data?.url) {
-        window.open(data.url, "_blank", "noopener,noreferrer");
+        window.location.assign(data.url);
         setIsPortalLoading(false);
         return;
       }
@@ -166,6 +180,7 @@ function BillingContent() {
   }
 
   const isPro = account?.plan === "pro";
+  const complimentary = account?.source === "complimentary";
   const hasBillingPortal = Boolean(account?.hasBillingPortal);
 
   return (
@@ -174,8 +189,9 @@ function BillingContent() {
         <header><h1 className="tt-heading tt-page-heading">Billing</h1><p>Manage your plan and AI actions.</p></header>
         {recoveryNotice && <p className="tt-billing-notice" role={recoveryNotice.kind === "status" ? "status" : "alert"}>{recoveryNotice.message}</p>}
         {actionError && <p className="tt-billing-notice" role="alert">{actionError}</p>}
-        <BillingUsage account={account} purchaseComplete={params.get("credits") === "success"} planAction={
-          isLoading ? null : hasBillingPortal ? (
+        <CheckoutPaymentStatus />
+        <BillingUsage account={account} planAction={
+          isLoading || complimentary ? null : hasBillingPortal ? (
             <Button variant="secondary" onClick={openBillingPortal} loading={isPortalLoading}>Manage subscription</Button>
           ) : isPro ? <a href="/contact?from=dashboard" className="tt-billing-support tt-focus">Contact billing support</a> : account ? (
             <Button onClick={startCheckout} loading={isCheckoutLoading}>Upgrade to Pro</Button>
@@ -186,32 +202,22 @@ function BillingContent() {
   );
 }
 
-function BillingUsage({ account, purchaseComplete, planAction }: { account: AccountInfo | null; purchaseComplete: boolean; planAction: ReactNode }) {
+function BillingUsage({ account, planAction }: { account: AccountInfo | null; planAction: ReactNode }) {
   const { summary, refresh, hasLoaded } = useAiUsageSummary();
-  useEffect(() => {
-    if (!purchaseComplete) return;
-    const timers = [2000, 5000, 10000].map((delay) => window.setTimeout(() => void refresh(), delay));
-    return () => timers.forEach(window.clearTimeout);
-  }, [purchaseComplete, refresh]);
-  useEffect(() => {
-    if (!purchaseComplete || !summary) return;
-    try {
-      const previous = sessionStorage.getItem(CREDIT_CHECKOUT_BALANCE);
-      if (previous !== null && summary.creditBalance > Number(previous)) {
-        sessionStorage.removeItem(CREDIT_CHECKOUT_BALANCE);
-        showToast(`AI actions added. ${summary.actionsLeft} AI actions left.`, "success");
-      }
-    } catch { /* The credits card shows the live balance when storage is unavailable. */ }
-  }, [purchaseComplete, summary]);
   const plan = account?.plan ?? summary?.plan;
+  const complimentary = (account?.source ?? summary?.source) === "complimentary";
+  const payment = account?.lastPaymentCurrency && account.lastPaymentAmount != null
+    ? new Intl.NumberFormat(undefined, { style: "currency", currency: account.lastPaymentCurrency,
+      currencyDisplay: "code" }).format(account.lastPaymentAmount / 100)
+    : null;
   return <>
     <div className="tt-billing-overview">
       <Card className="tt-billing-panel">
         <div className="tt-billing-plan-title">
-          <h2 className="tt-heading">{plan === "pro" ? "Text2Task Pro" : plan === "free" ? "Text2Task Free" : "Your plan"}</h2>
-          {plan && <strong>{plan === "pro" ? "$12.90 / month" : "$0"}</strong>}
+          <h2 className="tt-heading">{complimentary ? "Pro (complimentary)" : plan === "pro" ? "Text2Task Pro" : plan === "free" ? "Text2Task Free" : "Your plan"}</h2>
+          {plan === "free" && <strong>$0</strong>}
         </div>
-        <p>{plan === "pro" ? "300 AI actions per billing period, plus CSV export." :
+        <p>{complimentary ? "300 AI actions per UTC calendar month, plus CSV export." : plan === "pro" ? "300 AI actions per quota period, plus CSV export." :
           plan === "free" ? "30 lifetime AI actions. Pro includes 300 per billing period and CSV export." : "Loading plan details."}</p>
         {summary ? <div>
           <strong className="tt-billing-balance">{summary.actionsLeft} AI actions left</strong>
@@ -220,9 +226,15 @@ function BillingUsage({ account, purchaseComplete, planAction }: { account: Acco
         </div> : hasLoaded
           ? <Button variant="text" onClick={() => void refresh()}>Refresh AI usage</Button>
           : <p role="status">Loading AI usage…</p>}
-        {plan === "pro" && <p>{account?.renewsAt
-          ? `${account.willEnd ? "Access ends" : "Renews"} ${formatBillingDate(account.renewsAt)}`
-          : "Billing date unavailable"}</p>}
+        {account?.status && <p>{account.willEnd
+          ? account.accessEndsAt ? "Cancels on " + formatBillingDate(account.accessEndsAt) : "Scheduled to cancel"
+          : ["active", "paid"].includes(account.status) ? "Active"
+          : account.status === "trialing" ? "Trialing" : "Payment past due"}</p>}
+        {account?.startedAt && <p>Started {formatBillingDate(account.startedAt)}</p>}
+        {account?.renewsAt && <p>Renews {formatBillingDate(account.renewsAt)}</p>}
+        {complimentary && account?.accessEndsAt && <p>Access ends {formatBillingDate(account.accessEndsAt)}</p>}
+        {summary?.resetAt && <p>Resets {formatBillingDate(summary.resetAt)}</p>}
+        {payment && <p>Last payment {payment}</p>}
         {planAction && <div>{planAction}</div>}
       </Card>
       <Card className="tt-billing-panel">
@@ -233,10 +245,10 @@ function BillingUsage({ account, purchaseComplete, planAction }: { account: Acco
         </div> : <p>{hasLoaded ? "Credit balance unavailable" : "Loading credit balance…"}</p>}
       </Card>
     </div>
-    <div className="tt-billing-panel">
+    {account && !complimentary && <div className="tt-billing-panel">
       <h2 className="tt-heading">Buy more AI actions</h2>
       <p>Credit packs are available on both plans. They last 12 months and are used after your plan allowance. Failed AI actions are free.</p>
-      <CreditPackButtons bestValue cards balance={summary?.creditBalance} />
-    </div>
+      <CreditPackButtons bestValue cards />
+    </div>}
   </>;
 }

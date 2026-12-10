@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCreemReturnUrl } from "@/lib/billing/creem-return-url.server";
-import { createCreemCheckout } from "@/lib/billing/create-creem-checkout";
+import { getOrCreateBillingCheckout } from "@/lib/billing/get-or-create-pro-checkout";
 import { hasAllowedAppOrigin } from "@/lib/http/app-origin.server";
 import { createClient } from "@/lib/supabase/server";
-import { ensureUser } from "@/lib/supabase/ensureUser";
 
 const input = z.strictObject({ pack: z.enum(["credits_100", "credits_300"]) });
 
@@ -25,18 +23,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    await ensureUser({ id: user.id, email: user.email });
-    const checkout = await createCreemCheckout({
-      userId: user.id,
-      email: user.email,
-      requestId: randomUUID(),
+    const checkout = await getOrCreateBillingCheckout({
+      user: { id: user.id, email: user.email },
       successUrl: getCreemReturnUrl(req.nextUrl.origin, "/dashboard/billing?credits=success"),
-      creditPack: parsed.data.pack,
+      intent: parsed.data.pack,
     });
-    if (checkout.ok) {
-      return NextResponse.json({ url: checkout.checkoutUrl }, { headers: { "Cache-Control": "no-store" } });
-    }
-    return NextResponse.json({ error: "checkout_unavailable" }, { status: 503 });
+    const headers = { "Cache-Control": "no-store" };
+    if (checkout.status === "checkout_ready") return NextResponse.json({ url: checkout.checkoutUrl }, { headers });
+    if (checkout.status === "payment_confirmed") return NextResponse.json({ status: "confirmed" }, { headers });
+    if (checkout.status === "creation_in_progress") return NextResponse.json({ status: "pending" }, { status: 202, headers });
+    return NextResponse.json({ error: "checkout_unavailable" }, { status: checkout.status === "already_pro" ? 403 : 503, headers });
   } catch {
     return NextResponse.json({ error: "checkout_unavailable" }, { status: 500 });
   }

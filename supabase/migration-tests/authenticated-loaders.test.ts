@@ -532,3 +532,140 @@ describe("authenticated access after the ownership correction", () => {
       .toEqual(["billing_confirmed", "completed", "requested", "retry_required"].map(stage => ({ stage })));
   });
 });
+
+
+describe("billing entitlement migration", () => {
+  async function billingUser() {
+    const id = randomUUID();
+    await db.query("insert into auth.users (id) values ($1)", [id]);
+    await db.query("insert into public.users (id, email) values ($1, $2)", [id, id + "@example.test"]);
+    return id;
+  }
+
+  async function entitlement(id: string, now = new Date()) {
+    const { rows: [row] } = await asService(tx => tx.query<{ value: Record<string, unknown> }>(
+      "select public.resolve_billing_entitlement($1,$2) as value", [id, now.toISOString()]));
+    return row.value;
+  }
+
+  async function newCheckout() {
+    const id = await billingUser();
+    const suffix = id.slice(0, 12);
+    const { rows: [attempt] } = await asService(tx => tx.query<{
+      attempt_id: string; lease_token: string; creem_request_id: string;
+    }>("select * from public.claim_billing_checkout_attempt($1, 'upgrade_pro')", [id]));
+    const checkout = "ch_" + suffix;
+    const order = "ord_" + suffix;
+    const transaction = "tran_" + suffix;
+    const subscription = "sub_" + suffix;
+    const customer = "cust_" + suffix;
+    const origin = new Date(Date.now() - 60_000).toISOString();
+    const start = new Date(Date.now() - 7200_000).toISOString();
+    const end = new Date(Date.now() + 172800_000).toISOString();
+    const details = {
+      startedAt: origin, nextChargeAt: end, lastPaymentAmount: 1290, lastPaymentCurrency: "USD",
+      transactionId: transaction, orderId: order,
+    };
+    await asService(tx => tx.query("select public.record_creem_checkout($1,$2,$3,$4,'test')", [
+      attempt.attempt_id, attempt.lease_token, checkout, "https://checkout.creem.io/" + checkout,
+    ]));
+    return { id, attempt, checkout, order, transaction, subscription, customer, origin, start, end, details };
+  }
+
+  type Checkout = Awaited<ReturnType<typeof newCheckout>>;
+
+  async function confirm(fixture: Checkout, userId = fixture.id, mode = "test") {
+    const { rows: [row] } = await asService(tx => tx.query<{ value: string }>(
+      "select public.finalize_creem_pro_checkout($1,$2,$3,$4,$5,$6,$7,'prod_pro',$8,$9,$9,'active',$10,$11,$12) as value",
+      [userId, fixture.attempt.creem_request_id, fixture.checkout, fixture.order, fixture.transaction,
+        fixture.subscription, fixture.customer, mode, fixture.origin, fixture.start, fixture.end, fixture.details]));
+    return row.value;
+  }
+
+  async function signed(fixture: Checkout, action: string, status: string, drift: number, withPayment = false) {
+    const timestamp = new Date(Date.parse(fixture.origin) + drift).toISOString();
+    const { rows: [row] } = await asService(tx => tx.query<{ result_processing_status: string }>(
+      "select * from public.process_creem_billing_event($1,$2)", [{
+        p_provider_event_id: "evt_" + randomUUID(), p_event_type: status === "refunded" ? "refund.created" : "subscription." + status,
+        p_provider_event_created_at: timestamp, p_provider_state_updated_at: timestamp, p_subscription_id: fixture.subscription,
+        p_customer_id: fixture.customer, p_creem_request_id: fixture.attempt.creem_request_id,
+        p_internal_user_id_candidate: fixture.id, p_product_id: "prod_pro", p_environment: "test",
+        p_action: action, p_subscription_status: status, p_cancel_at_period_end: status === "scheduled_cancel",
+        p_current_period_start: fixture.start, p_current_period_end: fixture.end,
+      }, withPayment ? fixture.details : null]));
+    return row.result_processing_status;
+  }
+
+  it("resolves an expired grant as Free and keeps private operations off user roles", async () => {
+    const id = await billingUser();
+    const expires = new Date(Date.now() + 86400_000).toISOString();
+    await expect(asOwner(tx => tx.query(
+      "select public.change_complimentary_pro($1,$2,'grant',$3)", [id, owner, expires],
+    ), id)).rejects.toThrow(/permission denied/);
+    const { rows: [grant] } = await asService(tx => tx.query<{ value: boolean }>(
+      "select public.change_complimentary_pro($1,$2,'grant',$3) as value", [id, owner, expires]));
+    expect(grant.value).toBe(true);
+    const active = await entitlement(id);
+    expect(active).toMatchObject({ source: "complimentary", plan: "pro", renewsAt: null, customerId: null });
+    expect(new Date(String(active.periodEnd)).toISOString()).toMatch(/-01T00:00:00\.000Z$/);
+    expect(await entitlement(id, new Date(expires))).toMatchObject({ source: "free", plan: "free", periodEnd: null });
+    const { rows: [audit] } = await db.query<{ count: number }>(
+      "select count(*)::int from text2task_private.complimentary_pro_audit where user_id=$1 and actor_id=$2", [id, owner]);
+    expect(audit.count).toBe(1);
+  });
+
+  it("binds the durable attempt to the user and mode, then uses the verified off-calendar period for quota", async () => {
+    const fixture = await newCheckout();
+    expect(await confirm(fixture, await billingUser())).toBe("rejected");
+    expect(await confirm(fixture, fixture.id, "prod")).toBe("rejected");
+    expect(await confirm(fixture)).toBe("confirmed");
+    expect(await confirm(fixture)).toBe("confirmed");
+    const reset = await entitlement(fixture.id);
+    expect(reset).toMatchObject({ source: "paid", mode: "test", status: "active", lastPaymentAmount: 1290, lastPaymentCurrency: "USD" });
+    expect(new Date(String(reset.periodEnd)).toISOString()).toBe(fixture.end);
+    expect(new Date(String(reset.renewsAt)).toISOString()).toBe(fixture.end);
+    await db.query(
+      "insert into public.ai_action_usage (user_id,request_id,action,plan,units,status,quota_day,reserved_at,expires_at,finished_at) " +
+      "values ($1,$2,'analyze_text','pro',1,'confirmed',current_date,$3::timestamptz,$3::timestamptz + interval '1 minute',now())," +
+      "($1,$4,'analyze_text','pro',1,'confirmed',current_date,$3::timestamptz - interval '1 second',$3::timestamptz + interval '1 minute',now())",
+      [fixture.id, randomUUID(), fixture.start, randomUUID()],
+    );
+    const { rows: [usage] } = await asService(tx => tx.query<{ value: Record<string, unknown> }>(
+      "select public.get_ai_usage_summary($1,30,300) as value", [fixture.id]));
+    expect(usage.value).toMatchObject({ plan: "pro", used: 1, allowance: 300 });
+  });
+
+  it("retains signed lifecycle state after reordered checkout confirmations and resends", async () => {
+    const fixture = await newCheckout();
+    expect(await signed(fixture, "grant_pro", "paid", 1000, true)).toBe("processed");
+    expect(await confirm(fixture)).toBe("confirmed");
+    expect(await signed(fixture, "scheduled_cancel", "scheduled_cancel", 2000)).toBe("processed");
+    expect(await confirm(fixture)).toBe("confirmed");
+    expect(await entitlement(fixture.id)).toMatchObject({ status: "scheduled_cancel", willEnd: true, renewsAt: null });
+    expect(await signed(fixture, "refund_downgrade", "refunded", 3000)).toBe("processed");
+    expect(await confirm(fixture)).toBe("closed");
+    expect(await signed(fixture, "grant_pro", "paid", 5000, true)).toBe("duplicate");
+    expect(await entitlement(fixture.id)).toMatchObject({ source: "free", renewsAt: null });
+  });
+
+  it("applies a preexisting refund before a late credit confirmation and grants a different purchase once", async () => {
+    const id = await billingUser();
+    const { rows: [refund] } = await asService(tx => tx.query<{ value: string }>(
+      "select public.process_ai_credit_payment('ord_refunded',null,'tran_refunded',true) as value"));
+    expect(refund.value).toBe("refund_recorded");
+    async function credit(suffix: string) {
+      const { rows: [result] } = await asService(tx => tx.query<{ value: string }>(
+        "select public.finalize_creem_credit_checkout($1,$2,'credits_100',$3,$4,$5,now(),'test') as value",
+        [id, "legacy-" + suffix, "ch_" + suffix, "ord_" + suffix, "tran_" + suffix],
+      ));
+      return result.value;
+    }
+    expect(await credit("refunded")).toBe("refunded");
+    expect(await credit("refunded")).toBe("refunded");
+    expect(await credit("new_credit")).toBe("active");
+    expect(await credit("new_credit")).toBe("duplicate");
+    const { rows: [usage] } = await asService(tx => tx.query<{ value: Record<string, unknown> }>(
+      "select public.get_ai_usage_summary($1,30,300) as value", [id]));
+    expect(usage.value).toMatchObject({ creditBalance: 100 });
+  });
+});

@@ -1106,7 +1106,7 @@ return <>
     <DuplicateProjectModal isOpen={Boolean(duplicateSaveState)} duplicate={duplicateSaveState?.duplicate || null}
       isSavingAnyway={isSavingDuplicateAnyway} onCancel={cancelDuplicateSave}
       onViewExisting={viewExistingDuplicateProject} onSaveAnyway={saveDuplicateProjectAnyway} />
-    <RequestQuotaDialog notice={quotaNotice} balance={summary?.creditBalance} onClose={() => setQuotaNotice(null)} />
+    <RequestQuotaDialog notice={quotaNotice} complimentary={summary?.source === "complimentary"} onClose={() => setQuotaNotice(null)} />
   </>;
 }
 
