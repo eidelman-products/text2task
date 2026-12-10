@@ -2,6 +2,10 @@ import { z } from "zod";
 
 export const aiUsageSummarySchema = z.object({
   plan: z.enum(["free", "pro"]),
+  source: z.enum(["free", "paid", "complimentary", "legacy"]).optional(),
+  renewsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  accessEndsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  billingMode: z.enum(["prod", "test"]).nullable().optional(),
   used: z.number().int().nonnegative(),
   allowance: z.number().int().positive(),
   resetAt: z.iso.datetime({ offset: true }).nullable(),

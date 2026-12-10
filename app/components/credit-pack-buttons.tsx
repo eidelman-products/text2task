@@ -1,12 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CREDIT_PACKS, type CreditPack } from "@/lib/billing/credit-packs";
 import { Button, Card } from "./ui/primitives";
+import { notifyPaymentChanged } from "./dashboard/checkout-payment-status";
 
-export const CREDIT_CHECKOUT_BALANCE = "tt-credit-checkout-balance";
 
-export default function CreditPackButtons({ bestValue = false, cards = false, balance }: { bestValue?: boolean; cards?: boolean; balance?: number } = {}) {
+
+export default function CreditPackButtons({ bestValue = false, cards = false }: { bestValue?: boolean; cards?: boolean } = {}) {
+  const router = useRouter();
   const [buying, setBuying] = useState<CreditPack | null>(null);
   const [error, setError] = useState("");
 
@@ -21,11 +24,21 @@ export default function CreditPackButtons({ bestValue = false, cards = false, ba
         body: JSON.stringify({ pack }),
       });
       const data: unknown = await response.json();
+      if (response.ok && data && typeof data === "object" && "status" in data) {
+        if (data.status === "pending") {
+          if (cards) window.dispatchEvent(new Event("tt:check-credit-payment"));
+          else router.push("/dashboard/billing?credits=success");
+          setBuying(null);
+          return;
+        }
+        if (data.status === "confirmed") {
+          notifyPaymentChanged();
+          setBuying(null);
+          return;
+        }
+      }
       if (!response.ok || !data || typeof data !== "object" || !("url" in data) || typeof data.url !== "string") {
         throw new Error("Credit checkout unavailable");
-      }
-      if (balance !== undefined) {
-        try { sessionStorage.setItem(CREDIT_CHECKOUT_BALANCE, String(balance)); } catch { /* Checkout can proceed without storage. */ }
       }
       window.location.assign(data.url);
     } catch {

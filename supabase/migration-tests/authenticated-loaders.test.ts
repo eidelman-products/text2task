@@ -532,3 +532,229 @@ describe("authenticated access after the ownership correction", () => {
       .toEqual(["billing_confirmed", "completed", "requested", "retry_required"].map(stage => ({ stage })));
   });
 });
+
+
+describe("billing entitlement migration", () => {
+  async function billingUser() {
+    const id = randomUUID();
+    await db.query("insert into auth.users (id) values ($1)", [id]);
+    await db.query("insert into public.users (id, email) values ($1, $2)", [id, id + "@example.test"]);
+    return id;
+  }
+
+  async function entitlement(id: string, now = new Date()) {
+    const { rows: [row] } = await asService(tx => tx.query<{ value: Record<string, unknown> }>(
+      "select public.resolve_billing_entitlement($1,$2) as value", [id, now.toISOString()]));
+    return row.value;
+  }
+
+  async function newCheckout() {
+    const id = await billingUser();
+    const suffix = id.slice(0, 12);
+    const { rows: [attempt] } = await asService(tx => tx.query<{
+      attempt_id: string; lease_token: string; creem_request_id: string;
+    }>("select * from public.claim_billing_checkout_attempt($1, 'upgrade_pro')", [id]));
+    const checkout = "ch_" + suffix;
+    const order = "ord_" + suffix;
+    const transaction = "tran_" + suffix;
+    const subscription = "sub_" + suffix;
+    const customer = "cust_" + suffix;
+    const origin = new Date(Date.now() - 60_000).toISOString();
+    const start = new Date(Date.now() - 7200_000).toISOString();
+    const end = new Date(Date.now() + 172800_000).toISOString();
+    const details = {
+      startedAt: origin, nextChargeAt: end, lastPaymentAmount: 1290, lastPaymentCurrency: "USD",
+      transactionId: transaction, orderId: order,
+    };
+    await asService(tx => tx.query("select public.record_creem_checkout($1,$2,$3,$4,'test')", [
+      attempt.attempt_id, attempt.lease_token, checkout, "https://checkout.creem.io/" + checkout,
+    ]));
+    return { id, attempt, checkout, order, transaction, subscription, customer, origin, start, end, details };
+  }
+
+  type Checkout = Awaited<ReturnType<typeof newCheckout>>;
+
+  async function confirm(fixture: Checkout, userId = fixture.id, mode = "test") {
+    const { rows: [row] } = await asService(tx => tx.query<{ value: string }>(
+      "select public.finalize_creem_pro_checkout($1,$2,$3,$4,$5,$6,$7,'prod_pro',$8,$9,$9,'active',$10,$11,$12) as value",
+      [userId, fixture.attempt.creem_request_id, fixture.checkout, fixture.order, fixture.transaction,
+        fixture.subscription, fixture.customer, mode, fixture.origin, fixture.start, fixture.end, fixture.details]));
+    return row.value;
+  }
+
+  async function signed(fixture: Checkout, action: string, status: string, drift: number, withPayment = false) {
+    const timestamp = new Date(Date.parse(fixture.origin) + drift).toISOString();
+    const { rows: [row] } = await asService(tx => tx.query<{ result_processing_status: string }>(
+      "select * from public.process_creem_billing_event($1,$2)", [{
+        p_provider_event_id: "evt_" + randomUUID(), p_event_type: status === "refunded" ? "refund.created" : "subscription." + status,
+        p_provider_event_created_at: timestamp, p_provider_state_updated_at: timestamp, p_subscription_id: fixture.subscription,
+        p_customer_id: fixture.customer, p_creem_request_id: fixture.attempt.creem_request_id,
+        p_internal_user_id_candidate: fixture.id, p_product_id: "prod_pro", p_environment: "test",
+        p_action: action, p_subscription_status: status, p_cancel_at_period_end: status === "scheduled_cancel",
+        p_current_period_start: fixture.start, p_current_period_end: fixture.end,
+      }, withPayment ? fixture.details : null]));
+    return row.result_processing_status;
+  }
+
+  it("resolves an expired grant as Free and keeps private operations off user roles", async () => {
+    const id = await billingUser();
+    const expires = new Date(Date.now() + 86400_000).toISOString();
+    await expect(asOwner(tx => tx.query(
+      "select public.change_complimentary_pro($1,$2,'grant',$3)", [id, owner, expires],
+    ), id)).rejects.toThrow(/permission denied/);
+    const { rows: [grant] } = await asService(tx => tx.query<{ value: boolean }>(
+      "select public.change_complimentary_pro($1,$2,'grant',$3) as value", [id, owner, expires]));
+    expect(grant.value).toBe(true);
+    const active = await entitlement(id);
+    expect(active).toMatchObject({ source: "complimentary", plan: "pro", renewsAt: null, customerId: null });
+    expect(new Date(String(active.periodEnd)).toISOString()).toMatch(/-01T00:00:00\.000Z$/);
+    expect(await entitlement(id, new Date(expires))).toMatchObject({ source: "free", plan: "free", periodEnd: null });
+    const { rows: [audit] } = await db.query<{ count: number }>(
+      "select count(*)::int from text2task_private.complimentary_pro_audit where user_id=$1 and actor_id=$2", [id, owner]);
+    expect(audit.count).toBe(1);
+  });
+
+  it("binds the durable attempt to the user and mode, then uses the verified off-calendar period for quota", async () => {
+    const fixture = await newCheckout();
+    expect(await confirm(fixture, await billingUser())).toBe("rejected");
+    expect(await confirm(fixture, fixture.id, "prod")).toBe("rejected");
+    expect(await confirm(fixture)).toBe("confirmed");
+    expect(await confirm(fixture)).toBe("confirmed");
+    const reset = await entitlement(fixture.id);
+    expect(reset).toMatchObject({ source: "paid", mode: "test", status: "active", lastPaymentAmount: 1290, lastPaymentCurrency: "USD" });
+    expect(new Date(String(reset.periodEnd)).toISOString()).toBe(fixture.end);
+    expect(new Date(String(reset.renewsAt)).toISOString()).toBe(fixture.end);
+    await db.query(
+      "insert into public.ai_action_usage (user_id,request_id,action,plan,units,status,quota_day,reserved_at,expires_at,finished_at) " +
+      "values ($1,$2,'analyze_text','pro',1,'confirmed',current_date,$3::timestamptz,$3::timestamptz + interval '1 minute',now())," +
+      "($1,$4,'analyze_text','pro',1,'confirmed',current_date,$3::timestamptz - interval '1 second',$3::timestamptz + interval '1 minute',now())",
+      [fixture.id, randomUUID(), fixture.start, randomUUID()],
+    );
+    const { rows: [usage] } = await asService(tx => tx.query<{ value: Record<string, unknown> }>(
+      "select public.get_ai_usage_summary($1,30,300) as value", [fixture.id]));
+    expect(usage.value).toMatchObject({ plan: "pro", used: 1, allowance: 300 });
+  });
+
+  it("retains signed lifecycle state after reordered checkout confirmations and resends", async () => {
+    const fixture = await newCheckout();
+    expect(await signed(fixture, "grant_pro", "paid", 1000, true)).toBe("processed");
+    expect(await confirm(fixture)).toBe("confirmed");
+    expect(await signed(fixture, "scheduled_cancel", "scheduled_cancel", 2000)).toBe("processed");
+    expect(await confirm(fixture)).toBe("confirmed");
+    expect(await entitlement(fixture.id)).toMatchObject({ status: "scheduled_cancel", willEnd: true, renewsAt: null });
+    expect(await signed(fixture, "refund_downgrade", "refunded", 3000)).toBe("processed");
+    expect(await confirm(fixture)).toBe("closed");
+    expect(await signed(fixture, "grant_pro", "paid", 5000, true)).toBe("duplicate");
+    expect(await entitlement(fixture.id)).toMatchObject({ source: "free", renewsAt: null });
+  });
+
+  describe("checkout attempt expiry", () => {
+    type Claim = {
+      attempt_id: string | null; creem_request_id: string | null; checkout_url: string | null; status: string;
+      lease_token: string | null; should_create_checkout: boolean;
+    };
+    async function claim(id: string) {
+      const { rows: [row] } = await asService(tx => tx.query<Claim>(
+        "select * from public.claim_billing_checkout_attempt($1, 'upgrade_pro')", [id]));
+      return row;
+    }
+    async function age(attemptId: string) {
+      await db.query("update public.billing_checkout_attempts set created_at = created_at - interval '31 minutes', " +
+        "expires_at = now() - interval '1 minute' where id = $1", [attemptId]);
+    }
+    async function attemptState(attemptId: string) {
+      const { rows: [row] } = await db.query<{ status: string; closed: boolean }>(
+        "select status, provider_closed_at is not null as closed from public.billing_checkout_attempts where id = $1", [attemptId]);
+      return row;
+    }
+
+    it("reuses a main-style attempt within 30 minutes and replaces it with a fresh checkout after", async () => {
+      const id = await billingUser();
+      const first = await claim(id);
+      expect(first.should_create_checkout).toBe(true);
+      const url = "https://checkout.creem.io/ch_main" + id.slice(0, 8);
+      const { rows: [completed] } = await asService(tx => tx.query<{ value: boolean }>(
+        "select public.complete_billing_checkout_creation($1,$2,$3) as value", [first.attempt_id, first.lease_token, url]));
+      expect(completed.value).toBe(true);
+      expect(await claim(id)).toMatchObject({ attempt_id: first.attempt_id, status: "checkout_created", checkout_url: url, should_create_checkout: false });
+
+      await age(first.attempt_id!);
+      const fresh = await claim(id);
+      expect(fresh.should_create_checkout).toBe(true);
+      expect(fresh.attempt_id).not.toBe(first.attempt_id);
+      expect(fresh.creem_request_id).not.toBe(first.creem_request_id);
+      expect(await attemptState(first.attempt_id!)).toEqual({ status: "expired", closed: false });
+    });
+
+    it("re-leases a timed-out create without a checkout id, then replaces it after 30 minutes", async () => {
+      const id = await billingUser();
+      const first = await claim(id);
+      expect(await claim(id)).toMatchObject({ attempt_id: first.attempt_id, status: "creating", should_create_checkout: false, lease_token: null });
+
+      await db.query("update public.billing_checkout_attempts set lease_expires_at = now() - interval '1 second' where id = $1", [first.attempt_id]);
+      const released = await claim(id);
+      expect(released).toMatchObject({ attempt_id: first.attempt_id, creem_request_id: first.creem_request_id, should_create_checkout: true });
+      expect(released.lease_token).not.toBe(first.lease_token);
+
+      await age(first.attempt_id!);
+      const fresh = await claim(id);
+      expect(fresh.should_create_checkout).toBe(true);
+      expect(fresh.attempt_id).not.toBe(first.attempt_id);
+      expect(await attemptState(first.attempt_id!)).toEqual({ status: "expired", closed: false });
+    });
+
+    it("never replaces an attempt with a stored checkout id until it is reconciled and closed", async () => {
+      const fixture = await newCheckout();
+      await age(fixture.attempt.attempt_id);
+      expect(await claim(fixture.id)).toMatchObject({
+        attempt_id: fixture.attempt.attempt_id, status: "checkout_created", should_create_checkout: false,
+      });
+      expect(await attemptState(fixture.attempt.attempt_id)).toEqual({ status: "checkout_created", closed: false });
+
+      const { rows: [closed] } = await asService(tx => tx.query<{ value: boolean }>(
+        "select public.close_creem_checkout($1,$2,$3,'test') as value",
+        [fixture.id, fixture.attempt.creem_request_id, fixture.checkout]));
+      expect(closed.value).toBe(true);
+      const fresh = await claim(fixture.id);
+      expect(fresh.should_create_checkout).toBe(true);
+      expect(fresh.attempt_id).not.toBe(fixture.attempt.attempt_id);
+    });
+
+    it("lets a verified late return finalize an attempt the TTL expired", async () => {
+      const id = await billingUser();
+      const first = await claim(id);
+      await age(first.attempt_id!);
+      await claim(id);
+      const suffix = id.slice(0, 12);
+      const start = new Date(Date.now() - 7200_000).toISOString();
+      const end = new Date(Date.now() + 172800_000).toISOString();
+      const paid = new Date(Date.now() - 60_000).toISOString();
+      const { rows: [row] } = await asService(tx => tx.query<{ value: string }>(
+        "select public.finalize_creem_pro_checkout($1,$2,$3,$4,$5,$6,$7,'prod_pro','test',$8,$8,'active',$9,$10,$11) as value",
+        [id, first.creem_request_id, "ch_late" + suffix, "ord_late" + suffix, "tran_late" + suffix,
+          "sub_late" + suffix, "cust_late" + suffix, paid, start, end, {}]));
+      expect(row.value).toBe("confirmed");
+    });
+  });
+
+  it("applies a preexisting refund before a late credit confirmation and grants a different purchase once", async () => {
+    const id = await billingUser();
+    const { rows: [refund] } = await asService(tx => tx.query<{ value: string }>(
+      "select public.process_ai_credit_payment('ord_refunded',null,'tran_refunded',true) as value"));
+    expect(refund.value).toBe("refund_recorded");
+    async function credit(suffix: string) {
+      const { rows: [result] } = await asService(tx => tx.query<{ value: string }>(
+        "select public.finalize_creem_credit_checkout($1,$2,'credits_100',$3,$4,$5,now(),'test') as value",
+        [id, "legacy-" + suffix, "ch_" + suffix, "ord_" + suffix, "tran_" + suffix],
+      ));
+      return result.value;
+    }
+    expect(await credit("refunded")).toBe("refunded");
+    expect(await credit("refunded")).toBe("refunded");
+    expect(await credit("new_credit")).toBe("active");
+    expect(await credit("new_credit")).toBe("duplicate");
+    const { rows: [usage] } = await asService(tx => tx.query<{ value: Record<string, unknown> }>(
+      "select public.get_ai_usage_summary($1,30,300) as value", [id]));
+    expect(usage.value).toMatchObject({ creditBalance: 100 });
+  });
+});

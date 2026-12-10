@@ -79,11 +79,13 @@ describe("POST /api/webhooks/creem - paid_conversion measurement", () => {
 
     expect(response.status).toBe(200);
     expect(rpcMock).toHaveBeenCalledWith(
-      "process_creem_webhook_event",
+      "process_creem_billing_event",
       expect.objectContaining({
-        p_event_type: "subscription.paid",
+        p_event: expect.objectContaining({
+          p_event_type: "subscription.paid",
         p_action: "grant_pro",
-        p_internal_user_id_candidate: USER_ID,
+          p_internal_user_id_candidate: USER_ID,
+        }),
       })
     );
     expect(schedulePaidConversionAnalyticsMock).toHaveBeenCalledWith({
@@ -237,9 +239,9 @@ describe("Creem credit packs", () => {
     rpcMock.mockResolvedValueOnce({ data: "active" }).mockResolvedValueOnce({ data: "duplicate" });
     expect((await POST(buildRequest(paid()))).status).toBe(200);
     expect((await POST(buildRequest(paid("evt_resend")))).status).toBe(200);
-    expect(rpcMock.mock.calls).toEqual(Array.from({ length: 2 }, () => ["process_ai_credit_payment", {
+    expect(rpcMock.mock.calls).toEqual(Array.from({ length: 2 }, () => ["finalize_creem_credit_checkout", {
       p_order_id: "ord_credit", p_checkout_id: "ch_credit", p_transaction_id: "tran_credit",
-      p_refund: false, p_user_id: USER_ID, p_pack: pack, p_purchased_at: "2026-09-13T09:59:00.000Z",
+      p_request_id: requestId, p_mode: "prod", p_user_id: USER_ID, p_pack: pack, p_purchased_at: "2026-09-13T09:59:00.000Z",
     }]));
     expect(schedulePaidConversionAnalyticsMock).not.toHaveBeenCalled();
   });

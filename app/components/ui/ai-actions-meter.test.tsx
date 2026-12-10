@@ -37,7 +37,7 @@ describe("AiActionsMeter", () => {
     expect(screen.getByText("175 AI actions left")).toBeVisible();
     const reset = screen.getByText("Dec 25");
     expect(reset).toHaveAttribute("datetime", pro.resetAt);
-    expect(reset.closest("p")).toHaveTextContent("125 of 300 · renews Dec 25");
+    expect(reset.closest("p")).toHaveTextContent("125 of 300 · Resets Dec 25");
     expect(screen.queryByText(/purchased/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/billing");
   });

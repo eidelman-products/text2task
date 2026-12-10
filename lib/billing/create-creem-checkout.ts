@@ -1,5 +1,7 @@
 import "server-only";
 
+import { creemMode, deploymentCreemMode, isCreemUrl } from "./creem-api.server";
+import { checkoutId } from "./creem-evidence.server";
 import type { CreditPack } from "./credit-packs";
 import { getCreditPackProductId, signCreditCheckout } from "./credit-packs.server";
 
@@ -18,6 +20,7 @@ export type CreateCreemCheckoutResult =
   | {
       ok: true;
       checkoutUrl: string;
+      checkoutId: string;
     }
   | {
       ok: false;
@@ -141,6 +144,8 @@ export async function createCreemCheckout({
         success_url: successUrl,
       }),
       signal: controller.signal,
+      redirect: "error",
+      cache: "no-store",
     });
 
     if (!creemResponse.ok) {
@@ -166,7 +171,9 @@ export async function createCreemCheckout({
     const data = await creemResponse.json().catch(() => null);
     const checkoutUrl = getCheckoutUrl(data);
 
-    if (!isHttpsCheckoutUrl(checkoutUrl)) {
+    const id = checkoutId.safeParse(isRecord(data) ? data.id : null);
+    if (!id.success || !isCreemUrl(checkoutUrl) || !isRecord(data) ||
+        creemMode(data.mode) !== deploymentCreemMode()) {
       return {
         ok: false,
         errorCode: "invalid_provider_response",
@@ -177,6 +184,7 @@ export async function createCreemCheckout({
     return {
       ok: true,
       checkoutUrl,
+      checkoutId: id.data,
     };
   } catch {
     return {

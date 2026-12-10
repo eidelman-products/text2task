@@ -77,7 +77,7 @@ export function aiQuotaErrorResponse(error: unknown, headers?: HeadersInit) {
   const messages = {
     free_lifetime: "You’ve used your Free AI allowance. Add a credit pack or upgrade to Pro to continue.",
     free_suggestions_daily: "You’ve reached today’s Free task suggestion limit. Try again tomorrow or upgrade to Pro.",
-    pro_monthly: "You’ve used your AI allowance for this billing period. Add a credit pack to continue, or wait for it to renew.",
+    pro_monthly: "You’ve used your AI allowance for this period. Your allowance resets at the start of your next quota period.",
   };
   return NextResponse.json({
     success: false,

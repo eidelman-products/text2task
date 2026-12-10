@@ -1,5 +1,6 @@
 import "server-only";
 
+import { deploymentCreemMode } from "@/lib/billing/creem-api.server";
 import { AI_QUOTA_LIMITS } from "@/lib/ai/quota-config.server";
 import { aiUsageSummarySchema } from "@/lib/ai/usage-summary";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -13,7 +14,12 @@ export async function getAiUsageSummary(user: { id: string; email?: string }) {
       p_pro_limit: AI_QUOTA_LIMITS.proMonthly,
     });
     if (error) throw new Error("Could not load AI usage");
-    return data === null ? null : aiUsageSummarySchema.parse(data);
+    if (data === null) return null;
+    const { billingMode, ...summary } = aiUsageSummarySchema.parse(data);
+    if (summary.source === "paid" && billingMode !== deploymentCreemMode()) {
+      return { ...summary, renewsAt: null, accessEndsAt: null };
+    }
+    return summary;
   }
 
   const summary = await read();

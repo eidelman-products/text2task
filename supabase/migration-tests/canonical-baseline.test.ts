@@ -80,6 +80,8 @@ describe("canonical Supabase baseline evidence", () => {
       "20261208175732_harden_project_update_undo.sql",
       "20261209001845_round_c1_share_presentation.sql",
       "20261209001916_round_c1_account_deletion.sql",
+      "20261210132611_billing_entitlements.sql",
+      "20261210161826_billing_checkout_attempt_expiry.sql",
     ]);
   });
 
