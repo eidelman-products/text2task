@@ -30,8 +30,9 @@ function checkout() {
 }
 
 const attempt = {
-  user_id: userId, intent: "upgrade_pro", creem_request_id: "billing-fixture",
+  user_id: userId, intent: "upgrade_pro", status: "checkout_created", creem_request_id: "billing-fixture",
   provider_checkout_id: "ch_fixture", provider_mode: "test", checkout_url: checkout().checkout_url,
+  expires_at: new Date(Date.now() - 3_600_000).toISOString(),
 };
 const transaction = {
   id: "tran_fixture", order: "ord_fixture", mode: "test", type: "invoice", status: "paid", currency: "USD",
@@ -164,5 +165,60 @@ describe("repeat Upgrade", () => {
     fetchMock.mockResolvedValueOnce(Response.json({ ...checkout(), status: "processing" }));
     expect(await getOrCreateProCheckout(input)).toEqual({ status: "creation_in_progress" });
     expect(rpc).not.toHaveBeenCalledWith("claim_billing_checkout_attempt", expect.anything());
+  });
+
+  function outstanding(rows: object[]) {
+    from.mockReturnValue({
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(),
+      maybeSingle: lookup, order: vi.fn().mockResolvedValue({ data: rows }),
+    });
+  }
+
+  function freshCheckout() {
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "resolve_billing_entitlement") return { data: entitlement };
+      if (name === "claim_billing_checkout_attempt") return { data: [{
+        attempt_id: "33333333-3333-4333-8333-333333333333", creem_request_id: "billing-fresh", checkout_url: null,
+        status: "creating", lease_token: "44444444-4444-4444-8444-444444444444", should_create_checkout: true,
+        expires_at: periodEnd,
+      }] };
+      return { data: true };
+    });
+    fetchMock.mockImplementation(async (url, init) => {
+      if (new URL(String(url)).pathname === "/v1/checkouts" && init?.method === "POST") {
+        return Response.json({ id: "ch_fresh", mode: "test", checkout_url: "https://checkout.creem.io/ch_fresh" });
+      }
+      throw new Error("Unexpected provider call");
+    });
+  }
+
+  const expired = new Date(Date.now() - 31 * 60_000).toISOString();
+
+  it("replaces a main-style attempt without a checkout id once its 30-minute TTL has passed", async () => {
+    outstanding([{ ...attempt, provider_checkout_id: null, provider_mode: null, expires_at: expired }]);
+    freshCheckout();
+    expect(await getOrCreateProCheckout(input)).toEqual({ status: "checkout_ready", checkoutUrl: "https://checkout.creem.io/ch_fresh" });
+    expect(rpc).toHaveBeenCalledWith("record_creem_checkout", expect.objectContaining({ p_checkout_id: "ch_fresh" }));
+  });
+
+  it("replaces a timed-out create that never returned a checkout id once its 30-minute TTL has passed", async () => {
+    outstanding([{ ...attempt, status: "creating", provider_checkout_id: null, provider_mode: null, checkout_url: null, expires_at: expired }]);
+    freshCheckout();
+    expect(await getOrCreateProCheckout(input)).toEqual({ status: "checkout_ready", checkoutUrl: "https://checkout.creem.io/ch_fresh" });
+  });
+
+  it("keeps a timed-out create in progress until its TTL passes", async () => {
+    outstanding([{ ...attempt, status: "creating", provider_checkout_id: null, provider_mode: null, checkout_url: null, expires_at: periodEnd }]);
+    expect(await getOrCreateProCheckout(input)).toEqual({ status: "creation_in_progress" });
+    expect(rpc).not.toHaveBeenCalledWith("claim_billing_checkout_attempt", expect.anything());
+  });
+
+  it("reconciles an attempt with a stored checkout id even after its TTL and never opens a second checkout while payment is uncertain", async () => {
+    outstanding([{ ...attempt, expires_at: expired }]);
+    fetchMock.mockResolvedValueOnce(Response.json({ ...checkout(), status: "completed", order: { ...checkout().order, status: "pending" } }));
+    expect(await getOrCreateProCheckout(input)).toEqual({ status: "creation_in_progress" });
+    expect(rpc).not.toHaveBeenCalledWith("claim_billing_checkout_attempt", expect.anything());
+    expect(fetchMock.mock.calls.every(call => call[1]?.method !== "POST")).toBe(true);
   });
 });

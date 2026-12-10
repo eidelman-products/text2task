@@ -648,6 +648,95 @@ describe("billing entitlement migration", () => {
     expect(await entitlement(fixture.id)).toMatchObject({ source: "free", renewsAt: null });
   });
 
+  describe("checkout attempt expiry", () => {
+    type Claim = {
+      attempt_id: string | null; creem_request_id: string | null; checkout_url: string | null; status: string;
+      lease_token: string | null; should_create_checkout: boolean;
+    };
+    async function claim(id: string) {
+      const { rows: [row] } = await asService(tx => tx.query<Claim>(
+        "select * from public.claim_billing_checkout_attempt($1, 'upgrade_pro')", [id]));
+      return row;
+    }
+    async function age(attemptId: string) {
+      await db.query("update public.billing_checkout_attempts set created_at = created_at - interval '31 minutes', " +
+        "expires_at = now() - interval '1 minute' where id = $1", [attemptId]);
+    }
+    async function attemptState(attemptId: string) {
+      const { rows: [row] } = await db.query<{ status: string; closed: boolean }>(
+        "select status, provider_closed_at is not null as closed from public.billing_checkout_attempts where id = $1", [attemptId]);
+      return row;
+    }
+
+    it("reuses a main-style attempt within 30 minutes and replaces it with a fresh checkout after", async () => {
+      const id = await billingUser();
+      const first = await claim(id);
+      expect(first.should_create_checkout).toBe(true);
+      const url = "https://checkout.creem.io/ch_main" + id.slice(0, 8);
+      const { rows: [completed] } = await asService(tx => tx.query<{ value: boolean }>(
+        "select public.complete_billing_checkout_creation($1,$2,$3) as value", [first.attempt_id, first.lease_token, url]));
+      expect(completed.value).toBe(true);
+      expect(await claim(id)).toMatchObject({ attempt_id: first.attempt_id, status: "checkout_created", checkout_url: url, should_create_checkout: false });
+
+      await age(first.attempt_id!);
+      const fresh = await claim(id);
+      expect(fresh.should_create_checkout).toBe(true);
+      expect(fresh.attempt_id).not.toBe(first.attempt_id);
+      expect(fresh.creem_request_id).not.toBe(first.creem_request_id);
+      expect(await attemptState(first.attempt_id!)).toEqual({ status: "expired", closed: false });
+    });
+
+    it("re-leases a timed-out create without a checkout id, then replaces it after 30 minutes", async () => {
+      const id = await billingUser();
+      const first = await claim(id);
+      expect(await claim(id)).toMatchObject({ attempt_id: first.attempt_id, status: "creating", should_create_checkout: false, lease_token: null });
+
+      await db.query("update public.billing_checkout_attempts set lease_expires_at = now() - interval '1 second' where id = $1", [first.attempt_id]);
+      const released = await claim(id);
+      expect(released).toMatchObject({ attempt_id: first.attempt_id, creem_request_id: first.creem_request_id, should_create_checkout: true });
+      expect(released.lease_token).not.toBe(first.lease_token);
+
+      await age(first.attempt_id!);
+      const fresh = await claim(id);
+      expect(fresh.should_create_checkout).toBe(true);
+      expect(fresh.attempt_id).not.toBe(first.attempt_id);
+      expect(await attemptState(first.attempt_id!)).toEqual({ status: "expired", closed: false });
+    });
+
+    it("never replaces an attempt with a stored checkout id until it is reconciled and closed", async () => {
+      const fixture = await newCheckout();
+      await age(fixture.attempt.attempt_id);
+      expect(await claim(fixture.id)).toMatchObject({
+        attempt_id: fixture.attempt.attempt_id, status: "checkout_created", should_create_checkout: false,
+      });
+      expect(await attemptState(fixture.attempt.attempt_id)).toEqual({ status: "checkout_created", closed: false });
+
+      const { rows: [closed] } = await asService(tx => tx.query<{ value: boolean }>(
+        "select public.close_creem_checkout($1,$2,$3,'test') as value",
+        [fixture.id, fixture.attempt.creem_request_id, fixture.checkout]));
+      expect(closed.value).toBe(true);
+      const fresh = await claim(fixture.id);
+      expect(fresh.should_create_checkout).toBe(true);
+      expect(fresh.attempt_id).not.toBe(fixture.attempt.attempt_id);
+    });
+
+    it("lets a verified late return finalize an attempt the TTL expired", async () => {
+      const id = await billingUser();
+      const first = await claim(id);
+      await age(first.attempt_id!);
+      await claim(id);
+      const suffix = id.slice(0, 12);
+      const start = new Date(Date.now() - 7200_000).toISOString();
+      const end = new Date(Date.now() + 172800_000).toISOString();
+      const paid = new Date(Date.now() - 60_000).toISOString();
+      const { rows: [row] } = await asService(tx => tx.query<{ value: string }>(
+        "select public.finalize_creem_pro_checkout($1,$2,$3,$4,$5,$6,$7,'prod_pro','test',$8,$8,'active',$9,$10,$11) as value",
+        [id, first.creem_request_id, "ch_late" + suffix, "ord_late" + suffix, "tran_late" + suffix,
+          "sub_late" + suffix, "cust_late" + suffix, paid, start, end, {}]));
+      expect(row.value).toBe("confirmed");
+    });
+  });
+
   it("applies a preexisting refund before a late credit confirmation and grants a different purchase once", async () => {
     const id = await billingUser();
     const { rows: [refund] } = await asService(tx => tx.query<{ value: string }>(

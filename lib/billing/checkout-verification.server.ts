@@ -15,14 +15,16 @@ export type Verification =
   | { status: "open"; url: string }
   | { status: "pending" | "confirmed" | "closed" | "rejected" };
 
-const attemptFields = "user_id,intent,creem_request_id,provider_checkout_id,provider_mode,checkout_url";
+const attemptFields = "user_id,intent,status,creem_request_id,provider_checkout_id,provider_mode,checkout_url,expires_at";
 const attemptSchema = z.object({
   user_id: z.uuid(),
   intent: z.enum(["upgrade_pro", "credits_100", "credits_300"]),
+  status: z.string(),
   creem_request_id: z.string(),
   provider_checkout_id: checkoutId.nullable(),
   provider_mode: z.enum(["prod", "test"]).nullable(),
   checkout_url: z.string().nullable(),
+  expires_at: z.string(),
 });
 type Attempt = z.infer<typeof attemptSchema>;
 
@@ -47,7 +49,11 @@ export async function findOutstandingCheckouts(userId: string, intents: Checkout
     .or("status.in.(creating,checkout_created),and(status.in.(expired,completed),provider_order_id.is.null,checkout_url.not.is.null)")
     .order("created_at", { ascending: false });
   if (error) throw new Error("Could not load checkout attempts");
-  return z.array(attemptSchema).parse(data);
+  // Matches claim_billing_checkout_attempt: an attempt without a stored provider
+  // checkout id cannot be reconciled, so it only counts until its original TTL.
+  const now = Date.now();
+  return z.array(attemptSchema).parse(data).filter(attempt => attempt.provider_checkout_id !== null ||
+    (["creating", "checkout_created"].includes(attempt.status) && Date.parse(attempt.expires_at) > now));
 }
 
 export async function verifyOutstandingCheckout(attempt: Attempt): Promise<Verification> {
