@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text2Task · Homepage</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#0071FD;text-decoration:none}a:hover{color:#005FE0}
+.btn-primary:hover{background:#005FE0 !important;color:#FFFFFF !important}
+.btn-secondary:hover{border-color:#0071FD !important;color:#0059D1 !important}
+.lift:hover{border-color:#0071FD !important;box-shadow:0 4px 14px rgba(4,24,53,.08);transform:translateY(-1px)}
+.navlink:hover{color:#041835 !important}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #041835; font-size: 15px; background: #FFFFFF">
+
+  <!-- Nav -->
+  <header style="position: sticky; top: 0; z-index: 2; background: rgba(255,255,255,.92); border-bottom: 1px solid #EEF1F6">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 0 32px; height: 64px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap">
+      <img src="/_blob/a78765c44f516694d9cb73577ebe729d" alt="Text2Task" style="height: 26px; width: auto">
+      <nav style="display: flex; gap: 22px; font-size: 14px; font-weight: 500; flex-wrap: wrap">
+        <a class="navlink" href="#how" style="color: #3B4A63">How it works</a>
+        <a class="navlink" href="#features" style="color: #3B4A63">Features</a>
+        <a class="navlink" href="#usecases" style="color: #3B4A63">Use cases</a>
+        <a class="navlink" href="Pricing.dc.html" style="color: #3B4A63">Pricing</a>
+      </nav>
+      <div style="margin-left: auto; display: flex; gap: 10px; align-items: center">
+        <a class="navlink" href="#" style="color: #3B4A63; font-size: 14px; font-weight: 500; padding: 0 8px">Log in</a>
+        <a class="btn-primary" href="#" style="display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: 8px; background: #006DF5; color: #FFFFFF; font-size: 14px; font-weight: 600">Start for free</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section style="background: #F7F8FB; border-bottom: 1px solid #EEF1F6">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 72px 32px 80px; display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 56px; align-items: center">
+      <div style="display: flex; flex-direction: column; gap: 22px">
+        <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #4A2FD6; background: #F0EDFF; border-radius: 999px; padding: 5px 12px">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>
+          For freelancers and small studios
+        </span>
+        <h1 style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 52px; line-height: 1.08; font-weight: 700; letter-spacing: -0.025em">Turn client messages into organized projects. Without retyping.</h1>
+        <p style="margin: 0; font-size: 18px; line-height: 1.55; color: #3B4A63; max-width: 540px">Paste an email or WhatsApp message, or drop a screenshot. Text2Task drafts the project with tasks, deadline, priority and budget, and nothing is saved until you approve it.</p>
+        <div style="display: flex; gap: 12px; flex-wrap: wrap">
+          <a class="btn-primary" href="#demo" style="display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 8px; background: #006DF5; color: #FFFFFF; font-size: 16px; font-weight: 600">Try the live demo
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn-secondary" href="#" style="display: inline-flex; align-items: center; height: 48px; padding: 0 22px; border-radius: 8px; border: 1px solid #E4E8F0; background: #FFFFFF; color: #041835; font-size: 16px; font-weight: 600">Create free workspace</a>
+        </div>
+        <ul style="margin: 0; padding: 0; list-style: none; display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; color: #3B4A63">
+          <li style="display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A150" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>No signup for the demo</li>
+          <li style="display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A150" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>No inbox connection</li>
+          <li style="display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12A150" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>30 free AI actions</li>
+        </ul>
+      </div>
+
+      <!-- Product in action -->
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div style="align-self: flex-start; max-width: 420px; background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 14px 14px 14px 4px; padding: 14px 16px; box-shadow: 0 4px 14px rgba(4,24,53,.06)">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #5F6C84; margin-bottom: 6px">
+            <span style="width: 22px; height: 22px; border-radius: 50%; background: #FDF1E3; color: #9A5B00; display: grid; place-items: center; font-size: 10px; font-weight: 700">M</span>
+            Maya · Sweet Corner Bakery · WhatsApp
+          </div>
+          <p style="margin: 0; font-size: 14px; line-height: 1.5">Hi! Can you update our homepage by Friday? We need the holiday menu, a new hero photo, and the contact form isn't sending emails. Budget is around $900. Thanks!</p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; padding-left: 18px; font-size: 12px; font-weight: 600; color: #4A2FD6">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+          Drafted by AI · you review before saving
+        </div>
+        <div style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 14px; box-shadow: 0 12px 32px rgba(4,24,53,.10); overflow: hidden">
+          <div style="padding: 16px 18px 12px; border-bottom: 1px solid #EEF1F6; display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+              <span style="font-size: 12px; font-weight: 600; color: #5F6C84">Review before saving</span>
+              <span style="font-size: 12px; font-weight: 600; color: #0059D1; background: #EAF3FF; border-radius: 999px; padding: 2px 9px">Existing client</span>
+            </div>
+            <div style="font-family: 'DM Sans', sans-serif; font-size: 19px; font-weight: 700">Sweet Corner Bakery — Homepage update</div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 500">
+              <span style="display: inline-flex; align-items: center; gap: 6px; background: #F7F8FB; border: 1px solid #E4E8F0; border-radius: 6px; padding: 3px 8px"><span style="width: 16px; height: 16px; border-radius: 50%; background: #FDF1E3; color: #9A5B00; display: grid; place-items: center; font-size: 8px; font-weight: 700">SC</span>Sweet Corner Bakery</span>
+              <span style="background: #FFF4E0; color: #8A5300; border-radius: 6px; padding: 3px 8px">Due Fri, Dec 11 · in 2 days</span>
+              <span style="background: #F7F8FB; border: 1px solid #E4E8F0; border-radius: 6px; padding: 3px 8px">Budget $900</span>
+              <span style="background: #FDECEA; color: #B42318; border-radius: 6px; padding: 3px 8px">High priority</span>
+            </div>
+          </div>
+          <div style="padding: 8px 18px">
+            <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #EEF1F6; font-size: 14px"><span style="width: 16px; height: 16px; border-radius: 4px; background: #0071FD; display: grid; place-items: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Add holiday menu section</div>
+            <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #EEF1F6; font-size: 14px"><span style="width: 16px; height: 16px; border-radius: 4px; background: #0071FD; display: grid; place-items: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Replace homepage hero photo</div>
+            <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px"><span style="width: 16px; height: 16px; border-radius: 4px; background: #0071FD; display: grid; place-items: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Fix contact form email delivery</div>
+          </div>
+          <div style="padding: 12px 18px 16px; display: flex; justify-content: flex-end; gap: 10px">
+            <span style="display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #E4E8F0; font-size: 13px; font-weight: 600; color: #3B4A63">Edit</span>
+            <span style="display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 8px; background: #006DF5; color: #FFFFFF; font-size: 13px; font-weight: 600">Save project · 3 tasks</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Live demo -->
+  <section id="demo" style="max-width: 1200px; margin: 0 auto; padding: 88px 32px 40px">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 40px; align-items: start; background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 16px; padding: 36px">
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <span style="font-size: 13px; font-weight: 600; color: #0059D1">Live demo · no signup</span>
+        <h2 style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em">Paste a real client message and see the project it becomes</h2>
+        <p style="margin: 0; color: #3B4A63; line-height: 1.6">Use the sample or your own text. You'll see the draft with tasks, deadline, priority and budget. Nothing is stored unless you create a workspace.</p>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <label for="demo-text" style="font-size: 13px; font-weight: 600">Client message</label>
+        <textarea id="demo-text" style="box-sizing: border-box; width: 100%; height: 150px; resize: vertical; border: 1px solid #E4E8F0; border-radius: 10px; padding: 14px; font: inherit; font-size: 14px; line-height: 1.5; color: #041835">Hi! We need a new homepage for our bookkeeping studio by Friday. Please add a pricing section and a contact form. Budget is about $900.</textarea>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+          <span style="font-size: 12px; color: #5F6C84">142 / 8,000 characters</span>
+          <button class="btn-primary" style="height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #006DF5; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Preview my project</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section id="how" style="max-width: 1200px; margin: 0 auto; padding: 64px 32px">
+    <h2 style="margin: 0 0 8px; font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.02em; text-align: center">The request is already written. Why type it again?</h2>
+    <p style="margin: 0 auto 40px; max-width: 620px; text-align: center; color: #3B4A63; line-height: 1.6">Requests arrive in WhatsApp, email, screenshots and briefs. Text2Task reads them for you, so you only check and approve.</p>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px">
+      <div style="border: 1px solid #E4E8F0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+        <span style="font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: #0059D1">1</span>
+        <h3 style="margin: 0; font-size: 18px; font-family: 'DM Sans', sans-serif">Paste or drop</h3>
+        <p style="margin: 0; color: #3B4A63; line-height: 1.6; font-size: 14px">An email, a WhatsApp message, a note or a screenshot. No inbox to connect.</p>
+      </div>
+      <div style="border: 1px solid #E4E8F0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+        <span style="font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: #0059D1">2</span>
+        <h3 style="margin: 0; font-size: 18px; font-family: 'DM Sans', sans-serif">Review the draft</h3>
+        <p style="margin: 0; color: #3B4A63; line-height: 1.6; font-size: 14px">Tasks, deadline, priority, budget and client, with the source text highlighted next to each decision.</p>
+      </div>
+      <div style="border: 1px solid #E4E8F0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+        <span style="font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: #0059D1">3</span>
+        <h3 style="margin: 0; font-size: 18px; font-family: 'DM Sans', sans-serif">Save and keep going</h3>
+        <p style="margin: 0; color: #3B4A63; line-height: 1.6; font-size: 14px">The project joins your workspace. Later messages become reviewable updates.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" style="background: #F7F8FB; border-top: 1px solid #EEF1F6; border-bottom: 1px solid #EEF1F6">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 80px 32px">
+      <h2 style="margin: 0 0 40px; font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.02em">Everything after the first request</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px">
+        <a class="lift" href="#" style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 12px; padding: 22px; color: #041835; display: flex; flex-direction: column; gap: 12px">
+          <h3 style="margin: 0; font-size: 17px; font-family: 'DM Sans', sans-serif">Client updates, applied with care</h3>
+          <p style="margin: 0; color: #3B4A63; font-size: 14px; line-height: 1.6">Paste the client's follow-up. See each change before it applies, and undo if needed.</p>
+          <span style="align-self: flex-start; font-size: 13px; font-weight: 600; background: #F0EDFF; color: #4A2FD6; border-radius: 6px; padding: 4px 9px">Budget: $650 → $785 (+$135)</span>
+        </a>
+        <a class="lift" href="#" style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 12px; padding: 22px; color: #041835; display: flex; flex-direction: column; gap: 12px">
+          <h3 style="margin: 0; font-size: 17px; font-family: 'DM Sans', sans-serif">Projects that show what's urgent</h3>
+          <p style="margin: 0; color: #3B4A63; font-size: 14px; line-height: 1.6">List and board views, grouped by deadline, with a colour for every client.</p>
+          <span style="align-self: flex-start; font-size: 13px; font-weight: 600; background: #FDECEA; color: #B42318; border-radius: 6px; padding: 4px 9px">1 day overdue</span>
+        </a>
+        <a class="lift" href="#" style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 12px; padding: 22px; color: #041835; display: flex; flex-direction: column; gap: 12px">
+          <h3 style="margin: 0; font-size: 17px; font-family: 'DM Sans', sans-serif">A private link for your client</h3>
+          <p style="margin: 0; color: #3B4A63; font-size: 14px; line-height: 1.6">Share progress and choose exactly what they see. Optional PIN and messages.</p>
+          <span style="align-self: flex-start; font-size: 13px; font-weight: 600; background: #EAF3FF; color: #0059D1; border-radius: 6px; padding: 4px 9px">2 of 3 complete</span>
+        </a>
+        <a class="lift" href="#" style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 12px; padding: 22px; color: #041835; display: flex; flex-direction: column; gap: 12px">
+          <h3 style="margin: 0; font-size: 17px; font-family: 'DM Sans', sans-serif">Work calendar</h3>
+          <p style="margin: 0; color: #3B4A63; font-size: 14px; line-height: 1.6">Project and task deadlines in month and week views.</p>
+        </a>
+        <a class="lift" href="#" style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 12px; padding: 22px; color: #041835; display: flex; flex-direction: column; gap: 12px">
+          <h3 style="margin: 0; font-size: 17px; font-family: 'DM Sans', sans-serif">Files and notes in one place</h3>
+          <p style="margin: 0; color: #3B4A63; font-size: 14px; line-height: 1.6">Attach briefs, assets and links to the project they belong to.</p>
+        </a>
+        <a class="lift" href="#" style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 12px; padding: 22px; color: #041835; display: flex; flex-direction: column; gap: 12px">
+          <h3 style="margin: 0; font-size: 17px; font-family: 'DM Sans', sans-serif">History you can trust</h3>
+          <p style="margin: 0; color: #3B4A63; font-size: 14px; line-height: 1.6">Every change recorded with what changed and when.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Testimonials -->
+  <section style="max-width: 1200px; margin: 0 auto; padding: 80px 32px">
+    <h2 style="margin: 0 0 32px; font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.02em">From people using it every week</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px">
+      <figure style="margin: 0; border: 1px solid #E4E8F0; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+        <blockquote style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 21px; line-height: 1.45; font-weight: 500">[Liam's approved quote from Customer stories: client requests from WhatsApp and email no longer rewritten by hand]</blockquote>
+        <figcaption style="display: flex; align-items: center; gap: 12px">
+          <span style="width: 40px; height: 40px; border-radius: 50%; background: #EAF3FF; color: #0059D1; display: grid; place-items: center; font-weight: 700; font-size: 14px">LM</span>
+          <span style="display: flex; flex-direction: column"><span style="font-weight: 600">Liam M.</span><span style="font-size: 13px; color: #5F6C84">Freelance graphic designer</span></span>
+        </figcaption>
+      </figure>
+      <figure style="margin: 0; border: 1px solid #E4E8F0; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+        <blockquote style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 21px; line-height: 1.45; font-weight: 500">[Kfir's approved quote from Customer stories: clear tasks reviewed before they join a project]</blockquote>
+        <figcaption style="display: flex; align-items: center; gap: 12px">
+          <span style="width: 40px; height: 40px; border-radius: 50%; background: #F0EDFF; color: #4A2FD6; display: grid; place-items: center; font-weight: 700; font-size: 14px">KH</span>
+          <span style="display: flex; flex-direction: column"><span style="font-weight: 600">Kfir H.</span><span style="font-size: 13px; color: #5F6C84">Project manager</span></span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Use cases -->
+  <section id="usecases" style="max-width: 1200px; margin: 0 auto; padding: 0 32px 80px">
+    <h2 style="margin: 0 0 24px; font-family: 'DM Sans', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Made for people who work with clients</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+      <a class="lift" href="#" style="border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px 18px; color: #041835; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Web designers</span><span style="font-size: 13px; color: #5F6C84">Feedback, mobile fixes, copy</span></a>
+      <a class="lift" href="#" style="border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px 18px; color: #041835; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">WordPress freelancers</span><span style="font-size: 13px; color: #5F6C84">Plugins, Elementor, forms</span></a>
+      <a class="lift" href="#" style="border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px 18px; color: #041835; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Graphic designers</span><span style="font-size: 13px; color: #5F6C84">Revision notes, brand assets</span></a>
+      <a class="lift" href="#" style="border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px 18px; color: #041835; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Social media managers</span><span style="font-size: 13px; color: #5F6C84">Posts, captions, approvals</span></a>
+      <a class="lift" href="#" style="border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px 18px; color: #041835; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Project managers</span><span style="font-size: 13px; color: #5F6C84">Scope changes, blockers</span></a>
+      <a class="lift" href="#" style="border: 1px solid #E4E8F0; border-radius: 10px; padding: 16px 18px; color: #041835; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Small agencies</span><span style="font-size: 13px; color: #5F6C84">Website and campaign requests</span></a>
+    </div>
+  </section>
+
+  <!-- Pricing summary -->
+  <section style="background: #F7F8FB; border-top: 1px solid #EEF1F6; border-bottom: 1px solid #EEF1F6">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 80px 32px; display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+        <div>
+          <h2 style="margin: 0 0 8px; font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.02em">Simple pricing</h2>
+          <p style="margin: 0; color: #3B4A63">One AI action = one message, screenshot or client update analysed. Failed actions are free.</p>
+        </div>
+        <a href="Pricing.dc.html" style="font-weight: 600">See full pricing →</a>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px">
+        <div style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 14px; padding: 26px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-weight: 600">Free</span>
+          <span style="font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700">$0</span>
+          <span style="color: #3B4A63; font-size: 14px">30 AI actions, once. The whole workspace included. No card needed.</span>
+          <a class="btn-secondary" href="#" style="margin-top: 8px; display: inline-flex; justify-content: center; align-items: center; height: 42px; border-radius: 8px; border: 1px solid #E4E8F0; color: #041835; font-weight: 600">Create free workspace</a>
+        </div>
+        <div style="background: #FFFFFF; border: 2px solid #0071FD; border-radius: 14px; padding: 25px; display: flex; flex-direction: column; gap: 10px">
+          <span style="display: flex; justify-content: space-between; align-items: center"><span style="font-weight: 600">Pro</span><span style="font-size: 12px; font-weight: 600; color: #0059D1; background: #EAF3FF; border-radius: 999px; padding: 2px 9px">Most popular</span></span>
+          <span style="font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700">$12.90<span style="font-size: 15px; font-weight: 500; color: #5F6C84"> / month</span></span>
+          <span style="color: #3B4A63; font-size: 14px">300 AI actions every billing period, plus CSV export. Cancel anytime.</span>
+          <a class="btn-primary" href="#" style="margin-top: 8px; display: inline-flex; justify-content: center; align-items: center; height: 42px; border-radius: 8px; background: #006DF5; color: #FFFFFF; font-weight: 600">Start Pro</a>
+        </div>
+        <div style="background: #FFFFFF; border: 1px solid #E4E8F0; border-radius: 14px; padding: 26px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-weight: 600">Need more? Action packs</span>
+          <span style="font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700">from $5</span>
+          <span style="color: #3B4A63; font-size: 14px">100 for $5 or 300 for $12, on any plan. Valid 12 months, used after your plan's allowance.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section style="max-width: 820px; margin: 0 auto; padding: 80px 32px">
+    <h2 style="margin: 0 0 24px; font-family: 'DM Sans', sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -0.02em">Questions</h2>
+    <details style="border-top: 1px solid #E4E8F0; padding: 18px 0" open><summary style="font-weight: 600; font-size: 16px">Do I need to connect WhatsApp or Gmail?</summary><p style="margin: 10px 0 0; color: #3B4A63; line-height: 1.6">No. You paste the text or upload a screenshot. Nothing reads your inbox.</p></details>
+    <details style="border-top: 1px solid #E4E8F0; padding: 18px 0"><summary style="font-weight: 600; font-size: 16px">Does it change my projects automatically?</summary></details>
+    <details style="border-top: 1px solid #E4E8F0; padding: 18px 0"><summary style="font-weight: 600; font-size: 16px">Can it read screenshots?</summary></details>
+    <details style="border-top: 1px solid #E4E8F0; padding: 18px 0"><summary style="font-weight: 600; font-size: 16px">How do AI actions and packs work?</summary></details>
+    <details style="border-top: 1px solid #E4E8F0; border-bottom: 1px solid #E4E8F0; padding: 18px 0"><summary style="font-weight: 600; font-size: 16px">Do I still need another project tool?</summary></details>
+  </section>
+
+  <!-- Closing CTA -->
+  <section style="max-width: 1200px; margin: 0 auto; padding: 0 32px 80px">
+    <div style="background: #041835; border-radius: 18px; padding: 56px 40px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+      <h2 style="margin: 0; font-family: 'DM Sans', sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; max-width: 680px">Turn your next client message into a project</h2>
+      <p style="margin: 0; color: #C9D3E3">Start free with 30 AI actions. No credit card.</p>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center">
+        <a class="btn-primary" href="#" style="display: inline-flex; align-items: center; height: 48px; padding: 0 22px; border-radius: 8px; background: #006DF5; color: #FFFFFF; font-size: 16px; font-weight: 600">Create free workspace</a>
+        <a href="#demo" style="display: inline-flex; align-items: center; height: 48px; padding: 0 22px; border-radius: 8px; border: 1px solid #3B4A63; color: #FFFFFF; font-size: 16px; font-weight: 600">Try the live demo</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer style="border-top: 1px solid #EEF1F6">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 40px 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 24px; font-size: 14px">
+      <div style="display: flex; flex-direction: column; gap: 10px"><img src="/_blob/a78765c44f516694d9cb73577ebe729d" alt="Text2Task" style="height: 22px; width: auto; align-self: flex-start"><span style="color: #5F6C84">support@text2task.com</span></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span style="font-weight: 600">Product</span><a href="#how" style="color: #3B4A63">How it works</a><a href="#features" style="color: #3B4A63">Features</a><a href="Pricing.dc.html" style="color: #3B4A63">Pricing</a></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span style="font-weight: 600">Use cases</span><a href="#" style="color: #3B4A63">Web designers</a><a href="#" style="color: #3B4A63">Graphic designers</a><a href="#" style="color: #3B4A63">All use cases</a></div>
+      <div style="display: flex; flex-direction: column; gap: 8px"><span style="font-weight: 600">Legal</span><a href="#" style="color: #3B4A63">Privacy</a><a href="#" style="color: #3B4A63">Terms</a><a href="#" style="color: #3B4A63">Contact</a></div>
+    </div>
+    <div style="max-width: 1200px; margin: 0 auto; padding: 0 32px 32px; font-size: 13px; color: #5F6C84">© 2026 Text2Task</div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":4700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
