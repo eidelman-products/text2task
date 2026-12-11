@@ -4,6 +4,13 @@ import type { User } from "@supabase/supabase-js";
 import type { createClient } from "@/lib/supabase/server";
 
 const SHARE_OWNER_NAME_KEY = "share_owner_display_name";
+// Settings › Account edits this key. It outranks every other metadata name,
+// and a name saved on a link still outranks it.
+export const BUSINESS_NAME_KEY = "business_name";
+
+export function cleanShareOwnerName(value: unknown): string | undefined {
+  return cleanName(value);
+}
 
 function cleanName(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -14,7 +21,7 @@ function cleanName(value: unknown): string | undefined {
 
 export function getSavedShareOwnerName(metadata: Record<string, unknown> | undefined): string | undefined {
   return [
-    metadata?.business_name,
+    metadata?.[BUSINESS_NAME_KEY],
     metadata?.company_name,
     metadata?.display_name,
     metadata?.full_name,

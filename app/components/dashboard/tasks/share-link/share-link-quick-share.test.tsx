@@ -178,6 +178,11 @@ describe("ShareLinkQuickShare - progress preview", () => {
     }));
   });
 
+  it("keeps the name saved on the link ahead of the Settings business name", () => {
+    renderQuickShare({ link: link({ ownerDisplayName: "Name On Link" }), ownerDisplayNameSuggestion: "Studio North" });
+    expect(screen.getByRole("textbox", { name: /your name or business name/i })).toHaveValue("Name On Link");
+  });
+
   it("previews the automatic default grouping when no link/mapping exists yet", () => {
     renderQuickShare({
       project: project([subtask({ id: 1, status: "Done" }), subtask({ id: 2, status: "New" })]),

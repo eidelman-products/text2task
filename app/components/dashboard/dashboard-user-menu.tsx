@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/app/components/ui/primitives";
 import { getAccountDisplayName } from "@/lib/dashboard/account-display-name";
+import { getDashboardRoutedHref } from "@/lib/dashboard/workspace-navigation";
 
 export default function DashboardUserMenu({ email }: { email?: string }) {
   const [open, setOpen] = useState(false);
@@ -50,7 +51,7 @@ export default function DashboardUserMenu({ email }: { email?: string }) {
         <span aria-hidden="true" className="tt-account-avatar">{initials.toUpperCase()}</span>
         <span className="tt-account-name">
           <span dir="auto">{displayName}</span>
-          <small>Account &amp; billing</small>
+          <small>Settings</small>
         </span>
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="m5 7.5 5 5 5-5" />
@@ -58,9 +59,9 @@ export default function DashboardUserMenu({ email }: { email?: string }) {
       </button>
       <div id={panelId} className="tt-account-panel" hidden={!open}>
         {email && <p dir="auto">{email}</p>}
-        <a href="/dashboard/profile" className="tt-button tt-focus" data-variant="text">Profile</a>
-        <a href="/dashboard/billing" className="tt-button tt-focus" data-variant="text">Billing</a>
-        <a href="/contact?from=dashboard" className="tt-button tt-focus" data-variant="text">Contact support</a>
+        <a href={getDashboardRoutedHref("settings")} className="tt-button tt-focus" data-variant="text">Account settings</a>
+        <a href={getDashboardRoutedHref("billing")} className="tt-button tt-focus" data-variant="text">Plan &amp; billing</a>
+        <a href={getDashboardRoutedHref("support")} className="tt-button tt-focus" data-variant="text">Support &amp; feedback</a>
         <Button variant="text" onClick={handleLogout} loading={isLoggingOut}>
           {isLoggingOut ? "Logging out…" : "Logout"}
         </Button>

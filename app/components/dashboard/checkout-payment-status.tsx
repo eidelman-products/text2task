@@ -89,11 +89,19 @@ export function CheckoutPaymentStatus() {
   }, [checkPayment]);
 
   if (state === "idle") return null;
-  return <div className="tt-billing-notice">
-    <p role="status">{state === "confirmed" ? "Payment confirmed." : state === "rejected" ? "We couldn’t verify this checkout for your account."
-      : state === "closed" ? "There is no payment to confirm for this checkout." : "Checking payment"}</p>
-    {state === "pending" && <Button variant="secondary" onClick={() => {
-      if (reference.current) void checkPayment(reference.current);
-    }}>Check payment</Button>}
-  </div>;
+  if (state === "checking" || state === "pending") {
+    return <section className="tt-settings-card tt-payment-check" aria-labelledby="payment-check-title">
+      <h2 id="payment-check-title" className="tt-heading tt-payment-check-title" role="status">
+        <span className="tt-spinner" aria-hidden="true" />Checking your payment…
+      </h2>
+      <p className="tt-settings-text">This usually takes a few seconds. If it takes longer, you can check again. You won&apos;t be charged twice.</p>
+      {state === "pending" && <Button variant="secondary" onClick={() => {
+        if (reference.current) void checkPayment(reference.current);
+      }}>Check again</Button>}
+    </section>;
+  }
+  return <p className="tt-settings-notice" role="status" data-tone={state === "confirmed" ? "success" : undefined}>
+    {state === "confirmed" ? "Payment confirmed." : state === "rejected" ? "We couldn’t verify this checkout for your account."
+      : "There is no payment to confirm for this checkout."}
+  </p>;
 }

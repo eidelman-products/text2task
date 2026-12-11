@@ -20,7 +20,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     const destination = new URLSearchParams({ checkout });
     if (typeof checkout_id === "string") destination.set("checkout_id", checkout_id);
     if (typeof order_id === "string") destination.set("order_id", order_id);
-    redirect("/dashboard/billing?" + destination);
+    redirect("/dashboard/settings/billing?" + destination);
   }
   const rawView = Array.isArray(view) ? view[0] : view;
   const rawTaskId = Array.isArray(taskId) ? taskId[0] : taskId;

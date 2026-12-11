@@ -198,7 +198,7 @@ describe("DashboardSidebarProfile - account and plan", () => {
 
     expect(screen.getByText("alex rivera")).toBeInTheDocument();
     expect(screen.getByText("Free plan")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/settings/billing");
   });
 
   it("shows the Pro badge and hides the upgrade button for a pro plan", () => {
@@ -212,6 +212,6 @@ describe("DashboardSidebarProfile - account and plan", () => {
     );
 
     expect(screen.getByText("Pro plan")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/settings/billing");
   });
 });

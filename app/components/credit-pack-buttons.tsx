@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CREDIT_PACKS, type CreditPack } from "@/lib/billing/credit-packs";
+import { getDashboardRoutedHref } from "@/lib/dashboard/workspace-navigation";
 import { Button, Card } from "./ui/primitives";
 import { notifyPaymentChanged } from "./dashboard/checkout-payment-status";
 
@@ -27,7 +28,7 @@ export default function CreditPackButtons({ bestValue = false, cards = false }: 
       if (response.ok && data && typeof data === "object" && "status" in data) {
         if (data.status === "pending") {
           if (cards) window.dispatchEvent(new Event("tt:check-credit-payment"));
-          else router.push("/dashboard/billing?credits=success");
+          else router.push(getDashboardRoutedHref("billing") + "?credits=success");
           setBuying(null);
           return;
         }
@@ -52,21 +53,25 @@ export default function CreditPackButtons({ bestValue = false, cards = false }: 
       <div className={cards ? "tt-billing-packs" : bestValue ? "tt-request-quota-packs" : "flex flex-wrap gap-2"}>
         {(["credits_100", "credits_300"] as const).map((pack) => {
           const featured = bestValue && pack === "credits_300";
+          const label = `Buy ${CREDIT_PACKS[pack].actions} actions · ${CREDIT_PACKS[pack].price}`;
           const button = <Button
-            variant="secondary"
+            variant={cards && featured ? "primary" : "secondary"}
             loading={buying === pack}
             disabled={buying !== null}
             onClick={() => void buy(pack)}
+            aria-label={cards && buying !== pack ? label : undefined}
           >
-            {buying === pack ? "Opening checkout…" : `Buy ${CREDIT_PACKS[pack].actions} actions · ${CREDIT_PACKS[pack].price}`}
+            {buying === pack ? "Opening checkout…" : cards ? "Buy" : label}
             {!cards && featured && <span className="tt-request-pack-best">Best value</span>}
           </Button>;
-          return cards ? <Card className="tt-billing-pack" key={pack}>
-            <div className="tt-billing-pack-heading">
-              <h3 className="tt-heading">{CREDIT_PACKS[pack].actions} AI actions</h3>
-              {featured && <span className="tt-billing-pack-badge">Best value</span>}
+          return cards ? <Card className="tt-billing-pack" data-featured={featured || undefined} key={pack}>
+            <div>
+              <h3 className="tt-billing-pack-heading">
+                {CREDIT_PACKS[pack].actions} actions
+                {featured && <span className="tt-billing-pack-badge">Best value</span>}
+              </h3>
+              <strong>{CREDIT_PACKS[pack].price}</strong>
             </div>
-            <strong>{CREDIT_PACKS[pack].price}</strong>
             {button}
           </Card> : <div key={pack}>{button}</div>;
         })}
