@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   if (!isProPurchaseIntent(intent)) {
     return withNoStore(
       clearIntent(
-        redirectTo(request, "/dashboard/billing?checkout_error=intent_expired")
+        redirectTo(request, "/dashboard/settings/billing?checkout_error=intent_expired")
       )
     );
   }
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     if (!isHttpsCheckoutUrl(result.checkoutUrl)) {
       return withNoStore(
         clearIntent(
-          redirectTo(request, "/dashboard/billing?checkout_error=checkout_unavailable")
+          redirectTo(request, "/dashboard/settings/billing?checkout_error=checkout_unavailable")
         )
       );
     }
@@ -73,18 +73,18 @@ export async function GET(request: NextRequest) {
   }
 
   if (result.status === "already_pro") {
-    return withNoStore(clearIntent(redirectTo(request, "/dashboard/billing")));
+    return withNoStore(clearIntent(redirectTo(request, "/dashboard/settings/billing")));
   }
 
   if (result.status === "creation_in_progress") {
     return withNoStore(
-      clearIntent(redirectTo(request, "/dashboard/billing?checkout_status=pending"))
+      clearIntent(redirectTo(request, "/dashboard/settings/billing?checkout_status=pending"))
     );
   }
 
   return withNoStore(
     clearIntent(
-      redirectTo(request, "/dashboard/billing?checkout_error=checkout_unavailable")
+      redirectTo(request, "/dashboard/settings/billing?checkout_error=checkout_unavailable")
     )
   );
 }

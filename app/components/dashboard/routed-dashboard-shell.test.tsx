@@ -92,10 +92,11 @@ describe("RoutedDashboardShell", () => {
 
     expect(await screen.findByText("18 AI actions left")).toBeVisible();
     expect(screen.getByText("12 of 30 free · lifetime")).toBeVisible();
-    const trigger = screen.getByRole("button", { name: /Account & billing/i });
+    const trigger = screen.getByRole("button", { name: /Settings/i });
     await userEvent.click(trigger);
-    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/dashboard/profile");
-    expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "Account settings" })).toHaveAttribute("href", "/dashboard/settings");
+    expect(screen.getByRole("link", { name: "Plan & billing" })).toHaveAttribute("href", "/dashboard/settings/billing");
+    expect(screen.getByRole("link", { name: "Support & feedback" })).toHaveAttribute("href", "/dashboard/settings/support");
     expect(screen.getByRole("button", { name: "Logout" })).toBeVisible();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
   });

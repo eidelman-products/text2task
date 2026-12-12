@@ -39,7 +39,7 @@ describe("AiActionsMeter", () => {
     expect(reset).toHaveAttribute("datetime", pro.resetAt);
     expect(reset.closest("p")).toHaveTextContent("125 of 300 · Resets Dec 25");
     expect(screen.queryByText(/purchased/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/settings/billing");
   });
 
   it("keeps the Free upgrade link and drops the extra usage rows", () => {
@@ -47,7 +47,7 @@ describe("AiActionsMeter", () => {
     expect(screen.getByText("20 AI actions left")).toBeVisible();
     expect(screen.getByText("10 of 30 free · lifetime")).toBeVisible();
     expect(screen.queryByText(/purchased|lifetime total|included actions/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/settings/billing");
   });
 
   it.each([
@@ -61,7 +61,7 @@ describe("AiActionsMeter", () => {
     render(<AiActionsMeter summary={summary} />);
     expect(screen.getByText(`${summary.actionsLeft} AI actions left`)).toHaveAttribute("data-state", expected);
     if (expected === "low") {
-      expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/billing");
+      expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/settings/billing");
       expect(screen.queryByRole("link", { name: "Upgrade to Pro" })).not.toBeInTheDocument();
     } else {
       expect(screen.queryByRole("link", { name: "Get more actions" })).not.toBeInTheDocument();
@@ -78,27 +78,55 @@ describe("AiActionsMeter", () => {
   it("shows both Billing actions for exhausted Free accounts", () => {
     render(<AiActionsMeter summary={{ ...free, used: 30, actionsLeft: 0 }} />);
     expect(screen.getByText("No AI actions left")).toHaveAttribute("data-state", "exhausted");
-    expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/billing");
-    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/settings/billing");
+    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/settings/billing");
   });
 
   it("offers credits to exhausted Pro accounts and keeps the progress bar within its max", () => {
     render(<AiActionsMeter summary={{ ...pro, used: 302, actionsLeft: 0 }} variant="expanded" />);
     expect(screen.getByText("No AI actions left")).toHaveAttribute("data-state", "exhausted");
-    expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/settings/billing");
     expect(screen.queryByRole("link", { name: "Upgrade to Pro" })).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("value", "300");
+  });
+
+  it("never shows a Renews line in the sidebar, only Resets", () => {
+    render(<AiActionsMeter summary={{ ...pro, source: "paid", renewsAt: "2026-12-29T12:00:00Z" }} />);
+    expect(screen.getByText(/Resets/)).toBeVisible();
+    expect(screen.queryByText(/Renews/i)).not.toBeInTheDocument();
+  });
+
+  it("labels complimentary Pro with its reset date and no renewal", () => {
+    const complimentary = { ...pro, source: "complimentary" as const, resetAt: "2027-01-01T00:00:00Z" };
+    const { container } = render(<AiActionsMeter summary={complimentary} />);
+    expect(container.querySelector(".tt-meter-detail")).toHaveTextContent("Pro (complimentary) · Resets Jan 1");
+    expect(screen.queryByText(/Renews|Access ends/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/settings/billing");
+  });
+
+  it("shows the complimentary access end only when an expiry exists", () => {
+    render(<AiActionsMeter summary={{ ...pro, source: "complimentary", accessEndsAt: "2027-03-01T00:00:00Z" }} />);
+    expect(screen.getByText("Mar 1").closest("p")).toHaveTextContent("Access ends Mar 1");
+  });
+
+  it("turns the whole meter orange and offers packs when complimentary Pro runs low", () => {
+    const { container } = render(
+      <AiActionsMeter summary={{ ...pro, source: "complimentary", used: 292, actionsLeft: 8 }} />,
+    );
+    expect(container.firstElementChild).toHaveAttribute("data-state", "low");
+    expect(screen.getByText("8 AI actions left")).toHaveAttribute("data-state", "low");
+    expect(screen.getByRole("link", { name: "Get more actions" })).toHaveAttribute("href", "/dashboard/settings/billing");
   });
 
   it("distinguishes loading from an unavailable summary without inventing usage", () => {
     const { rerender } = render(<AiActionsMeter summary={null} plan="free" loading />);
     expect(screen.getByRole("status")).toHaveTextContent("Loading AI usage");
     expect(screen.getByText("Free plan")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "Upgrade to Pro" })).toHaveAttribute("href", "/dashboard/settings/billing");
     rerender(<AiActionsMeter summary={null} plan="pro" />);
     expect(screen.getByRole("status")).toHaveTextContent("Usage unavailable");
     expect(screen.getByText("Pro plan")).toBeVisible();
-    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/billing");
+    expect(screen.getByRole("link", { name: "View billing" })).toHaveAttribute("href", "/dashboard/settings/billing");
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });

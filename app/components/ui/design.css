@@ -343,6 +343,8 @@ html:has(.tt-dialog[open]) { overflow: hidden; }
 }
 .tt-meter[data-variant="expanded"] .tt-meter-balance { font-size: 24px; }
 .tt-meter-balance[data-state="low"] { color: var(--tt-warning-on-soft); }
+.tt-meter[data-state="low"] { border-color: #f5d9a8; background: #fff9ee; }
+.tt-meter-nowrap { white-space: nowrap; }
 .tt-meter-balance[data-state="exhausted"] { color: var(--tt-danger-on-soft); }
 .tt-meter-detail { color: var(--tt-text-2); }
 .tt-meter-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }

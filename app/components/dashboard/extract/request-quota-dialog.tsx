@@ -18,7 +18,7 @@ export function RequestQuotaDialog({ notice, complimentary, onClose }: {
         <CreditPackButtons bestValue /></>}
       {notice.canUpgrade && <div className="tt-round-b-stack">
         <p><strong>Free</strong> · 30 lifetime actions.<br /><strong>Pro</strong> · 300 actions every billing period.</p>
-        <Link href="/dashboard/billing" className="tt-button tt-focus" data-variant="primary">Explore Pro</Link>
+        <Link href="/dashboard/settings/billing" className="tt-button tt-focus" data-variant="primary">Explore Pro</Link>
       </div>}
       <Button variant="text" onClick={onClose}>Close</Button>
     </div>}

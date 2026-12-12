@@ -26,7 +26,7 @@ export const DEFAULT_DASHBOARD_WORKSPACE_VIEW: DashboardWorkspaceView = "dashboa
 /**
  * Dashboard destinations with their own routes.
  */
-export type DashboardRoutedDestination = "calendar" | "billing" | "profile" | "client-updates";
+export type DashboardRoutedDestination = "calendar" | "settings" | "billing" | "support" | "client-updates";
 
 /**
  * What the shared sidebar currently has selected -- either a workspace view
@@ -80,8 +80,9 @@ export function getProjectPageHref(projectId: string | null, taskId?: number, ac
 
 const ROUTED_DESTINATION_HREFS: Record<DashboardRoutedDestination, string> = {
   calendar: "/dashboard/calendar",
-  billing: "/dashboard/billing",
-  profile: "/dashboard/profile",
+  settings: "/dashboard/settings",
+  billing: "/dashboard/settings/billing",
+  support: "/dashboard/settings/support",
   "client-updates": "/dashboard/client-updates",
 };
 

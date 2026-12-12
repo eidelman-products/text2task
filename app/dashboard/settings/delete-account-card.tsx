@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, Input } from "@/app/components/ui/primitives";
+import { Button, Input } from "@/app/components/ui/primitives";
 import { Dialog } from "@/app/components/ui/dialog";
 
 export function DeleteAccountCard() {
@@ -43,10 +43,17 @@ export function DeleteAccountCard() {
     }
   }
 
-  return <Card className="grid gap-3">
-    <h2 className="tt-heading">Delete account</h2>
-    <p>Permanently delete your Text2Task account, workspace, and shared links.</p>
-    <div><Button variant="danger" onClick={() => setOpen(true)}>Delete account</Button></div>
+  return <section className="tt-settings-card" data-tone="danger" aria-labelledby="settings-danger-zone">
+    <div className="tt-settings-card-head"><h2 id="settings-danger-zone" className="tt-heading">Danger zone</h2></div>
+    <div className="tt-settings-card-body">
+      <div className="tt-settings-row">
+        <div>
+          <strong>Delete account</strong>
+          <p className="tt-settings-text">Permanently deletes your workspace, projects, files and share links. Any active subscription is cancelled first. This can&apos;t be undone.</p>
+        </div>
+        <Button variant="danger" onClick={() => setOpen(true)}>Delete account…</Button>
+      </div>
+    </div>
     <Dialog open={open} title="Delete your Text2Task account?" onClose={close} closeDisabled={pending}>
       <form className="grid gap-4" onSubmit={removeAccount}>
         <p>We cancel any active Creem subscription first. Then we delete your sign-in, projects, tasks, clients, files, shared links, and messages.</p>
@@ -60,5 +67,5 @@ export function DeleteAccountCard() {
         </div>
       </form>
     </Dialog>
-  </Card>;
+  </section>;
 }
