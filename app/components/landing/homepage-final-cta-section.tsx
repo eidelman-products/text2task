@@ -3,35 +3,28 @@ import HomepageCtaLink from "./homepage-cta-link.client";
 
 type HomepageFinalCtaSectionProps = Readonly<{
   liveDemoEnabled?: boolean;
+  freeActions: number;
 }>;
-
-const primaryButtonClassName =
-  "mt-7 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-7 text-sm font-bold text-white transition-colors hover:bg-blue-700 hover:text-white focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-4 sm:w-auto";
-const secondaryButtonClassName =
-  "mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-blue-300 bg-white px-7 text-sm font-bold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-4 sm:ml-3 sm:mt-7 sm:w-auto";
 
 export default function HomepageFinalCtaSection({
   liveDemoEnabled = false,
+  freeActions,
 }: HomepageFinalCtaSectionProps) {
   return (
-    <section className="border-y border-blue-100 bg-blue-50/70">
-      <div className="mx-auto max-w-4xl px-6 py-12 text-center sm:py-14 lg:px-8 lg:py-16">
-        <h2 className="homepage-heading text-3xl text-slate-950 sm:text-4xl">
-          Turn your next client message into an organized project—without
-          retyping.
+    <section aria-labelledby="homepage-final-cta-heading" className="mk-container mk-final">
+      <div className="mk-dark">
+        <h2 id="homepage-final-cta-heading" className="mk-h2">
+          Turn your next client message into a project
         </h2>
-        <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-slate-600">
-          Start free with 30 lifetime AI actions included. Review and edit every
-          project before saving.
-        </p>
+        <p>Start free with {freeActions} AI actions. No credit card.</p>
 
-        <div className="sm:flex sm:items-center sm:justify-center">
+        <div className="mk-cta-row">
           <HomepageCtaLink
             href="/signup"
             trackingEvent="final_create_workspace_click"
-            className={primaryButtonClassName}
+            className="mk-btn mk-btn-primary"
           >
-            <span className="text-white">CREATE FREE WORKSPACE</span>
+            Create free workspace
           </HomepageCtaLink>
 
           {liveDemoEnabled ? (
@@ -39,20 +32,16 @@ export default function HomepageFinalCtaSection({
               href="#homepage-live-demo"
               scrollToLiveDemo
               trackingEvent="final_live_demo_click"
-              className={secondaryButtonClassName}
+              className="mk-btn mk-btn-on-dark"
             >
-              TRY THE LIVE DEMO
+              Try the live demo
             </HomepageCtaLink>
           ) : (
-            <Link href="#demo" className={secondaryButtonClassName}>
+            <Link href="#how-it-works" className="mk-btn mk-btn-on-dark">
               See how it works
             </Link>
           )}
         </div>
-
-        <p className="mt-4 text-sm font-semibold text-slate-500">
-          30 lifetime AI actions. No credit card required.
-        </p>
       </div>
     </section>
   );

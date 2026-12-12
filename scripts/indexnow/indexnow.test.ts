@@ -26,10 +26,11 @@ import {
 } from "./url-validator.mjs";
 
 describe("IndexNow public URL inventory", () => {
-  it("loads the current 33 canonical sitemap URLs", async () => {
+  it("loads the current 34 canonical sitemap URLs", async () => {
     const sitemapUrls = await getSitemapUrls();
 
-    expect(sitemapUrls).toHaveLength(33);
+    expect(sitemapUrls).toHaveLength(34);
+    expect(sitemapUrls).toContain("https://www.text2task.com/pricing");
     expect(sitemapUrls).toContain("https://www.text2task.com/");
     expect(sitemapUrls).toContain(
       "https://www.text2task.com/features/email-to-tasks",
@@ -165,7 +166,7 @@ describe("IndexNow URL validation safety", () => {
   it("rejects redirect aliases and asset URLs", async () => {
     const sitemapUrls = await getSitemapUrls();
 
-    expect(validateIndexNowUrl("https://www.text2task.com/pricing", sitemapUrls)).toMatchObject({
+    expect(validateIndexNowUrl("https://www.text2task.com/index.html", sitemapUrls)).toMatchObject({
       ok: false,
       reason: "REDIRECT_ALIAS_REJECTED",
     });
@@ -228,6 +229,18 @@ describe("IndexNow changed-file mapping", () => {
     ).resolves.toMatchObject({
       classification: "ONE_URL",
       candidatePaths: ["/features/email-to-tasks"],
+    });
+  });
+
+  it("maps the pricing page to /pricing, which is now a canonical sitemap URL", async () => {
+    await expect(classifyChangedFile("app/pricing/page.tsx")).resolves.toMatchObject({
+      classification: "ONE_URL",
+      candidatePaths: ["/pricing"],
+    });
+
+    const sitemapUrls = await getSitemapUrls();
+    expect(validateIndexNowUrl("https://www.text2task.com/pricing", sitemapUrls)).toMatchObject({
+      ok: true,
     });
   });
 
@@ -415,6 +428,6 @@ describe("IndexNow request building and submission guards", () => {
     expect(paths.some((entry) => entry.startsWith("/api"))).toBe(false);
     expect(paths.some((entry) => entry.startsWith("/dashboard"))).toBe(false);
     expect(paths.some((entry) => entry.startsWith("/share"))).toBe(false);
-    expect(paths).not.toContain("/pricing");
+    expect(paths).not.toContain("/index.html");
   });
 });

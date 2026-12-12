@@ -18,7 +18,7 @@ const PRIVATE_PREFIXES = [
 
 const ASSET_PREFIXES = ["/_next", "/landing"];
 const ASSET_EXTENSIONS = /\.(?:avif|css|gif|ico|jpeg|jpg|js|json|map|mp4|pdf|png|svg|txt|webp|woff2?)$/i;
-const REDIRECT_ALIASES = new Set(["/pricing", "/index.html"]);
+const REDIRECT_ALIASES = new Set(["/index.html"]);
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 function normalizePathname(pathname) {

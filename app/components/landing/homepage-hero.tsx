@@ -1,50 +1,60 @@
 import Link from "next/link";
 import HomepageCtaLink from "./homepage-cta-link.client";
+import HomepageProductVisual from "./homepage-product-visual";
+import { ArrowRightIcon, CheckIcon, SparkleIcon } from "./marketing-icons";
 
 type HomepageHeroProps = Readonly<{
   liveDemoEnabled?: boolean;
+  freeActions: number;
 }>;
-
-const primaryButtonClassName =
-  "inline-flex min-h-12 items-center justify-center rounded-xl bg-blue-600 px-7 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200";
-const secondaryButtonClassName =
-  "inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-7 py-3 text-sm font-bold text-slate-700 transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-100";
 
 export default function HomepageHero({
   liveDemoEnabled = false,
+  freeActions,
 }: HomepageHeroProps) {
+  const trustItems = [
+    ...(liveDemoEnabled ? ["No signup for the demo"] : []),
+    "No inbox connection",
+    `${freeActions} free AI actions`,
+  ];
+
   return (
-    <section className="overflow-hidden border-b border-slate-200/80 bg-white">
-      <div className="mx-auto max-w-7xl px-4 pb-10 pt-12 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8 lg:pb-14 lg:pt-[4.5rem]">
-        <div className="mx-auto max-w-5xl text-center">
-          <h1 className="homepage-heading text-[2.5rem] text-slate-950 sm:text-[3rem] lg:text-[3.35rem] xl:text-[3.55rem]">
-            Turn client messages into organized projects and tasks—without
-            retyping.
+    <section className="mk-hero" aria-labelledby="homepage-hero-heading">
+      <div className="mk-container mk-hero-grid">
+        <div className="mk-hero-copy">
+          <span className="mk-pill mk-hero-badge" data-tone="ai">
+            <SparkleIcon />
+            For freelancers and small studios
+          </span>
+
+          <h1 id="homepage-hero-heading" className="mk-h1">
+            Turn client messages into organized projects. Without retyping.
           </h1>
 
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-slate-600">
-            Paste an email, WhatsApp message, note, or screenshot. Get a
-            reviewable project draft with tasks, deadlines, priorities, and
-            budget—before anything is saved.
+          <p className="mk-lead">
+            Paste an email or WhatsApp message, or drop a screenshot. Text2Task
+            drafts the project with tasks, deadline, priority and budget, and
+            nothing is saved until you approve it.
           </p>
 
-          <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+          <div className="mk-cta-row">
             {liveDemoEnabled ? (
               <>
                 <HomepageCtaLink
                   href="#homepage-live-demo"
                   scrollToLiveDemo
                   trackingEvent="hero_live_demo_click"
-                  className={primaryButtonClassName}
+                  className="mk-btn mk-btn-primary"
                 >
-                  <span className="text-white">TRY THE LIVE DEMO</span>
+                  Try the live demo
+                  <ArrowRightIcon />
                 </HomepageCtaLink>
                 <HomepageCtaLink
                   href="/signup"
                   trackingEvent="hero_create_workspace_click"
-                  className={secondaryButtonClassName}
+                  className="mk-btn mk-btn-secondary"
                 >
-                  CREATE FREE WORKSPACE
+                  Create free workspace
                 </HomepageCtaLink>
               </>
             ) : (
@@ -52,24 +62,29 @@ export default function HomepageHero({
                 <HomepageCtaLink
                   href="/signup"
                   trackingEvent="hero_create_workspace_click"
-                  className={primaryButtonClassName}
+                  className="mk-btn mk-btn-primary"
                 >
-                  <span className="text-white">CREATE FREE WORKSPACE</span>
+                  Create free workspace
+                  <ArrowRightIcon />
                 </HomepageCtaLink>
-                <Link href="#demo" className={secondaryButtonClassName}>
+                <Link href="#how-it-works" className="mk-btn mk-btn-secondary">
                   See how it works
                 </Link>
               </>
             )}
           </div>
 
-          {liveDemoEnabled ? (
-            <p className="mt-4 text-sm font-semibold text-slate-500">
-              No signup for the demo · No inbox connection · Review before
-              saving
-            </p>
-          ) : null}
+          <ul className="mk-trust" aria-label="Before you start">
+            {trustItems.map((item) => (
+              <li key={item}>
+                <CheckIcon size={16} />
+                {item}
+              </li>
+            ))}
+          </ul>
         </div>
+
+        <HomepageProductVisual />
       </div>
     </section>
   );

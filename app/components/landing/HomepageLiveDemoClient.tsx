@@ -461,126 +461,128 @@ export default function HomepageLiveDemoClient({
     <section
       id="homepage-live-demo"
       className={styles.shell}
-      aria-label="Live preview"
+      aria-labelledby="homepage-live-demo-heading"
     >
-      <div className="mx-auto mb-6 w-full max-w-[640px] text-center">
-        <span className={styles.badge}>LIVE DEMO · NO SIGNUP</span>
-        <h2 className="homepage-heading mt-3 text-2xl text-slate-950 sm:text-[1.75rem]">
-          Try Text2Task live — no signup
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">
-          Paste a client request and see the organized project draft in
-          seconds.
-        </p>
-      </div>
+      <div className={styles.card}>
+        <div className={styles.intro}>
+          <span className={styles.badge}>Live demo · no signup</span>
+          <h2 id="homepage-live-demo-heading" className={styles.heading}>
+            Paste a real client message and see the project it becomes
+          </h2>
+          <p className={styles.introText}>
+            Use the sample or your own text. You&apos;ll see the draft with
+            tasks, deadline, priority and budget.
+          </p>
+        </div>
 
-      <div className={styles.container}>
-        <form className={styles.composer} onSubmit={handleSubmit} noValidate>
-          <div className={styles.inputSurface}>
-            <div className={styles.inputToolbar}>
-              <label className={styles.label} htmlFor={textAreaId}>
-                Client message
-              </label>
-              <button
-                type="button"
-                className={styles.anotherExampleButton}
-                disabled={isInteractionDisabled}
-                onClick={handleAnotherExample}
-              >
-                Try another example
-              </button>
-            </div>
-            <textarea
-              ref={textAreaRef}
-              id={textAreaId}
-              data-homepage-live-demo-input=""
-              className={styles.textarea}
-              value={text}
-              onChange={(event) => handleTextChange(event.target.value)}
-              aria-describedby={`${helpTextId} ${countTextId}`}
-              aria-invalid={isTextError}
-              disabled={isInteractionDisabled}
-              maxLength={TEXT_INPUT_MAX_CHARACTERS}
-              placeholder="Paste a client request here…"
-              rows={7}
-            />
-            <div className={styles.fieldMeta}>
-              <p
-                id={countTextId}
-                className={
-                  characterCount > TEXT_INPUT_MAX_CHARACTERS
-                    ? styles.counterOverLimit
-                    : styles.counter
-                }
-              >
-                {characterCount}/{TEXT_INPUT_MAX_CHARACTERS}
-              </p>
-            </div>
-
-            <div ref={turnstileContainerRef} className={styles.challengeMount} />
-
-            {statusCopy !== null ? (
-              <div
-                id={statusTextId}
-                className={styles.status}
-                role="status"
-                aria-live="polite"
-              >
-                <p className={styles.statusTitle}>{statusCopy.title}</p>
-                <p className={styles.statusText}>{statusCopy.body}</p>
-              </div>
-            ) : null}
-
-            {reviewOpenedCopy !== null ? (
-              <div
-                id={statusTextId}
-                className={styles.status}
-                role="status"
-                aria-live="polite"
-              >
-                <p className={styles.statusTitle}>{reviewOpenedCopy.title}</p>
-                <p className={styles.statusText}>{reviewOpenedCopy.body}</p>
-              </div>
-            ) : null}
-
-            {errorCopy !== null ? (
-              <div
-                ref={alertRef}
-                className={styles.error}
-                role="alert"
-                tabIndex={-1}
-              >
-                <p className={styles.errorTitle}>{errorCopy.title}</p>
-                <p className={styles.errorText}>{errorCopy.body}</p>
-              </div>
-            ) : null}
-
-            <div className={styles.actions}>
-              <p id={helpTextId} className={styles.actionHelper}>
-                {isReviewOpened
-                  ? "This browser session has used its temporary preview."
-                  : "Paste from email, WhatsApp, notes, or a project brief."}
-              </p>
-              {state.status === "review_opened" ? (
+        <div className={styles.container}>
+          <form className={styles.composer} onSubmit={handleSubmit} noValidate>
+            <div className={styles.inputSurface}>
+              <div className={styles.inputToolbar}>
+                <label className={styles.label} htmlFor={textAreaId}>
+                  Client message
+                </label>
                 <button
                   type="button"
-                  className={styles.primaryButton}
-                  onClick={() => openExistingReview(state.reviewUrl)}
-                >
-                  Open preview again
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className={styles.primaryButton}
+                  className={styles.anotherExampleButton}
                   disabled={isInteractionDisabled}
+                  onClick={handleAnotherExample}
                 >
-                  {isWorking ? "Creating preview..." : "Preview my project"}
+                  Try another example
                 </button>
-              )}
+              </div>
+              <textarea
+                ref={textAreaRef}
+                id={textAreaId}
+                data-homepage-live-demo-input=""
+                className={styles.textarea}
+                value={text}
+                onChange={(event) => handleTextChange(event.target.value)}
+                aria-describedby={`${helpTextId} ${countTextId}`}
+                aria-invalid={isTextError}
+                disabled={isInteractionDisabled}
+                maxLength={TEXT_INPUT_MAX_CHARACTERS}
+                placeholder="Paste a client request here…"
+                rows={7}
+              />
+              <div className={styles.fieldMeta}>
+                <p
+                  id={countTextId}
+                  className={
+                    characterCount > TEXT_INPUT_MAX_CHARACTERS
+                      ? styles.counterOverLimit
+                      : styles.counter
+                  }
+                >
+                  {characterCount}/{TEXT_INPUT_MAX_CHARACTERS}
+                </p>
+              </div>
+  
+              <div ref={turnstileContainerRef} className={styles.challengeMount} />
+  
+              {statusCopy !== null ? (
+                <div
+                  id={statusTextId}
+                  className={styles.status}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p className={styles.statusTitle}>{statusCopy.title}</p>
+                  <p className={styles.statusText}>{statusCopy.body}</p>
+                </div>
+              ) : null}
+  
+              {reviewOpenedCopy !== null ? (
+                <div
+                  id={statusTextId}
+                  className={styles.status}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p className={styles.statusTitle}>{reviewOpenedCopy.title}</p>
+                  <p className={styles.statusText}>{reviewOpenedCopy.body}</p>
+                </div>
+              ) : null}
+  
+              {errorCopy !== null ? (
+                <div
+                  ref={alertRef}
+                  className={styles.error}
+                  role="alert"
+                  tabIndex={-1}
+                >
+                  <p className={styles.errorTitle}>{errorCopy.title}</p>
+                  <p className={styles.errorText}>{errorCopy.body}</p>
+                </div>
+              ) : null}
+  
+              <div className={styles.actions}>
+                <p id={helpTextId} className={styles.actionHelper}>
+                  {isReviewOpened
+                    ? "This browser session has used its temporary preview."
+                    : "Paste from email, WhatsApp, notes, or a project brief."}
+                </p>
+                {state.status === "review_opened" ? (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={() => openExistingReview(state.reviewUrl)}
+                  >
+                    Open preview again
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className={styles.primaryButton}
+                    disabled={isInteractionDisabled}
+                  >
+                    {isWorking ? "Creating preview..." : "Preview my project"}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </section>
   );

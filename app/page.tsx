@@ -8,9 +8,7 @@ import HomepageFinalCtaSection from "./components/landing/homepage-final-cta-sec
 import HomepageHero from "./components/landing/homepage-hero";
 import HomepagePostExtractionSection from "./components/landing/homepage-post-extraction-section";
 import HomepagePricingSection from "./components/landing/homepage-pricing-section";
-import HomepageTrustStrip from "./components/landing/homepage-trust-strip";
 import HomepageUseCasesSection from "./components/landing/homepage-use-cases-section";
-import HomepageWhySection from "./components/landing/homepage-why-section";
 import LandingFooter from "./components/landing/landing-footer";
 import LandingHeader from "./components/landing/landing-header";
 import {
@@ -26,6 +24,7 @@ import {
   absoluteUrl,
 } from "./lib/site-config";
 import { HOMEPAGE_DEMO_CONFIG } from "@/lib/homepage-demo/config.server";
+import { getMarketingPricing } from "@/lib/billing/marketing-pricing.server";
 
 const homepageTitle = "Turn Client Messages Into Projects and Tasks";
 const homepageDescription =
@@ -155,29 +154,36 @@ export default function HomePage() {
       ? { turnstileSiteKey: homepageDemoTurnstileSiteKey }
       : null;
   const homepageLiveDemoEnabled = homepageDemoLiveDemo !== null;
+  const pricing = getMarketingPricing();
 
   return (
-    <div className="min-h-screen bg-white">
-      <LandingHeader />
+    <div className="mk min-h-screen">
+      <LandingHeader sticky />
 
       <main>
         <JsonLd id="homepage-entity-graph-jsonld" data={structuredData} />
 
-        <HomepageHero liveDemoEnabled={homepageLiveDemoEnabled} />
+        <HomepageHero
+          liveDemoEnabled={homepageLiveDemoEnabled}
+          freeActions={pricing.freeActions}
+        />
         {homepageDemoLiveDemo ? (
-          <HomepageLiveDemoClient
-            turnstileSiteKey={homepageDemoLiveDemo.turnstileSiteKey}
-          />
+          <div id="demo">
+            <HomepageLiveDemoClient
+              turnstileSiteKey={homepageDemoLiveDemo.turnstileSiteKey}
+            />
+          </div>
         ) : null}
-        <HomepageTrustStrip />
-        <HomepageCustomerStoriesSection />
         <HomepageDemoSection />
-        <HomepageWhySection />
         <HomepagePostExtractionSection />
+        <HomepageCustomerStoriesSection />
         <HomepageUseCasesSection />
-        <HomepagePricingSection />
-        <HomepageFaqSection />
-        <HomepageFinalCtaSection liveDemoEnabled={homepageLiveDemoEnabled} />
+        <HomepagePricingSection pricing={pricing} />
+        <HomepageFaqSection pricing={pricing} />
+        <HomepageFinalCtaSection
+          liveDemoEnabled={homepageLiveDemoEnabled}
+          freeActions={pricing.freeActions}
+        />
       </main>
 
       <LandingFooter />
