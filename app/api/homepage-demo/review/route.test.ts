@@ -126,7 +126,11 @@ beforeEach(() => {
   });
   getReviewDraftMock
     .mockReset()
-    .mockResolvedValue({ trialId: "trial-1", draftId: DRAFT_ID });
+    .mockImplementation(async () => ({
+      trialId: "trial-1",
+      draftId: DRAFT_ID,
+      expiresAt: new Date(Date.now() + 420_000),
+    }));
   createPublicReviewPayloadMock.mockReset().mockReturnValue(DRAFT_PAYLOAD);
   logAnalyticsEventSafeMock.mockReset().mockResolvedValue(true);
 });
@@ -137,6 +141,7 @@ describe("POST /api/homepage-demo/review - review_ready", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("X-Demo-TTL-Seconds")).toBe("420");
     expect(body).toEqual({ code: "review_ready", draft: DRAFT_PAYLOAD });
   });
 
@@ -371,6 +376,7 @@ describe("POST /api/homepage-demo/review - demo_review_viewed (Phase 1B)", () =>
   it("a different draft produces a different idempotency key (no cross-draft collision)", async () => {
     getReviewDraftMock.mockResolvedValueOnce({
       trialId: "trial-1",
+      expiresAt: new Date(Date.now() + 420_000),
       draftId: DRAFT_ID,
     });
     await POST(buildRequest());
@@ -381,6 +387,7 @@ describe("POST /api/homepage-demo/review - demo_review_viewed (Phase 1B)", () =>
     logAnalyticsEventSafeMock.mockClear();
     getReviewDraftMock.mockResolvedValueOnce({
       trialId: "trial-2",
+      expiresAt: new Date(Date.now() + 420_000),
       draftId: "55555555-5555-4555-8555-555555555555",
     });
     await POST(buildRequest());

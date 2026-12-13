@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -8,11 +9,13 @@ import {
   HOMEPAGE_DEMO_CLAIM_LOGIN_PATH,
 } from "@/lib/auth/homepage-demo-auth-intent";
 
-import HomepageDemoReviewPanel, {
+import { Button } from "@/app/components/ui/primitives";
+import HomepageDemoReviewPanel from "./HomepageDemoReviewPanel";
+import {
   type HomepageDemoPublicReviewDraft,
   type HomepageDemoPublicReviewSubtask,
   type HomepageDemoReviewPriority,
-} from "./HomepageDemoReviewPanel";
+} from "@/lib/homepage-demo/draft-display";
 import styles from "./homepage-demo-review.module.css";
 
 const REVIEW_PAGE_PATH = "/homepage-demo/review";
@@ -29,14 +32,19 @@ const MAX_POLL_ELAPSED_MS = 75_000;
 type ReviewState =
   | { status: "waiting_for_extraction" }
   | { status: "loading_review" }
-  | { status: "review_ready"; draft: HomepageDemoPublicReviewDraft }
+  | Extract<ReviewApiResult, { status: "review_ready" }>
   | { status: "review_unavailable" }
   | { status: "review_expired" }
   | { status: "temporarily_unavailable" }
   | { status: "network_error" };
 
 export type ReviewApiResult =
-  | { status: "review_ready"; draft: HomepageDemoPublicReviewDraft }
+  | {
+      status: "review_ready";
+      draft: HomepageDemoPublicReviewDraft;
+      expiresAt: number | null;
+      minutes: number | null;
+    }
   | { status: "review_not_ready"; observedAt: number }
   | { status: "review_unavailable" }
   | { status: "review_expired" }
@@ -368,9 +376,17 @@ export async function parseReviewApiResponse(response: Response): Promise<Review
 
     const draft = parseDraft(body.draft);
 
-    return draft === null
-      ? { status: "temporarily_unavailable" }
-      : { status: "review_ready", draft };
+    if (!draft) return { status: "temporarily_unavailable" };
+
+    const seconds = Number(response.headers.get("X-Demo-TTL-Seconds") ?? NaN);
+    const ttl = Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : null;
+    if (ttl === 0) return { status: "review_expired" };
+    return {
+      status: "review_ready",
+      draft,
+      expiresAt: ttl === null ? null : Date.now() + ttl * 1000,
+      minutes: ttl === null ? null : Math.ceil(ttl / 60),
+    };
   }
 
   if (response.status === 202) {
@@ -650,7 +666,7 @@ export default function HomepageDemoReviewClient() {
 
       if (result.status === "review_ready") {
         setRetryInProgress(false);
-        setState({ status: "review_ready", draft: result.draft });
+        setState(result);
         return;
       }
 
@@ -774,146 +790,147 @@ export default function HomepageDemoReviewClient() {
     }
   }, [state.status]);
 
-  if (state.status === "review_ready") {
-    const preparingDestination =
-      authPreparationState.status === "preparing"
-        ? authPreparationState.destination
-        : null;
-    const isPreparing = preparingDestination !== null;
-    const notice = (
-      <div className={styles.previewNotice}>
-        <p className={styles.previewNoticeLabel}>Temporary preview</p>
-        <p className={styles.previewNoticeText}>
-          This is a temporary preview. Save it to your workspace to keep the
-          project and tasks.
-        </p>
-      </div>
-    );
-    const footer = (
-      <div className={styles.previewFooter}>
-        <div className={styles.actionRow} aria-label="Review actions">
-          <button
-            type="button"
-            className={styles.primaryAction}
-            onClick={() => {
-              void prepareClaimAndNavigate("signup");
-            }}
-            disabled={isPreparing}
-          >
-            {preparingDestination === "signup"
-              ? "Preparing save..."
-              : "Save project free"}
-          </button>
-          <button
-            type="button"
-            className={styles.secondaryAction}
-            onClick={() => {
-              void prepareClaimAndNavigate("login");
-            }}
-            disabled={isPreparing}
-          >
-            {preparingDestination === "login"
-              ? "Preparing login..."
-              : "Already have an account? Log in"}
-          </button>
-          <Link href="/" prefetch={false} className={styles.secondaryAction}>
-            Back to homepage
-          </Link>
-        </div>
-        <p className={styles.conversionMicrocopy}>
-          30 lifetime AI actions included. No credit card required.
-        </p>
-        {authPreparationState.status === "preparing" ? (
-          <p className={styles.statusText} role="status" aria-live="polite">
-            Preparing your project...
-          </p>
-        ) : null}
-        {authPreparationState.status === "temporarily_unavailable" ? (
-          <p className={styles.statusText} role="alert">
-            We couldn&apos;t prepare your project. Please try again.
-          </p>
-        ) : null}
-      </div>
-    );
+  useEffect(() => {
+    if (state.status !== "review_ready" || state.expiresAt === null) return;
+    const expiresAt = state.expiresAt;
+    const remaining = expiresAt - Date.now();
+    const timer = window.setTimeout(() => {
+      const minutes = Math.ceil((expiresAt - Date.now()) / 60_000);
+      setState(current => {
+        if (current !== state) return current;
+        return minutes > 0 ? { ...state, minutes } : { status: "review_expired" };
+      });
+    }, remaining <= 0 ? 0 : remaining % 60_000 || 60_000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
-    return (
-      <div ref={focusTargetRef} tabIndex={-1} className={styles.focusRegion}>
-        <HomepageDemoReviewPanel
-          draft={state.draft}
-          notice={notice}
-          footer={footer}
-        />
-      </div>
-    );
-  }
-
-  if (state.status === "waiting_for_extraction") {
-    return (
-      <section className={styles.statusCard} aria-live="polite">
-        <p className={styles.kicker}>Waiting</p>
-        <h2 className={styles.statusTitle}>Waiting for your draft</h2>
-        <p className={styles.statusText}>
-          This page will open the review when a temporary draft is ready in this browser session.
-        </p>
-        <div className={styles.actionRow}>
-          <Link href="/" prefetch={false} className={styles.secondaryAction}>
-            Back to homepage
-          </Link>
-        </div>
-      </section>
-    );
-  }
-
-  if (state.status === "loading_review") {
-    return (
-      <section className={styles.statusCard} role="status" aria-live="polite">
-        <p className={styles.kicker}>Loading</p>
-        <h2 className={styles.statusTitle}>Loading your review</h2>
-        <p className={styles.statusText}>
-          If the draft is still being prepared, this page will keep checking briefly.
-        </p>
-      </section>
-    );
-  }
-
-  const errorCopy = getErrorCopy(state.status);
-  const canRetry = state.status === "temporarily_unavailable" || state.status === "network_error";
-
+  const isPreparing = authPreparationState.status === "preparing";
   return (
-    <section
-      ref={focusTargetRef}
-      tabIndex={-1}
-      className={styles.statusCard}
-      role="alert"
-      aria-labelledby="homepage-demo-review-error-title"
-    >
-      <p className={styles.kicker}>Review</p>
-      <h2 id="homepage-demo-review-error-title" className={styles.statusTitle}>
-        {errorCopy.title}
-      </h2>
-      <p className={styles.statusText}>{errorCopy.body}</p>
-      <div className={styles.actionRow}>
-        {canRetry ? (
-          <button
-            type="button"
-            className={styles.primaryAction}
-            onClick={() => retryReviewLoad(Date.now())}
-            disabled={retryInProgress}
-          >
-            Try again
-          </button>
-        ) : null}
-        <Link href="/" prefetch={false} className={styles.secondaryAction}>
-          Back to homepage
-        </Link>
-        {state.status === "review_unavailable" || state.status === "review_expired" ? (
-          <Link href="/signup" prefetch={false} className={styles.secondaryAction}>
-            Start for free
+    <div className={styles.page}>
+      <header>
+        <div className={styles.header}>
+          <Link href="/" prefetch={false} aria-label="Text2Task home">
+            <Image src="/text2task-logo.png" alt="Text2Task" width={164} height={44} priority />
           </Link>
-        ) : null}
-      </div>
-    </section>
+          <span>Already have an account?</span>
+          {state.status === "review_ready" ? (
+            <button type="button" onClick={() => void prepareClaimAndNavigate("login")} disabled={isPreparing}>Log in</button>
+          ) : (
+            <Link href="/login" prefetch={false}>Log in</Link>
+          )}
+        </div>
+      </header>
+      <main className={styles.shell}>{renderReview()}</main>
+    </div>
   );
+
+  function renderReview() {
+    if (state.status === "review_ready") {
+      const preparingDestination =
+        authPreparationState.status === "preparing"
+          ? authPreparationState.destination
+          : null;
+      const actions = (
+        <>
+          <Button size="lg" onClick={() => void prepareClaimAndNavigate("signup")} disabled={isPreparing}>
+            {preparingDestination === "signup" ? "Preparing save..." : "Save project free"}
+          </Button>
+          <Button size="lg" variant="secondary" onClick={() => void prepareClaimAndNavigate("login")} disabled={isPreparing}>
+            {preparingDestination === "login" ? "Preparing login..." : "Log in and save"}
+          </Button>
+          <p className={styles.conversionMicrocopy}>30 free AI actions · No credit card</p>
+          {authPreparationState.status === "preparing" ? (
+            <p className={styles.statusText} role="status" aria-live="polite">
+              Preparing your project...
+            </p>
+          ) : null}
+          {authPreparationState.status === "temporarily_unavailable" ? (
+            <p className={styles.statusText} role="alert">
+              We couldn&apos;t prepare your project. Please try again.
+            </p>
+          ) : null}
+        </>
+      );
+
+      return (
+        <div ref={focusTargetRef} tabIndex={-1} className={styles.focusRegion}>
+          <HomepageDemoReviewPanel
+            draft={state.draft}
+            minutes={state.minutes}
+            actions={actions}
+          />
+        </div>
+      );
+    }
+
+    if (state.status === "waiting_for_extraction") {
+      return (
+        <section className={styles.statusCard} aria-live="polite">
+          <p className={styles.kicker}>Waiting</p>
+          <h2 className={styles.statusTitle}>Waiting for your draft</h2>
+          <p className={styles.statusText}>
+            This page will open the review when a temporary draft is ready in this browser session.
+          </p>
+          <div className={styles.actionRow}>
+            <Link href="/" prefetch={false} className={styles.secondaryAction}>
+              Back to homepage
+            </Link>
+          </div>
+        </section>
+      );
+    }
+
+    if (state.status === "loading_review") {
+      return (
+        <section className={styles.statusCard} role="status" aria-live="polite">
+          <p className={styles.kicker}>Loading</p>
+          <h2 className={styles.statusTitle}>Loading your review</h2>
+          <p className={styles.statusText}>
+            If the draft is still being prepared, this page will keep checking briefly.
+          </p>
+        </section>
+      );
+    }
+
+    const errorCopy = getErrorCopy(state.status);
+    const canRetry = state.status === "temporarily_unavailable" || state.status === "network_error";
+
+    return (
+      <section
+        ref={focusTargetRef}
+        tabIndex={-1}
+        className={styles.statusCard}
+        role="alert"
+        aria-labelledby="homepage-demo-review-error-title"
+      >
+        <p className={styles.kicker}>Review</p>
+        <h2 id="homepage-demo-review-error-title" className={styles.statusTitle}>
+          {errorCopy.title}
+        </h2>
+        <p className={styles.statusText}>{errorCopy.body}</p>
+        <div className={styles.actionRow}>
+          {canRetry ? (
+            <button
+              type="button"
+              className={styles.primaryAction}
+              onClick={() => retryReviewLoad(Date.now())}
+              disabled={retryInProgress}
+            >
+              Try again
+            </button>
+          ) : null}
+          <Link href="/" prefetch={false} className={styles.secondaryAction}>
+            Back to homepage
+          </Link>
+          {state.status === "review_unavailable" || state.status === "review_expired" ? (
+            <Link href="/signup" prefetch={false} className={styles.secondaryAction}>
+              Start for free
+            </Link>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
 }
 
 function getErrorCopy(status: Exclude<ReviewState["status"], "waiting_for_extraction" | "loading_review" | "review_ready">): {

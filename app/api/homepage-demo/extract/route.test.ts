@@ -733,3 +733,15 @@ describe("POST /api/homepage-demo/extract - owner_flagged tagging (Phase 1D)", (
     }
   });
 });
+
+it.each([
+  ["America/Los_Angeles", "America/Los_Angeles"],
+  ["Invalid/Zone", undefined],
+  ["A".repeat(101), undefined],
+])("validates the demo timezone %s before extraction", async (zone, expected) => {
+  const request = buildRequest();
+  request.headers.set("X-Demo-Time-Zone", zone);
+  orchestrateMock.mockResolvedValueOnce({ outcome: "review_ready", source: "completion" });
+  await POST(request);
+  expect(orchestrateMock.mock.calls[0][0].timeZone).toBe(expected);
+});

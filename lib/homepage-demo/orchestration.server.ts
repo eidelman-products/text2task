@@ -63,6 +63,7 @@ export type HomepageDemoTextTrialIdentity = Readonly<{
 
 export type OrchestrateHomepageDemoTextTrialInput = Readonly<{
   text: unknown;
+  timeZone?: string;
   challengeToken: unknown;
   remoteIp?: string | null;
   identity: HomepageDemoTextTrialIdentity;
@@ -70,6 +71,7 @@ export type OrchestrateHomepageDemoTextTrialInput = Readonly<{
 
 export type OrchestrateHomepageDemoImageTrialInput = Readonly<{
   image: unknown;
+  timeZone?: string;
   challengeToken: unknown;
   remoteIp?: string | null;
   identity: HomepageDemoTextTrialIdentity;
@@ -146,7 +148,7 @@ export async function orchestrateHomepageDemoTextTrial(
 
     return await orchestrateHomepageDemoTrialInternal(input, {
       inputType: "text",
-      extract: () => extractHomepageDemoText(validatedText),
+      extract: () => extractHomepageDemoText(validatedText, input.timeZone),
     });
   } catch (error) {
     throw toSanitizedOrchestrationError(error);
@@ -169,7 +171,7 @@ export async function orchestrateHomepageDemoImageTrial(
 
     return await orchestrateHomepageDemoTrialInternal(input, {
       inputType: "image",
-      extract: () => extractHomepageDemoImage(validatedImage),
+      extract: () => extractHomepageDemoImage(validatedImage, input.timeZone),
     });
   } catch (error) {
     throw toSanitizedOrchestrationError(error);

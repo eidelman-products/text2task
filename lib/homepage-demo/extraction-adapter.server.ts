@@ -26,7 +26,8 @@ const HOMEPAGE_DEMO_TEXT_ENGINE_VERSION = "text-extraction-v1";
 const HOMEPAGE_DEMO_IMAGE_ENGINE_VERSION = "image-extraction-v1";
 
 export async function extractHomepageDemoText(
-  input: unknown
+  input: unknown,
+  timeZone?: string
 ): Promise<HomepageDemoTextExtractionArtifact> {
   const validatedText = validateHomepageDemoTextInput(input);
 
@@ -35,7 +36,7 @@ export async function extractHomepageDemoText(
   try {
     // The Review draft stores the existing extraction schema directly; any
     // task.raw_input values come from the validated, trimmed input here.
-    extractionResult = await extractProjectFromText({ input: validatedText });
+    extractionResult = await extractProjectFromText({ input: validatedText, timeZone });
   } catch (error) {
     throw mapTextExtractionError(error);
   }
@@ -48,7 +49,8 @@ export async function extractHomepageDemoText(
 }
 
 export async function extractHomepageDemoImage(
-  image: HomepageDemoValidatedImage
+  image: HomepageDemoValidatedImage,
+  timeZone?: string
 ): Promise<HomepageDemoTextExtractionArtifact> {
   let extractionResult: unknown;
 
@@ -57,6 +59,7 @@ export async function extractHomepageDemoImage(
     // held in memory for this one call and never written to storage.
     extractionResult = await extractProjectFromImage({
       dataUrl: toHomepageDemoImageDataUrl(image),
+      timeZone,
     });
   } catch (error) {
     throw mapImageExtractionError(error);

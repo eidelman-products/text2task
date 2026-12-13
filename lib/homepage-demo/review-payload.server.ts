@@ -10,6 +10,8 @@ import { HomepageDemoRepositoryError } from "@/lib/homepage-demo/errors";
 import type { HomepageDemoJsonObject } from "@/lib/homepage-demo/json-validation";
 import type { HomepageDemoReviewDraft } from "@/lib/homepage-demo/review-repository.server";
 import { parseAmount } from "@/lib/tasks/parse-amount";
+import { datePattern } from "@/lib/tasks/date-mentions";
+import { parseDateOnly } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 
 type TextExtractionResult = z.infer<typeof TextExtractedTasksResponseSchema>;
@@ -127,7 +129,7 @@ export function createHomepageDemoPublicReviewPayload(
     deadlineDate: projectDeadline.deadlineDate,
     priority: getPayloadPriority({ project, tasks }),
     subtasks: tasks.map((task, index) =>
-      createPublicReviewSubtask(task, index)
+      createPublicReviewSubtask(task, index, project)
     ),
   };
   const parsedPayload = PublicReviewPayloadSchema.safeParse(payload);
@@ -180,16 +182,16 @@ function getEffectiveDraftResult(
 
 function createPublicReviewSubtask(
   task: TextExtractedTask,
-  index: number
+  index: number,
+  project: TextExtractedProjectMetadata | undefined
 ): HomepageDemoPublicReviewSubtask {
-  const deadlineText = toNullableText(task.deadline_text);
-  const deadline = parseDeadline(deadlineText);
+  const deadline = publicDeadline(toNullableText(task.deadline_text), project, index);
   const amount = parseAmount(task.amount);
 
   return {
     task: toRequiredText(task.task_title),
     priority: toPublicPriority(task.priority),
-    deadlineText,
+    deadlineText: deadline.deadlineText,
     deadlineDate: deadline.deadlineDate,
     amountText: toNullableText(amount.displayAmount ?? amount.rawText),
     amountValue: amount.amountValue,
@@ -278,12 +280,33 @@ function getPayloadDeadline({
     project !== undefined
       ? getProjectText(project, "deadline_text")
       : firstOptionalText(tasks, "deadline_text");
-  const deadline = parseDeadline(deadlineText);
+  return publicDeadline(deadlineText, project);
+}
 
-  return {
-    deadlineText,
-    deadlineDate: deadline.deadlineDate,
-  };
+// The extractor stores confirmed dates as ISO days. For a review suggestion,
+// retain only the date phrase in deadlineText, never the surrounding clause.
+// Task evidence stays on its own task, including when the project has no date.
+function publicDeadline(
+  text: string | null,
+  project?: TextExtractedProjectMetadata,
+  taskIndex?: number
+) {
+  const sources = project?.deadline_sources;
+  const source = sources?.find(entry => entry.task_index === taskIndex);
+  const legacy = !sources && taskIndex === undefined ? project : undefined;
+  const quote = source?.choices ? source.quotes[0] : legacy?.deadline_review_quote;
+  const date = parseDateOnly(text) ?? parseDeadline(text).deadlineDate;
+  if (quote) {
+    const match = quote.matchAll(datePattern).next().value;
+    if (match) {
+      const prefix = quote.slice(0, match.index).match(/\bby\s+$/iu)?.[0] ?? "";
+      return {
+        deadlineText: prefix + match[0],
+        deadlineDate: date ?? source?.choices?.[0] ?? legacy?.deadline_review_date ?? null,
+      };
+    }
+  }
+  return { deadlineText: text, deadlineDate: date };
 }
 
 function getPayloadPriority({

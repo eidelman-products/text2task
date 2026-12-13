@@ -17,7 +17,7 @@ import {
   parseReviewApiResponse,
   trackDemoAccountCtaClicked,
 } from "@/app/homepage-demo/review/HomepageDemoReviewClient";
-import type { HomepageDemoPublicReviewDraft } from "@/app/homepage-demo/review/HomepageDemoReviewPanel";
+import { displayDeadline, draftDeadline, formatBudget, type HomepageDemoPublicReviewDraft } from "@/lib/homepage-demo/draft-display";
 import {
   isHomepageDemoOpaqueToken,
   parseHomepageDemoBootstrapClientResponse,
@@ -555,9 +555,12 @@ export default function HomepageLiveDemoClient({
       const response = await fetch(path, {
         method: "POST",
         // A FormData body sets its own multipart boundary header.
-        ...(typeof body === "string"
-          ? { headers: { "Content-Type": "application/json" } }
-          : {}),
+        headers: {
+          ...(typeof body === "string" ? { "Content-Type": "application/json" } : {}),
+          ...(path === EXTRACT_API_PATH
+            ? { "X-Demo-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone }
+            : {}),
+        },
         body,
         cache: "no-store",
         credentials: "same-origin",
@@ -960,6 +963,7 @@ function DraftResult({
   const shownTasks = tasks.slice(0, DRAFT_TASKS_SHOWN);
   const hiddenTaskCount = tasks.length - shownTasks.length;
   const budget = formatBudget(draft);
+  const deadline = draftDeadline(draft);
   // Screenshot previews cannot be imported into a new workspace yet: the
   // existing claim flow only accepts text trials.
   const canClaim = inputType === "text";
@@ -973,9 +977,9 @@ function DraftResult({
         </span>
         <p className={styles.draftTitle}>{draft.title}</p>
         <span className={styles.draftChips}>
-          {draft.deadlineText ? (
-            <span className={styles.chip} data-tone="warning">
-              Due {draft.deadlineText}
+          {deadline.label ? (
+            <span className={styles.chip} data-tone={deadline.quote ? "warning" : "neutral"}>
+              {deadline.task ? "Task due" : "Due"} {deadline.label}{deadline.quote && " · please check"}
             </span>
           ) : null}
           {budget ? (
@@ -994,12 +998,22 @@ function DraftResult({
         </span>
       </div>
       <ul className={styles.draftTasks} aria-label="Tasks">
-        {shownTasks.map((task) => (
-          <li key={`${task.order}-${task.task}`}>
-            <span className={styles.taskBox} aria-hidden="true" />
-            {task.task}
-          </li>
-        ))}
+        {shownTasks.map((task) => {
+          const due = displayDeadline(task);
+          return (
+            <li key={task.order}>
+              <span className={styles.taskBox} aria-hidden="true" />
+              <span>
+                {task.task}
+                {!deadline.task && due.label && (
+                  <span className={styles.taskDue + " " + styles.chip} data-tone={due.quote ? "warning" : "neutral"}>
+                    Due {due.label}{due.quote && " · please check"}
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
         {hiddenTaskCount > 0 ? (
           <li className={styles.moreTasks}>+{hiddenTaskCount} more</li>
         ) : null}
@@ -1051,22 +1065,6 @@ function DraftResult({
       ) : null}
     </div>
   );
-}
-
-function formatBudget(draft: HomepageDemoPublicReviewDraft): string | null {
-  if (draft.amountValue !== null && draft.currencyCode) {
-    try {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: draft.currencyCode,
-        maximumFractionDigits: draft.amountValue % 1 === 0 ? 0 : 2,
-      }).format(draft.amountValue);
-    } catch {
-      // Unknown currency code: fall back to the text below.
-    }
-  }
-
-  return draft.amountText;
 }
 
 function wait(ms: number): Promise<void> {

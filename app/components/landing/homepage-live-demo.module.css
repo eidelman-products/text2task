@@ -612,6 +612,8 @@
   overflow-wrap: anywhere;
 }
 
+.taskDue { margin-inline-start: 6px; }
+
 .draftTasks li:last-child {
   border-bottom: 0;
 }

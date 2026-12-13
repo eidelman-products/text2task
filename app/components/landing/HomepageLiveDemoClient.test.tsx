@@ -241,6 +241,9 @@ describe("HomepageLiveDemoClient: text run", () => {
     expect(getFetchCalls("/api/homepage-demo/bootstrap")).toHaveLength(1);
     expect(getFetchCalls("/api/homepage-demo/extract")).toHaveLength(1);
 
+    expect(getFetchCalls("/api/homepage-demo/extract")[0]?.[1]).toMatchObject({
+      headers: { "X-Demo-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone },
+    });
     const extractBody = JSON.parse(String(getRequestBody("/api/homepage-demo/extract")));
     expect(extractBody).toEqual({
       text: HOMEPAGE_LIVE_DEMO_SAMPLES[0].text,
@@ -366,6 +369,18 @@ describe("HomepageLiveDemoClient: text run", () => {
     }
   );
 
+  it("shows a task deadline for review alongside the priority", async () => {
+    routes["/api/homepage-demo/review"] = () => jsonResponse({
+      code: "review_ready",
+      draft: { ...DRAFT, deadlineText: null, subtasks: [
+        { ...DRAFT.subtasks[0], deadlineText: "by next Wednesday", deadlineDate: "2026-12-16" },
+      ] },
+    });
+    await runDemo();
+    expect(await screen.findByText("Task due Wed, Dec 16 · please check")).toBeInTheDocument();
+    expect(screen.getByText("High priority")).toBeInTheDocument();
+  });
+
   it("waits for a draft that is still being prepared", async () => {
     let reviewCalls = 0;
     routes["/api/homepage-demo/review"] = () => {
@@ -429,7 +444,10 @@ describe("HomepageLiveDemoClient: screenshot input", () => {
     expect((form.get("image") as File).name).toBe("brief.png");
     expect(form.get("text")).toBeNull();
     const init = getFetchCalls("/api/homepage-demo/extract")[0]![1] as RequestInit;
-    expect(init.headers).toBeUndefined();
+    expect(init.headers).toEqual({
+      "X-Demo-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    expect(new Headers(init.headers).has("Content-Type")).toBe(false);
     expect(turnstileMocks.adapter.execute).toHaveBeenCalledTimes(1);
   });
 

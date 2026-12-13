@@ -144,13 +144,17 @@ export async function POST(
       ownerFlagged
     );
 
-    return createJsonResponse(
+    const response = createJsonResponse(
       {
         code: "review_ready",
         draft: publicDraft,
       },
       200
     );
+    // Only disclose remaining time for an authorized preview. Keep the JSON contract exact.
+    const remainingMs = Math.max(0, repositoryDraft.expiresAt.getTime() - Date.now());
+    response.headers.set("X-Demo-TTL-Seconds", String(Math.ceil(remainingMs / 1000)));
+    return response;
   } catch (error) {
     try {
       return mapReviewError(error);

@@ -1,3 +1,4 @@
+import { createHomepageDemoPublicReviewPayload } from "./review-payload.server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -50,6 +51,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -120,4 +122,53 @@ it("leaves invalid JSON visible to the draft validator and does not invoke gette
     project: undefined,
     tasks: [{ task_title: undefined }],
   }))).toBe(false);
+});
+
+async function extractReview(input: string, titles: string[], zone = "Asia/Jerusalem") {
+  createResponse.mockResolvedValue({
+    output_text: JSON.stringify({
+      project: { ...PROJECT, amount: "$650" },
+      tasks: titles.map(task_title => ({ ...TASK, source: "text", task_title, raw_input: input })),
+    }),
+  });
+  const { normalizedResult } = await extractHomepageDemoText(input, zone);
+  return createHomepageDemoPublicReviewPayload({
+    normalizedResult, editedResult: null, inputType: "text",
+    trialStatus: "review_ready", draftStatus: "ready",
+    draftId: "draft", trialId: "trial", expiresAt: new Date(), draftUpdatedAt: "",
+  });
+}
+
+it("keeps by next Wednesday review evidence without publishing the message", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-13T10:00:00Z"));
+  const input = "Hi Yan, can you redesign the menu page for our coffee shop by next Wednesday? We need new photos for 6 drinks, updated prices, and a link to our Instagram. Budget is $650.";
+  const draft = await extractReview(input, ["Redesign the menu page", "Add photos", "Update prices", "Add Instagram link"]);
+  expect(JSON.stringify(draft)).not.toContain("Hi Yan");
+  expect(draft.subtasks[0]).toMatchObject({ deadlineText: "by next Wednesday", deadlineDate: "2026-12-16" });
+  expect(draft.deadlineDate).toBeNull();
+});
+
+it("resolves by Friday using the visitor's day across midnight", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T02:00:00Z"));
+  const input = "Please redesign the menu page by Friday.";
+  const titles = ["Redesign the menu page"];
+  expect((await extractReview(input, titles, "America/Los_Angeles")).deadlineDate).toBe("2026-12-18");
+  expect((await extractReview(input, titles)).deadlineDate).toBe("2026-12-25");
+});
+
+it("shows the project suggestion for by next Wednesday", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-13T10:00:00Z"));
+  const draft = await extractReview("Send the final files by next Wednesday.", ["Send files"]);
+  expect(draft).toMatchObject({ deadlineText: "by next Wednesday", deadlineDate: "2026-12-16" });
+});
+
+it("keeps a Friday suggestion when the date has no matching task", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-13T10:00:00Z"));
+  const draft = await extractReview("Please finish by Friday. Add photos and update prices.", ["Add photos", "Update prices"]);
+  expect(draft).toMatchObject({ deadlineText: "by Friday", deadlineDate: "2026-12-18" });
+  expect(JSON.stringify(draft)).not.toContain("Please finish");
 });

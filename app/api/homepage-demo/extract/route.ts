@@ -132,6 +132,17 @@ type ExtractJsonResponse = Readonly<{
   code: ExtractResponseCode;
 }>;
 
+function readTimeZone(headers: Headers): string | undefined {
+  const timeZone = headers.get("X-Demo-Time-Zone");
+  if (!timeZone || timeZone.length > 100) return undefined;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone;
+  } catch {
+    // Match New request's server clock fallback for an unsupported zone.
+    return undefined;
+  }
+}
+
 export async function POST(request: NextRequest) {
   // Phase 1A -- the existing, general-purpose first-party analytics
   // identifier (also used by page_view/signup_success), read the same
@@ -192,16 +203,19 @@ export async function POST(request: NextRequest) {
       publicToken: parsed.publicToken,
       idempotencyToken: parsed.idempotencyToken,
     });
+    const timeZone = readTimeZone(request.headers);
     const result =
       "image" in parsed
         ? await orchestrateHomepageDemoImageTrial({
             image: parsed.image,
+            timeZone,
             challengeToken: parsed.challengeToken,
             remoteIp: identityResult.remoteIp,
             identity: identityResult.identity,
           })
         : await orchestrateHomepageDemoTextTrial({
             text: parsed.text,
+            timeZone,
             challengeToken: parsed.challengeToken,
             remoteIp: identityResult.remoteIp,
             identity: identityResult.identity,
