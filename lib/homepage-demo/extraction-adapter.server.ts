@@ -16,6 +16,7 @@ import {
 import { validateHomepageDemoTextInput } from "@/lib/homepage-demo/extraction-validation.server";
 import {
   isHomepageDemoJsonObject,
+  omitUndefinedHomepageDemoDraftFields,
   type HomepageDemoJsonObject,
 } from "@/lib/homepage-demo/json-validation";
 import type { HomepageDemoTextExtractionArtifact } from "@/lib/homepage-demo/types";
@@ -87,11 +88,12 @@ function mapImageExtractionError(error: unknown): HomepageDemoExtractionError {
 }
 
 function validateNormalizedResult(value: unknown): HomepageDemoJsonObject {
-  if (!isHomepageDemoJsonObject(value)) {
+  const draft = omitUndefinedHomepageDemoDraftFields(value);
+  if (!isHomepageDemoJsonObject(draft)) {
     throw new HomepageDemoExtractionError("text_extraction_invalid_result");
   }
 
-  return value;
+  return draft;
 }
 
 function mapTextExtractionError(error: unknown): HomepageDemoExtractionError {
