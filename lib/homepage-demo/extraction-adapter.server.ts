@@ -4,7 +4,15 @@ import {
   extractProjectFromText,
   TextExtractionError,
 } from "@/lib/extraction/text-extraction.server";
+import {
+  extractProjectFromImage,
+  ImageExtractionError,
+} from "@/lib/extraction/image-extraction.server";
 import { HomepageDemoExtractionError } from "@/lib/homepage-demo/errors";
+import {
+  toHomepageDemoImageDataUrl,
+  type HomepageDemoValidatedImage,
+} from "@/lib/homepage-demo/image-validation.server";
 import { validateHomepageDemoTextInput } from "@/lib/homepage-demo/extraction-validation.server";
 import {
   isHomepageDemoJsonObject,
@@ -14,6 +22,7 @@ import type { HomepageDemoTextExtractionArtifact } from "@/lib/homepage-demo/typ
 
 const HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION = "homepage-demo-draft-v1";
 const HOMEPAGE_DEMO_TEXT_ENGINE_VERSION = "text-extraction-v1";
+const HOMEPAGE_DEMO_IMAGE_ENGINE_VERSION = "image-extraction-v1";
 
 export async function extractHomepageDemoText(
   input: unknown
@@ -35,6 +44,46 @@ export async function extractHomepageDemoText(
     schemaVersion: HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION,
     engineVersion: HOMEPAGE_DEMO_TEXT_ENGINE_VERSION,
   };
+}
+
+export async function extractHomepageDemoImage(
+  image: HomepageDemoValidatedImage
+): Promise<HomepageDemoTextExtractionArtifact> {
+  let extractionResult: unknown;
+
+  try {
+    // Only the validated, metadata-stripped bytes are forwarded. They are
+    // held in memory for this one call and never written to storage.
+    extractionResult = await extractProjectFromImage({
+      dataUrl: toHomepageDemoImageDataUrl(image),
+    });
+  } catch (error) {
+    throw mapImageExtractionError(error);
+  }
+
+  return {
+    normalizedResult: validateNormalizedResult(extractionResult),
+    schemaVersion: HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION,
+    engineVersion: HOMEPAGE_DEMO_IMAGE_ENGINE_VERSION,
+  };
+}
+
+function mapImageExtractionError(error: unknown): HomepageDemoExtractionError {
+  if (error instanceof HomepageDemoExtractionError) {
+    return error;
+  }
+
+  if (error instanceof ImageExtractionError) {
+    if (error.code === "image_extraction_timeout") {
+      return new HomepageDemoExtractionError("text_extraction_timeout");
+    }
+
+    if (error.code === "invalid_model_output") {
+      return new HomepageDemoExtractionError("text_extraction_invalid_result");
+    }
+  }
+
+  return new HomepageDemoExtractionError("text_extraction_unavailable");
 }
 
 function validateNormalizedResult(value: unknown): HomepageDemoJsonObject {

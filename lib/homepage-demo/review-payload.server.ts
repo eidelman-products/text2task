@@ -2,7 +2,10 @@ import "server-only";
 
 import { z } from "zod";
 
-import { TextExtractedTasksResponseSchema } from "@/lib/extraction/schemas";
+import {
+  ImageExtractedTasksResponseSchema,
+  TextExtractedTasksResponseSchema,
+} from "@/lib/extraction/schemas";
 import { HomepageDemoRepositoryError } from "@/lib/homepage-demo/errors";
 import type { HomepageDemoJsonObject } from "@/lib/homepage-demo/json-validation";
 import type { HomepageDemoReviewDraft } from "@/lib/homepage-demo/review-repository.server";
@@ -89,20 +92,14 @@ const PublicReviewPayloadSchema = z
 export function createHomepageDemoPublicReviewPayload(
   repositoryDraft: HomepageDemoReviewDraft
 ): HomepageDemoPublicReviewPayload {
-  if (repositoryDraft.inputType !== "text") {
+  const parsedDraft = parseDraftForInputType(repositoryDraft);
+
+  if (parsedDraft === null || parsedDraft.tasks.length === 0) {
     throw new HomepageDemoRepositoryError("repository_response_invalid");
   }
 
-  const parsedDraft = TextExtractedTasksResponseSchema.safeParse(
-    getEffectiveDraftResult(repositoryDraft)
-  );
-
-  if (!parsedDraft.success || parsedDraft.data.tasks.length === 0) {
-    throw new HomepageDemoRepositoryError("repository_response_invalid");
-  }
-
-  const tasks = parsedDraft.data.tasks;
-  const project = parsedDraft.data.project;
+  const tasks = parsedDraft.tasks;
+  const project = parsedDraft.project;
   const projectAmount = getPayloadAmount({ project, tasks });
   const projectDeadline = getPayloadDeadline({ project, tasks });
   const payload: HomepageDemoPublicReviewPayload = {
@@ -140,6 +137,39 @@ export function createHomepageDemoPublicReviewPayload(
   }
 
   return parsedPayload.data;
+}
+
+function parseDraftForInputType(
+  repositoryDraft: HomepageDemoReviewDraft
+): TextExtractionResult | null {
+  const value = getEffectiveDraftResult(repositoryDraft);
+
+  if (repositoryDraft.inputType === "text") {
+    const parsed = TextExtractedTasksResponseSchema.safeParse(value);
+
+    return parsed.success ? parsed.data : null;
+  }
+
+  if (repositoryDraft.inputType === "image") {
+    const parsed = ImageExtractedTasksResponseSchema.safeParse(value);
+
+    if (!parsed.success) {
+      return null;
+    }
+
+    // Screenshot drafts share every task field with text drafts except the
+    // `source` label, which the public payload never exposes.
+    const tasks = parsed.data.tasks.map((task) => ({
+      ...task,
+      source: "text" as const,
+    }));
+
+    return parsed.data.project === undefined
+      ? { tasks }
+      : { project: parsed.data.project, tasks };
+  }
+
+  return null;
 }
 
 function getEffectiveDraftResult(

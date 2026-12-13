@@ -14,8 +14,15 @@ import {
   isHomepageDemoOrchestrationError,
   isHomepageDemoRepositoryError,
 } from "@/lib/homepage-demo/errors";
-import { extractHomepageDemoText } from "@/lib/homepage-demo/extraction-adapter.server";
+import {
+  extractHomepageDemoImage,
+  extractHomepageDemoText,
+} from "@/lib/homepage-demo/extraction-adapter.server";
 import { validateHomepageDemoTextInput } from "@/lib/homepage-demo/extraction-validation.server";
+import {
+  validateHomepageDemoImageInput,
+  type HomepageDemoValidatedImage,
+} from "@/lib/homepage-demo/image-validation.server";
 import {
   completeHomepageDemoProcessing,
   failHomepageDemoProcessing,
@@ -26,9 +33,9 @@ import type {
   HomepageDemoAdmissionDecision,
   HomepageDemoAdmissionResult,
   HomepageDemoProcessingCompletionResult,
+  HomepageDemoTextExtractionArtifact,
+  HomepageDemoTrialInputType,
 } from "@/lib/homepage-demo/types";
-
-const HOMEPAGE_DEMO_TEXT_WORKLOAD = "text" as const;
 
 type HomepageDemoTextTrialNotAdmittedDecision = Exclude<
   HomepageDemoAdmissionDecision,
@@ -40,6 +47,9 @@ type HomepageDemoTextTrialFailureCode =
   | "text_extraction_timeout"
   | "text_extraction_invalid_result"
   | "text_extraction_unavailable"
+  | "image_extraction_timeout"
+  | "image_extraction_invalid_result"
+  | "image_extraction_unavailable"
   | "orchestration_completion_failed"
   | "orchestration_unexpected_failure";
 
@@ -53,6 +63,13 @@ export type HomepageDemoTextTrialIdentity = Readonly<{
 
 export type OrchestrateHomepageDemoTextTrialInput = Readonly<{
   text: unknown;
+  challengeToken: unknown;
+  remoteIp?: string | null;
+  identity: HomepageDemoTextTrialIdentity;
+}>;
+
+export type OrchestrateHomepageDemoImageTrialInput = Readonly<{
+  image: unknown;
   challengeToken: unknown;
   remoteIp?: string | null;
   identity: HomepageDemoTextTrialIdentity;
@@ -97,10 +114,21 @@ export type HomepageDemoTextTrialOrchestrationResult =
       idempotent: boolean;
     }>;
 
+type HomepageDemoTrialWorkload = Readonly<{
+  inputType: HomepageDemoTrialInputType;
+  extract: () => Promise<HomepageDemoTextExtractionArtifact>;
+}>;
+
+type TrialOrchestrationInput = Readonly<{
+  challengeToken: unknown;
+  remoteIp?: string | null;
+  identity: HomepageDemoTextTrialIdentity;
+}>;
+
 type AdmittedProcessingInput = Readonly<{
   attemptId: string;
   capacityLeaseToken: string;
-  validatedText: string;
+  workload: HomepageDemoTrialWorkload;
 }>;
 
 type FailureCleanupInput = Readonly<{
@@ -113,16 +141,45 @@ export async function orchestrateHomepageDemoTextTrial(
   input: OrchestrateHomepageDemoTextTrialInput
 ): Promise<HomepageDemoTextTrialOrchestrationResult> {
   try {
-    return await orchestrateHomepageDemoTextTrialInternal(input);
+    // Input is validated before the challenge, admission or any AI call.
+    const validatedText = validateHomepageDemoTextInput(input.text);
+
+    return await orchestrateHomepageDemoTrialInternal(input, {
+      inputType: "text",
+      extract: () => extractHomepageDemoText(validatedText),
+    });
   } catch (error) {
     throw toSanitizedOrchestrationError(error);
   }
 }
 
-async function orchestrateHomepageDemoTextTrialInternal(
-  input: OrchestrateHomepageDemoTextTrialInput
+/*
+  Screenshot trials take exactly the same path as text trials: the same
+  Turnstile challenge, the same admission RPC (rate limits, one trial per
+  session/device, concurrency and budget, with the image cost weight from
+  homepage_demo_admission_config), and the same processing lease and cost
+  accounting. Only the input validation and the extraction call differ.
+*/
+export async function orchestrateHomepageDemoImageTrial(
+  input: OrchestrateHomepageDemoImageTrialInput
 ): Promise<HomepageDemoTextTrialOrchestrationResult> {
-  const validatedText = validateHomepageDemoTextInput(input.text);
+  try {
+    const validatedImage: HomepageDemoValidatedImage =
+      validateHomepageDemoImageInput(input.image);
+
+    return await orchestrateHomepageDemoTrialInternal(input, {
+      inputType: "image",
+      extract: () => extractHomepageDemoImage(validatedImage),
+    });
+  } catch (error) {
+    throw toSanitizedOrchestrationError(error);
+  }
+}
+
+async function orchestrateHomepageDemoTrialInternal(
+  input: TrialOrchestrationInput,
+  workload: HomepageDemoTrialWorkload
+): Promise<HomepageDemoTextTrialOrchestrationResult> {
   const challengeResult = await verifyHomepageDemoChallenge({
     token: input.challengeToken,
     remoteIp: input.remoteIp ?? null,
@@ -147,7 +204,7 @@ async function orchestrateHomepageDemoTextTrialInternal(
     ipIdentityDigest: input.identity.ipIdentityDigest,
     idempotencyKeyHash: input.identity.idempotencyKeyHash,
     capacityLeaseToken,
-    inputType: HOMEPAGE_DEMO_TEXT_WORKLOAD,
+    inputType: workload.inputType,
   });
 
   if (admission.decision === "review_ready") {
@@ -165,17 +222,17 @@ async function orchestrateHomepageDemoTextTrialInternal(
     throw new HomepageDemoRepositoryError("repository_unavailable");
   }
 
-  return await processAdmittedTextTrial({
+  return await processAdmittedTrial({
     attemptId: admission.attemptId,
     capacityLeaseToken,
-    validatedText,
+    workload,
   });
 }
 
-async function processAdmittedTextTrial({
+async function processAdmittedTrial({
   attemptId,
   capacityLeaseToken,
-  validatedText,
+  workload,
 }: AdmittedProcessingInput): Promise<HomepageDemoTextTrialOrchestrationResult> {
   try {
     await retryRepositoryUnavailableOnce(() =>
@@ -193,15 +250,15 @@ async function processAdmittedTextTrial({
     throw toSanitizedOrchestrationError(error);
   }
 
-  let extractionArtifact: Awaited<ReturnType<typeof extractHomepageDemoText>>;
+  let extractionArtifact: HomepageDemoTextExtractionArtifact;
 
   try {
-    extractionArtifact = await extractHomepageDemoText(validatedText);
+    extractionArtifact = await workload.extract();
   } catch (error) {
     await failAdmittedAttemptOrThrowCleanupError({
       attemptId,
       capacityLeaseToken,
-      failureCode: toExtractionFailureCode(error),
+      failureCode: toExtractionFailureCode(error, workload.inputType),
     });
     throw toSanitizedOrchestrationError(error);
   }
@@ -335,23 +392,32 @@ function isNotAdmittedAdmissionDecision(
 }
 
 function toExtractionFailureCode(
-  error: unknown
+  error: unknown,
+  inputType: HomepageDemoTrialInputType
 ): HomepageDemoTextTrialFailureCode {
   if (!isHomepageDemoExtractionError(error)) {
     return "orchestration_unexpected_failure";
   }
 
+  const isImage = inputType === "image";
+
   switch (error.code) {
     case "text_extraction_timeout":
-      return "text_extraction_timeout";
+      return isImage ? "image_extraction_timeout" : "text_extraction_timeout";
 
     case "text_extraction_invalid_result":
     case "invalid_text_input":
     case "text_input_too_large":
-      return "text_extraction_invalid_result";
+    case "invalid_image_input":
+    case "image_input_too_large":
+      return isImage
+        ? "image_extraction_invalid_result"
+        : "text_extraction_invalid_result";
 
     case "text_extraction_unavailable":
-      return "text_extraction_unavailable";
+      return isImage
+        ? "image_extraction_unavailable"
+        : "text_extraction_unavailable";
   }
 }
 

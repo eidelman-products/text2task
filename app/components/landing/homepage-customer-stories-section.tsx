@@ -3,6 +3,8 @@ import {
   type PublicCustomerStory,
 } from "@/lib/customer-stories/public-customer-stories.server";
 
+import HomepageTestimonials from "./homepage-testimonials.client";
+
 /**
  * Testimonials. Renders only approved quotes from public_customer_stories
  * (never hardcoded text) and renders nothing when there are none.
@@ -11,7 +13,7 @@ export default async function HomepageCustomerStoriesSection() {
   let stories: PublicCustomerStory[];
 
   try {
-    stories = await getPublicCustomerStories(3);
+    stories = await getPublicCustomerStories(6);
   } catch (error) {
     console.error("Homepage customer stories unavailable:", error);
     return null;
@@ -21,42 +23,28 @@ export default async function HomepageCustomerStoriesSection() {
     return null;
   }
 
-  const visibleStories = stories.slice(0, 2);
-
   return (
     <section
       className="mk-section mk-stories"
       aria-labelledby="homepage-customer-stories-heading"
     >
-      <div className="mk-container">
-        <div className="mk-section-head">
-          <h2 id="homepage-customer-stories-heading" className="mk-h2">
-            From people using it every week
-          </h2>
-        </div>
-
-        <div className="mk-grid" data-cols="2">
-          {visibleStories.map((story) => {
-            const role = formatRoleLine(story.roleOrBusinessType);
-
-            return (
-              <figure key={story.id} className="mk-quote">
-                <blockquote>
-                  <p>{story.feedbackText}</p>
-                </blockquote>
-                <figcaption>
-                  <span className="mk-quote-avatar" aria-hidden="true">
-                    {getInitials(story.displayName)}
-                  </span>
-                  <span className="mk-quote-name">
-                    <span>{story.displayName}</span>
-                    {role ? <span>{role}</span> : null}
-                  </span>
-                </figcaption>
-              </figure>
-            );
-          })}
-        </div>
+      <div className="mk-container mk-stories-inner">
+        <h2 id="homepage-customer-stories-heading" className="mk-stories-label">
+          What early users say
+        </h2>
+        <HomepageTestimonials
+          stories={stories.map((story) => ({
+            id: story.id,
+            name: story.displayName,
+            role: formatRoleLine(story.roleOrBusinessType),
+            initials: getInitials(story.displayName),
+            text: story.feedbackText,
+          }))}
+        />
+        <p className="mk-stories-note">
+          Real feedback, shared with permission. Loaded live from approved
+          customer stories.
+        </p>
       </div>
     </section>
   );

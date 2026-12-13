@@ -20,7 +20,7 @@ const REVIEW_API_PATH = "/api/homepage-demo/review";
 const CLAIM_PREPARE_API_PATH = "/api/homepage-demo/claim/prepare";
 const ANALYTICS_EVENT_API_PATH = "/api/analytics/event";
 const DEMO_ACCOUNT_CTA_CLICKED_EVENT = "demo_account_cta_clicked";
-const CLAIM_SIGNUP_PATH = `/signup?intent=${HOMEPAGE_DEMO_CLAIM_AUTH_INTENT}`;
+export const CLAIM_SIGNUP_PATH = `/signup?intent=${HOMEPAGE_DEMO_CLAIM_AUTH_INTENT}`;
 const PUBLIC_REVIEW_FRAGMENT_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const HOMEPAGE_DEMO_REVIEW_RESPONSE_MAX_BYTES = 256 * 1024;
 const MAX_POLL_ATTEMPTS = 18;
@@ -35,7 +35,7 @@ type ReviewState =
   | { status: "temporarily_unavailable" }
   | { status: "network_error" };
 
-type ReviewApiResult =
+export type ReviewApiResult =
   | { status: "review_ready"; draft: HomepageDemoPublicReviewDraft }
   | { status: "review_not_ready"; observedAt: number }
   | { status: "review_unavailable" }
@@ -49,7 +49,7 @@ type AuthPreparationState =
   | { status: "preparing"; destination: AuthPreparationDestination }
   | { status: "temporarily_unavailable" };
 
-type ClaimPrepareResult =
+export type ClaimPrepareResult =
   | { status: "prepared" }
   | { status: "review_unavailable" }
   | { status: "review_expired" }
@@ -350,7 +350,7 @@ async function readBoundedResponseText(response: Response): Promise<string | nul
   }
 }
 
-async function parseReviewApiResponse(response: Response): Promise<ReviewApiResult> {
+export async function parseReviewApiResponse(response: Response): Promise<ReviewApiResult> {
   if (response.redirected) {
     return { status: "temporarily_unavailable" };
   }
@@ -401,7 +401,7 @@ async function parseReviewApiResponse(response: Response): Promise<ReviewApiResu
   return { status: "temporarily_unavailable" };
 }
 
-async function parseClaimPrepareResponse(response: Response): Promise<ClaimPrepareResult> {
+export async function parseClaimPrepareResponse(response: Response): Promise<ClaimPrepareResult> {
   if (response.redirected || !hasJsonContentType(response)) {
     return { status: "temporarily_unavailable" };
   }
@@ -448,7 +448,7 @@ function getClaimAuthDestinationPath(destination: AuthPreparationDestination): s
   return destination === "signup" ? CLAIM_SIGNUP_PATH : HOMEPAGE_DEMO_CLAIM_LOGIN_PATH;
 }
 
-type DemoAccountCta = "start_free" | "log_in";
+export type DemoAccountCta = "start_free" | "log_in";
 
 function getDemoAccountCta(destination: AuthPreparationDestination): DemoAccountCta {
   return destination === "signup" ? "start_free" : "log_in";
@@ -468,14 +468,17 @@ function getDemoAccountCta(destination: AuthPreparationDestination): DemoAccount
  * Never awaited by the caller and keepalive-flagged so the beacon
  * survives the page navigation that follows almost immediately after.
  */
-function trackDemoAccountCtaClicked(cta: DemoAccountCta): void {
+export function trackDemoAccountCtaClicked(
+  cta: DemoAccountCta,
+  pagePath: string = REVIEW_PAGE_PATH
+): void {
   try {
     void fetch(ANALYTICS_EVENT_API_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         event_name: DEMO_ACCOUNT_CTA_CLICKED_EVENT,
-        page_path: REVIEW_PAGE_PATH,
+        page_path: pagePath,
         cta,
       }),
       credentials: "same-origin",

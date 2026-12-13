@@ -171,12 +171,13 @@ export default function HomePage() {
           <div id="demo">
             <HomepageLiveDemoClient
               turnstileSiteKey={homepageDemoLiveDemo.turnstileSiteKey}
+              imageUploadEnabled={HOMEPAGE_DEMO_CONFIG.imageEnabled}
             />
           </div>
         ) : null}
+        <HomepageCustomerStoriesSection />
         <HomepageDemoSection />
         <HomepagePostExtractionSection />
-        <HomepageCustomerStoriesSection />
         <HomepageUseCasesSection />
         <HomepagePricingSection pricing={pricing} />
         <HomepageFaqSection pricing={pricing} />

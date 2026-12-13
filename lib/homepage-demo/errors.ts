@@ -32,6 +32,8 @@ export type HomepageDemoIdentityErrorCode =
 export type HomepageDemoExtractionErrorCode =
   | "invalid_text_input"
   | "text_input_too_large"
+  | "invalid_image_input"
+  | "image_input_too_large"
   | "text_extraction_timeout"
   | "text_extraction_invalid_result"
   | "text_extraction_unavailable";
@@ -102,6 +104,8 @@ const HOMEPAGE_DEMO_EXTRACTION_ERROR_MESSAGES: Record<
 > = {
   invalid_text_input: "Homepage demo text input is invalid.",
   text_input_too_large: "Homepage demo text input is too large.",
+  invalid_image_input: "Homepage demo image input is invalid.",
+  image_input_too_large: "Homepage demo image input is too large.",
   text_extraction_timeout: "Homepage demo text extraction timed out.",
   text_extraction_invalid_result:
     "Homepage demo text extraction result was invalid.",

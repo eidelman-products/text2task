@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -77,17 +78,20 @@ describe("Homepage hero", () => {
     );
   });
 
-  it("builds the product visual in code, with no image and no dated year", () => {
+  it("shows the Today view with the client message and the AI draft on top, and no dated year", () => {
     const { container } = render(<HomepageHero liveDemoEnabled freeActions={pricing.freeActions} />);
     const figure = container.querySelector("figure");
 
     expect(figure).not.toBeNull();
+    // No real screenshot is configured yet, so the Today view is code-drawn.
     expect(figure!.querySelector("img")).toBeNull();
     expect(figure!.textContent).not.toMatch(/20\d\d/);
-    expect(figure!.textContent).toContain("Review before saving");
-    expect(within(figure!).getByRole("list", { name: "Tasks" }).children).toHaveLength(3);
-    expect(within(figure!).getByText("Budget $900")).toBeInTheDocument();
-    expect(within(figure!).getByText("High priority")).toBeInTheDocument();
+    expect(figure!.textContent).toContain("Drafted by AI · review before saving");
+    expect(figure!.textContent).toContain("Sweet Corner Bakery — Homepage update");
+    expect(figure!.textContent).toContain("Maya · Sweet Corner Bakery · WhatsApp");
+    expect(
+      within(figure!).getByRole("button", { name: "Open the Today screenshot full screen" })
+    ).toHaveTextContent("Full screen");
   });
 });
 
@@ -107,23 +111,54 @@ describe("Homepage sections", () => {
     }
   });
 
-  it("shows three steps and six features with the real product example", () => {
-    render(
-      <>
-        <HomepageDemoSection />
-        <HomepagePostExtractionSection />
-      </>
-    );
+  it("shows three visual steps, the third one zoomable", () => {
+    const { container } = render(<HomepageDemoSection />);
 
-    const steps = screen.getAllByRole("list")[0];
-    expect(within(steps).getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(9);
-    expect(screen.getByText("Budget: $650 → $785 (+$135)")).toBeInTheDocument();
+    const steps = container.querySelector("#how-it-works ol")!;
+    expect(within(steps as HTMLElement).getAllByRole("listitem")).toHaveLength(3);
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)
+    ).toEqual(["Paste or drop", "Check the draft", "Save and stay on top"]);
+    expect(
+      screen.getByRole("button", { name: "Open the Today screenshot full screen" })
+    ).toBeInTheDocument();
+  });
+
+  it("shows six feature tabs with real tab semantics and the product example", async () => {
+    const user = userEvent.setup();
+    render(<HomepagePostExtractionSection />);
+
+    const tablist = screen.getByRole("tablist", { name: "Product features" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs).toHaveLength(6);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs.filter((tab) => tab.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName(tabs[0].textContent!);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("text2task.com/dashboard");
+
+    await user.click(tabs[1]);
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Budget: $650 → $785 (+$135)");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("text2task.com/dashboard/client-updates");
+
+    await user.keyboard("{ArrowDown}");
+    expect(tabs[2]).toHaveFocus();
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{End}");
+    expect(tabs[5]).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(tabs[0]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(tabs[5]).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(tabs[0]).toHaveFocus();
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
   });
 
   it("links six use cases to their existing pages and keeps the index link", () => {
     const { container } = render(<HomepageUseCasesSection />);
-    const tiles = container.querySelectorAll(".mk-tile");
+    const tiles = container.querySelectorAll(".mk-uc-item");
 
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) {
@@ -187,19 +222,61 @@ describe("Homepage sections", () => {
 });
 
 describe("Testimonials", () => {
-  it("renders only the approved stories it was given, at most two", async () => {
-    storiesMock.mockResolvedValueOnce([
-      { id: "a", displayName: "Fixture One", roleOrBusinessType: "Designer", feedbackText: "First fixture quote." },
-      { id: "b", displayName: "Fixture Two", roleOrBusinessType: null, feedbackText: "Second fixture quote." },
-      { id: "c", displayName: "Fixture Three", roleOrBusinessType: null, feedbackText: "Third fixture quote." },
-    ]);
+  const fixtures = [
+    { id: "a", displayName: "Fixture One", roleOrBusinessType: "Designer", feedbackText: "First fixture quote." },
+    { id: "b", displayName: "Fixture Two", roleOrBusinessType: null, feedbackText: "Second fixture quote." },
+    { id: "c", displayName: "Fixture Three", roleOrBusinessType: null, feedbackText: "Third fixture quote." },
+  ];
+
+  it("asks for at most six approved stories and features one quote at a time", async () => {
+    storiesMock.mockResolvedValueOnce(fixtures);
 
     const html = renderToStaticMarkup((await HomepageCustomerStoriesSection())!);
 
+    expect(storiesMock).toHaveBeenLastCalledWith(6);
     expect(html).toContain("First fixture quote.");
-    expect(html).toContain("Second fixture quote.");
-    expect(html).not.toContain("Third fixture quote.");
-    expect(html.match(/<blockquote>/g)).toHaveLength(2);
+    expect(html).not.toContain("Second fixture quote.");
+    expect(html.match(/<blockquote/g)).toHaveLength(1);
+    expect(html).toContain("Fixture One");
+    expect(html).toContain("Designer");
+  });
+
+  it("switches the featured quote with tab pills and the keyboard", async () => {
+    const user = userEvent.setup();
+    storiesMock.mockResolvedValueOnce(fixtures);
+    render((await HomepageCustomerStoriesSection())!);
+
+    const tablist = screen.getByRole("tablist", { name: "Choose a testimonial" });
+    const pills = within(tablist).getAllByRole("tab");
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      "Fixture One",
+      "Fixture Two",
+      "Fixture Three",
+    ]);
+    expect(pills[0]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("First fixture quote.");
+
+    await user.click(pills[1]);
+    expect(pills[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Second fixture quote.");
+    expect(screen.queryByText("First fixture quote.")).toBeNull();
+
+    await user.keyboard("{ArrowRight}");
+    expect(pills[2]).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Third fixture quote.");
+    await user.keyboard("{Home}");
+    expect(pills[0]).toHaveFocus();
+    expect(pills[0]).toHaveAttribute("tabindex", "0");
+    expect(pills[1]).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("hides the pills when there is only one story", async () => {
+    storiesMock.mockResolvedValueOnce([fixtures[0]]);
+    render((await HomepageCustomerStoriesSection())!);
+
+    expect(screen.getByText("First fixture quote.")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("hides the section when there are no approved stories", async () => {

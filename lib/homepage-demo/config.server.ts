@@ -63,6 +63,12 @@ export const HOMEPAGE_DEMO_TTL_BOUNDS = Object.freeze({
 
 export const HOMEPAGE_DEMO_CONFIG = Object.freeze({
   enabled: parseEnabledFlag(process.env.TEXT2TASK_HOMEPAGE_DEMO_ENABLED),
+  // Screenshot input is a second, independent switch. It only takes effect
+  // when the demo itself is enabled, and the database config row must also
+  // have image_enabled and a non-zero image_concurrency_limit.
+  imageEnabled:
+    parseEnabledFlag(process.env.TEXT2TASK_HOMEPAGE_DEMO_ENABLED) &&
+    parseEnabledFlag(process.env.TEXT2TASK_HOMEPAGE_DEMO_IMAGE_ENABLED),
   trialTtlSeconds: parseBoundedSeconds({
     rawValue: process.env.TEXT2TASK_HOMEPAGE_DEMO_TRIAL_TTL_SECONDS,
     defaultValue: TRIAL_TTL_DEFAULT_SECONDS,

@@ -36,7 +36,8 @@ it("uses the view for both public surfaces and preserves the story output", asyn
   expect(html).toContain("This is a synthetic customer story.");
 
   expect(fetchStories).toHaveBeenCalledTimes(2);
-  for (const [index, limit] of ["6", "3"].entries()) {
+  // The API route and the homepage testimonial switcher both ask for at most six.
+  for (const [index, limit] of ["6", "6"].entries()) {
     const [input, options] = fetchStories.mock.calls[index];
     const url = new URL(input instanceof Request ? input.url : input);
     expect(url.pathname).toBe("/rest/v1/public_customer_stories");

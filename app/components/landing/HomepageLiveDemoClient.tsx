@@ -5,10 +5,19 @@ import {
   useId,
   useRef,
   useState,
+  type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type MutableRefObject,
 } from "react";
 
+import {
+  CLAIM_SIGNUP_PATH,
+  parseClaimPrepareResponse,
+  parseReviewApiResponse,
+  trackDemoAccountCtaClicked,
+} from "@/app/homepage-demo/review/HomepageDemoReviewClient";
+import type { HomepageDemoPublicReviewDraft } from "@/app/homepage-demo/review/HomepageDemoReviewPanel";
 import {
   isHomepageDemoOpaqueToken,
   parseHomepageDemoBootstrapClientResponse,
@@ -31,37 +40,69 @@ import {
 
 export type HomepageLiveDemoClientProps = Readonly<{
   turnstileSiteKey: string;
+  /** Screenshot input. Off unless TEXT2TASK_HOMEPAGE_DEMO_IMAGE_ENABLED is set. */
+  imageUploadEnabled?: boolean;
 }>;
 
 const BOOTSTRAP_API_PATH = "/api/homepage-demo/bootstrap";
 const EXTRACT_API_PATH = "/api/homepage-demo/extract";
+const REVIEW_API_PATH = "/api/homepage-demo/review";
+const CLAIM_PREPARE_API_PATH = "/api/homepage-demo/claim/prepare";
 const REVIEW_PAGE_PATH = "/homepage-demo/review";
-const REVIEW_PENDING_PAGE_TITLE = "Preparing your Text2Task preview";
+const SIGNUP_PATH = "/signup";
+const ANALYTICS_PAGE_PATH = "/";
 const PUBLIC_RESPONSE_MAX_BYTES = 16 * 1024;
 const TEXT_INPUT_MAX_CHARACTERS = 8000;
 const TEXT_INPUT_MAX_UTF8_BYTES = TEXT_INPUT_MAX_CHARACTERS * 4;
+const IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+const DRAFT_LOAD_ATTEMPTS = 6;
+const DRAFT_LOAD_DELAY_MS = 700;
+const DRAFT_TASKS_SHOWN = 5;
 const DISALLOWED_CONTROL_CHARACTER_PATTERN =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u;
-const HOMEPAGE_LIVE_DEMO_EXAMPLES = [
-  "Hi, can you build a simple homepage for my bookkeeping studio? I need sections for services, pricing, testimonials, and a contact form. Please send the first version by Friday. Budget is around $900.",
-  "Can you revise the brochure design for Greenline Cafe? The logo feels too small, the menu page needs cleaner spacing, and the weekend offer should stand out. We need final files by Tuesday morning.",
-  "Please plan next week's Instagram posts for our dog grooming salon. Include three service posts, one customer story, and one reminder about Saturday appointments. Keep it friendly and schedule everything before Thursday.",
-  "Following up on the office move project: please confirm the vendor list, book the movers, prepare a checklist for staff, and send me the timeline today. The move date is August 14 and this is high priority.",
-  "A client wants a landing page for a new coaching offer. They need headline options, a signup section, FAQ copy, and a first draft by next Wednesday. Budget is $1,500 and the contact is Maya from Northstar Coaching.",
-  "Can you package the final logo files for the photographer client, write a short delivery note, and include PNG, SVG, and social profile versions? They asked to receive everything before 5 PM tomorrow.",
+
+export const HOMEPAGE_LIVE_DEMO_SAMPLES = [
+  {
+    label: "Bakery website",
+    text: "Hi! Can you update our homepage by Friday? We need the holiday menu, a new hero photo, and the contact form isn't sending emails. Budget is around $900. Thanks!",
+  },
+  {
+    label: "Logo revisions",
+    text: "Love the second logo! Can you try it in dark green, make the text a bit bigger and send 2 options by Friday? Budget stays at $900.",
+  },
+  {
+    label: "Instagram posts",
+    text: "We need 3 Instagram posts for the new winter menu by Friday: hot chocolate, cinnamon rolls and the soup of the day. Budget around $900.",
+  },
 ] as const;
 
-type LiveDemoStep = "bootstrapping" | "verifying_challenge" | "extracting" | "opening_review";
+type LiveDemoStep =
+  | "bootstrapping"
+  | "verifying_challenge"
+  | "extracting"
+  | "loading_draft";
+
+type LiveDemoInputType = "text" | "image";
 
 type LiveDemoState =
   | Readonly<{ status: "idle" }>
   | Readonly<{ status: "working"; step: LiveDemoStep }>
-  | Readonly<{ status: "review_opened"; reviewUrl: string }>
+  | Readonly<{
+      status: "draft_ready";
+      draft: HomepageDemoPublicReviewDraft;
+      publicToken: string;
+      inputType: LiveDemoInputType;
+    }>
+  | Readonly<{ status: "review_link"; publicToken: string }>
   | Readonly<{ status: "error"; code: LiveDemoErrorCode }>;
+
+type ClaimState = "idle" | "preparing" | "failed";
 
 type LiveDemoErrorCode =
   | "challenge_failed"
   | "expired"
+  | "invalid_image_input"
   | "invalid_request"
   | "invalid_text_input"
   | "not_found"
@@ -71,6 +112,7 @@ type LiveDemoErrorCode =
   | "rate_limited"
   | "request_conflict"
   | "request_too_large"
+  | "image_too_large"
   | "temporarily_unavailable"
   | "trial_already_used"
   | "trial_unavailable";
@@ -79,10 +121,14 @@ type ValidatedTextResult =
   | Readonly<{ ok: true; text: string }>
   | Readonly<{ ok: false; code: Extract<LiveDemoErrorCode, "invalid_text_input" | "request_too_large"> }>;
 
+type RunInput =
+  | Readonly<{ kind: "text"; text: string; key: string }>
+  | Readonly<{ kind: "image"; file: File; key: string }>;
+
 type BootstrapTokens = Readonly<{
   idempotencyToken: string;
   publicToken: string;
-  text: string;
+  key: string;
 }>;
 
 class HomepageLiveDemoFlowError extends Error {
@@ -106,16 +152,19 @@ const textEncoder = new TextEncoder();
 
 export default function HomepageLiveDemoClient({
   turnstileSiteKey,
+  imageUploadEnabled = false,
 }: HomepageLiveDemoClientProps) {
   const textAreaId = useId();
   const helpTextId = useId();
   const countTextId = useId();
-  const statusTextId = useId();
-  const [text, setText] = useState<string>(
-    HOMEPAGE_LIVE_DEMO_EXAMPLES[0]
-  );
-  const [exampleIndex, setExampleIndex] = useState(0);
+  const resultHeadingId = useId();
+  const fileInputId = useId();
+  const [text, setText] = useState<string>(HOMEPAGE_LIVE_DEMO_SAMPLES[0].text);
+  const [sampleIndex, setSampleIndex] = useState<number | null>(0);
+  const [image, setImage] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [state, setState] = useState<LiveDemoState>({ status: "idle" });
+  const [claimState, setClaimState] = useState<ClaimState>("idle");
   const activeControllerRef = useRef<AbortController | null>(null);
   const adapterPromiseRef = useRef<Promise<HomepageDemoTurnstileAdapter> | null>(
     null
@@ -131,10 +180,12 @@ export default function HomepageLiveDemoClient({
   const turnstileExecutionConsumedRef = useRef(false);
 
   const isWorking = state.status === "working";
-  const isReviewOpened = state.status === "review_opened";
-  const isInteractionDisabled = isWorking || isReviewOpened;
+  const isFinished =
+    state.status === "draft_ready" || state.status === "review_link";
+  const isInteractionDisabled = isWorking || isFinished;
   const isTextError =
     state.status === "error" &&
+    image === null &&
     (state.code === "invalid_text_input" || state.code === "request_too_large");
   const characterCount = text.length;
 
@@ -163,52 +214,149 @@ export default function HomepageLiveDemoClient({
     alertRef.current?.focus();
   }, [isTextError, state.status]);
 
-  function handleTextChange(value: string): void {
-    setText(value);
-    bootstrapTokensRef.current = null;
-
+  function clearErrorState(): void {
     if (state.status === "error") {
       setState({ status: "idle" });
     }
   }
 
-  function handleAnotherExample(): void {
+  function handleTextChange(value: string): void {
+    setText(value);
+    setSampleIndex(null);
+    clearErrorState();
+  }
+
+  function handleSamplePick(index: number): void {
     if (isInteractionDisabled) {
       return;
     }
 
-    const nextExampleIndex =
-      (exampleIndex + 1) % HOMEPAGE_LIVE_DEMO_EXAMPLES.length;
+    const sample = HOMEPAGE_LIVE_DEMO_SAMPLES[index];
+
+    if (sample === undefined) {
+      return;
+    }
 
     trackLiveDemoExampleClick();
-    setExampleIndex(nextExampleIndex);
-    setText(
-      HOMEPAGE_LIVE_DEMO_EXAMPLES[nextExampleIndex] ??
-        HOMEPAGE_LIVE_DEMO_EXAMPLES[0]
-    );
+    setSampleIndex(index);
+    setText(sample.text);
+    clearErrorState();
+  }
+
+  function attachImage(file: File): void {
+    setDragging(false);
+
+    if (!imageUploadEnabled || isInteractionDisabled) {
+      return;
+    }
+
+    if (!IMAGE_TYPES.some((type) => type === file.type)) {
+      setState({ status: "error", code: "invalid_image_input" });
+      return;
+    }
+
+    if (file.size > IMAGE_MAX_BYTES) {
+      setState({ status: "error", code: "image_too_large" });
+      return;
+    }
+
+    setImage(file);
+    clearErrorState();
+  }
+
+  function removeImage(): void {
+    setImage(null);
+    clearErrorState();
     textAreaRef.current?.focus({ preventScroll: true });
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLFormElement>): void {
+    if (!imageUploadEnabled) {
+      return;
+    }
+
+    const pasted = Array.from(event.clipboardData.files).find((file) =>
+      file.type.startsWith("image/")
+    );
+
+    if (pasted === undefined) {
+      return;
+    }
+
+    event.preventDefault();
+    attachImage(pasted);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLFormElement>): void {
+    if (!imageUploadEnabled || !event.dataTransfer.types.includes("Files")) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (!isInteractionDisabled) {
+      setDragging(true);
+    }
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLFormElement>): void {
+    if (
+      !(event.relatedTarget instanceof Node) ||
+      !event.currentTarget.contains(event.relatedTarget)
+    ) {
+      setDragging(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLFormElement>): void {
+    if (!imageUploadEnabled) {
+      return;
+    }
+
+    const dropped = event.dataTransfer.files[0];
+
+    if (dropped === undefined) {
+      return;
+    }
+
+    event.preventDefault();
+    attachImage(dropped);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
-    if (submissionActiveRef.current) {
+    if (submissionActiveRef.current || isFinished) {
       return;
     }
 
-    const validatedText = validateLiveDemoTextInput(text);
+    let runInput: RunInput;
 
-    if (!validatedText.ok) {
-      setState({ status: "error", code: validatedText.code });
-      return;
+    if (image !== null) {
+      runInput = {
+        kind: "image",
+        file: image,
+        key: `image:${image.name}:${image.size}:${image.lastModified}`,
+      };
+    } else {
+      const validatedText = validateLiveDemoTextInput(text);
+
+      if (!validatedText.ok) {
+        setState({ status: "error", code: validatedText.code });
+        return;
+      }
+
+      runInput = {
+        kind: "text",
+        text: validatedText.text,
+        key: `text:${validatedText.text}`,
+      };
     }
 
     if (turnstileSiteKey.trim().length === 0) {
       setState({ status: "error", code: "temporarily_unavailable" });
       return;
     }
-
-    const pendingReviewWindow = openPendingReviewWindow();
 
     trackLiveDemoSubmit();
 
@@ -218,7 +366,7 @@ export default function HomepageLiveDemoClient({
     setState({ status: "working", step: "bootstrapping" });
 
     try {
-      const bootstrap = await getBootstrapTokens(validatedText.text, runId);
+      const bootstrap = await getBootstrapTokens(runInput.key, runId);
       assertActiveRun(runId, mountedRef, runIdRef);
       setState({ status: "working", step: "verifying_challenge" });
 
@@ -231,35 +379,36 @@ export default function HomepageLiveDemoClient({
         idempotencyToken: bootstrap.idempotencyToken,
         publicToken: bootstrap.publicToken,
         runId,
-        text: validatedText.text,
+        input: runInput,
       });
 
       assertActiveRun(runId, mountedRef, runIdRef);
-      const reviewUrl = createReviewUrl(bootstrap.publicToken);
-
-      setState({ status: "working", step: "opening_review" });
       trackLiveDemoSuccess();
-      const openedInReviewWindow = navigateToReview(
-        reviewUrl,
-        pendingReviewWindow
+      setState({ status: "working", step: "loading_draft" });
+
+      const draft = await loadDraft(bootstrap.publicToken, runId);
+      assertActiveRun(runId, mountedRef, runIdRef);
+
+      setState(
+        draft === null
+          ? { status: "review_link", publicToken: bootstrap.publicToken }
+          : {
+              status: "draft_ready",
+              draft,
+              publicToken: bootstrap.publicToken,
+              inputType: runInput.kind,
+            }
       );
-
-      if (
-        openedInReviewWindow &&
-        mountedRef.current &&
-        runIdRef.current === runId
-      ) {
-        setState({ status: "review_opened", reviewUrl });
-      }
     } catch (error) {
-      closePendingReviewWindow(pendingReviewWindow);
-
       if (isIgnorableRunError(error)) {
         return;
       }
 
       if (mountedRef.current && runIdRef.current === runId) {
-        setState({ status: "error", code: toLiveDemoErrorCode(error) });
+        setState({
+          status: "error",
+          code: toLiveDemoErrorCode(error, runInput.kind),
+        });
       }
     } finally {
       if (runIdRef.current === runId) {
@@ -269,12 +418,12 @@ export default function HomepageLiveDemoClient({
   }
 
   async function getBootstrapTokens(
-    validatedText: string,
+    key: string,
     runId: number
   ): Promise<BootstrapTokens> {
     const existingTokens = bootstrapTokensRef.current;
 
-    if (existingTokens !== null && existingTokens.text === validatedText) {
+    if (existingTokens !== null && existingTokens.key === key) {
       return existingTokens;
     }
 
@@ -290,7 +439,7 @@ export default function HomepageLiveDemoClient({
     const tokens = {
       idempotencyToken: bootstrap.idempotencyToken,
       publicToken: bootstrap.publicToken,
-      text: validatedText,
+      key,
     } satisfies BootstrapTokens;
 
     bootstrapTokensRef.current = tokens;
@@ -299,8 +448,8 @@ export default function HomepageLiveDemoClient({
   }
 
   async function requestBootstrap(runId: number) {
-    const response = await fetchJson(BOOTSTRAP_API_PATH, "{}", runId);
-    const value = response.value;
+    const response = await fetchPublic(BOOTSTRAP_API_PATH, "{}", runId);
+    const value = await readPublicJson(response, runId);
 
     if (response.status !== 200) {
       const parsedError = parseHomepageDemoExtractClientResponse(value);
@@ -317,25 +466,35 @@ export default function HomepageLiveDemoClient({
     idempotencyToken,
     publicToken,
     runId,
-    text: requestText,
+    input,
   }: Readonly<{
     challengeToken: string;
     idempotencyToken: string;
     publicToken: string;
     runId: number;
-    text: string;
+    input: RunInput;
   }>): Promise<void> {
-    const response = await fetchJson(
-      EXTRACT_API_PATH,
-      JSON.stringify({
-        text: requestText,
+    let body: string | FormData;
+
+    if (input.kind === "image") {
+      body = new FormData();
+      body.append("image", input.file);
+      body.append("challengeToken", challengeToken);
+      body.append("publicToken", publicToken);
+      body.append("idempotencyToken", idempotencyToken);
+    } else {
+      body = JSON.stringify({
+        text: input.text,
         challengeToken,
         publicToken,
         idempotencyToken,
-      }),
-      runId
+      });
+    }
+
+    const response = await fetchPublic(EXTRACT_API_PATH, body, runId);
+    const parsed = parseHomepageDemoExtractClientResponse(
+      await readPublicJson(response, runId)
     );
-    const parsed = parseHomepageDemoExtractClientResponse(response.value);
 
     if (response.status === 200 && parsed.code === "review_ready") {
       return;
@@ -344,11 +503,50 @@ export default function HomepageLiveDemoClient({
     throw new HomepageLiveDemoFlowError(mapPublicResponseCode(parsed.code));
   }
 
-  async function fetchJson(
-    path: string,
-    body: string,
+  async function loadDraft(
+    publicToken: string,
     runId: number
-  ): Promise<Readonly<{ status: number; value: unknown }>> {
+  ): Promise<HomepageDemoPublicReviewDraft | null> {
+    for (let attempt = 0; attempt < DRAFT_LOAD_ATTEMPTS; attempt += 1) {
+      let result: Awaited<ReturnType<typeof parseReviewApiResponse>>;
+
+      try {
+        const response = await fetchPublic(
+          REVIEW_API_PATH,
+          JSON.stringify({ publicToken }),
+          runId
+        );
+        result = await parseReviewApiResponse(response);
+      } catch (error) {
+        if (isIgnorableRunError(error)) {
+          throw error;
+        }
+
+        return null;
+      }
+
+      assertActiveRun(runId, mountedRef, runIdRef);
+
+      if (result.status === "review_ready") {
+        return result.draft;
+      }
+
+      if (result.status !== "review_not_ready") {
+        return null;
+      }
+
+      await wait(DRAFT_LOAD_DELAY_MS);
+      assertActiveRun(runId, mountedRef, runIdRef);
+    }
+
+    return null;
+  }
+
+  async function fetchPublic(
+    path: string,
+    body: string | FormData,
+    runId: number
+  ): Promise<Response> {
     assertActiveRun(runId, mountedRef, runIdRef);
     const controller = new AbortController();
     activeControllerRef.current = controller;
@@ -356,7 +554,10 @@ export default function HomepageLiveDemoClient({
     try {
       const response = await fetch(path, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // A FormData body sets its own multipart boundary header.
+        ...(typeof body === "string"
+          ? { headers: { "Content-Type": "application/json" } }
+          : {}),
         body,
         cache: "no-store",
         credentials: "same-origin",
@@ -371,22 +572,26 @@ export default function HomepageLiveDemoClient({
         throw new HomepageLiveDemoFlowError("temporarily_unavailable");
       }
 
-      const value = await readHomepageDemoClientJsonResponse(
-        response,
-        PUBLIC_RESPONSE_MAX_BYTES
-      );
-
-      assertActiveRun(runId, mountedRef, runIdRef);
-
-      return {
-        status: response.status,
-        value,
-      };
+      return response;
     } finally {
       if (activeControllerRef.current === controller) {
         activeControllerRef.current = null;
       }
     }
+  }
+
+  async function readPublicJson(
+    response: Response,
+    runId: number
+  ): Promise<unknown> {
+    const value = await readHomepageDemoClientJsonResponse(
+      response,
+      PUBLIC_RESPONSE_MAX_BYTES
+    );
+
+    assertActiveRun(runId, mountedRef, runIdRef);
+
+    return value;
   }
 
   async function executeTurnstileChallenge(runId: number): Promise<string> {
@@ -449,143 +654,425 @@ export default function HomepageLiveDemoClient({
     }
   }
 
-  const statusCopy =
-    state.status === "working"
-      ? getWorkingCopy(state.step)
-      : null;
-  const reviewOpenedCopy =
-    state.status === "review_opened" ? getReviewOpenedCopy() : null;
+  async function handleCreateWorkspace(publicToken: string): Promise<void> {
+    if (claimState === "preparing") {
+      return;
+    }
+
+    setClaimState("preparing");
+    trackDemoAccountCtaClicked("start_free", ANALYTICS_PAGE_PATH);
+
+    try {
+      const response = await fetch(CLAIM_PREPARE_API_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ publicToken }),
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+      });
+      const result = await parseClaimPrepareResponse(response);
+
+      if (result.status === "prepared") {
+        window.location.assign(CLAIM_SIGNUP_PATH);
+        return;
+      }
+    } catch {
+      // Falls through to the generic message below.
+    }
+
+    if (mountedRef.current) {
+      setClaimState("failed");
+    }
+  }
+
+  function openFullReview(publicToken: string): void {
+    // The token only ever travels in the URL fragment, which the review page
+    // reads and removes; it is never rendered into the DOM as a link. A full
+    // document load is intended: the review page reads the fragment on load.
+    const destination = new URL(REVIEW_PAGE_PATH, window.location.origin);
+    destination.hash = publicToken;
+    window.location.assign(destination.href);
+  }
+
+  const statusCopy = state.status === "working" ? getWorkingCopy(state.step) : null;
   const errorCopy = state.status === "error" ? getErrorCopy(state.code) : null;
+  const showSignupInError =
+    state.status === "error" &&
+    (state.code === "trial_already_used" || state.code === "rate_limited");
 
   return (
     <section
       id="homepage-live-demo"
-      className={styles.shell}
+      className={styles.band}
       aria-labelledby="homepage-live-demo-heading"
     >
-      <div className={styles.card}>
+      <div className={styles.inner}>
         <div className={styles.intro}>
-          <span className={styles.badge}>Live demo · no signup</span>
+          <span className={styles.badge}>
+            <span className={styles.liveDot} aria-hidden="true" />
+            Live demo · real AI · no signup
+          </span>
           <h2 id="homepage-live-demo-heading" className={styles.heading}>
-            Paste a real client message and see the project it becomes
+            Try it now: paste a client message and watch it become a project
           </h2>
           <p className={styles.introText}>
-            Use the sample or your own text. You&apos;ll see the draft with
-            tasks, deadline, priority and budget.
+            Use one of the samples or your own text. This is the same AI that
+            runs inside Text2Task.
           </p>
         </div>
 
-        <div className={styles.container}>
-          <form className={styles.composer} onSubmit={handleSubmit} noValidate>
-            <div className={styles.inputSurface}>
-              <div className={styles.inputToolbar}>
-                <label className={styles.label} htmlFor={textAreaId}>
-                  Client message
-                </label>
-                <button
-                  type="button"
-                  className={styles.anotherExampleButton}
-                  disabled={isInteractionDisabled}
-                  onClick={handleAnotherExample}
-                >
-                  Try another example
-                </button>
-              </div>
-              <textarea
-                ref={textAreaRef}
-                id={textAreaId}
-                data-homepage-live-demo-input=""
-                className={styles.textarea}
-                value={text}
-                onChange={(event) => handleTextChange(event.target.value)}
-                aria-describedby={`${helpTextId} ${countTextId}`}
-                aria-invalid={isTextError}
-                disabled={isInteractionDisabled}
-                maxLength={TEXT_INPUT_MAX_CHARACTERS}
-                placeholder="Paste a client request here…"
-                rows={7}
-              />
-              <div className={styles.fieldMeta}>
-                <p
-                  id={countTextId}
-                  className={
-                    characterCount > TEXT_INPUT_MAX_CHARACTERS
-                      ? styles.counterOverLimit
-                      : styles.counter
-                  }
-                >
-                  {characterCount}/{TEXT_INPUT_MAX_CHARACTERS}
-                </p>
-              </div>
-  
-              <div ref={turnstileContainerRef} className={styles.challengeMount} />
-  
-              {statusCopy !== null ? (
-                <div
-                  id={statusTextId}
-                  className={styles.status}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <p className={styles.statusTitle}>{statusCopy.title}</p>
-                  <p className={styles.statusText}>{statusCopy.body}</p>
-                </div>
-              ) : null}
-  
-              {reviewOpenedCopy !== null ? (
-                <div
-                  id={statusTextId}
-                  className={styles.status}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <p className={styles.statusTitle}>{reviewOpenedCopy.title}</p>
-                  <p className={styles.statusText}>{reviewOpenedCopy.body}</p>
-                </div>
-              ) : null}
-  
-              {errorCopy !== null ? (
-                <div
-                  ref={alertRef}
-                  className={styles.error}
-                  role="alert"
-                  tabIndex={-1}
-                >
-                  <p className={styles.errorTitle}>{errorCopy.title}</p>
-                  <p className={styles.errorText}>{errorCopy.body}</p>
-                </div>
-              ) : null}
-  
-              <div className={styles.actions}>
-                <p id={helpTextId} className={styles.actionHelper}>
-                  {isReviewOpened
-                    ? "This browser session has used its temporary preview."
-                    : "Paste from email, WhatsApp, notes, or a project brief."}
-                </p>
-                {state.status === "review_opened" ? (
+        <div className={styles.grid}>
+          <form
+            className={styles.inputCard}
+            onSubmit={handleSubmit}
+            onPaste={handlePaste}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            noValidate
+          >
+            <div className={styles.inputHead}>
+              <label className={styles.label} htmlFor={textAreaId}>
+                1. Client message
+              </label>
+              <div
+                className={styles.samples}
+                role="group"
+                aria-label="Sample messages"
+              >
+                {HOMEPAGE_LIVE_DEMO_SAMPLES.map((sample, index) => (
                   <button
+                    key={sample.label}
                     type="button"
-                    className={styles.primaryButton}
-                    onClick={() => openExistingReview(state.reviewUrl)}
-                  >
-                    Open preview again
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className={styles.primaryButton}
+                    className={styles.sample}
+                    aria-pressed={sampleIndex === index}
                     disabled={isInteractionDisabled}
+                    onClick={() => handleSamplePick(index)}
                   >
-                    {isWorking ? "Creating preview..." : "Preview my project"}
+                    {sample.label}
                   </button>
-                )}
+                ))}
               </div>
             </div>
+
+            <textarea
+              ref={textAreaRef}
+              id={textAreaId}
+              data-homepage-live-demo-input=""
+              className={styles.textarea}
+              value={text}
+              onChange={(event) => handleTextChange(event.target.value)}
+              aria-describedby={`${helpTextId} ${countTextId}`}
+              aria-invalid={isTextError}
+              disabled={isInteractionDisabled}
+              maxLength={TEXT_INPUT_MAX_CHARACTERS}
+              placeholder="Paste a client request here…"
+              rows={6}
+            />
+            <p
+              id={countTextId}
+              className={
+                characterCount > TEXT_INPUT_MAX_CHARACTERS
+                  ? styles.counterOverLimit
+                  : styles.counter
+              }
+            >
+              {characterCount}/{TEXT_INPUT_MAX_CHARACTERS}
+            </p>
+
+            {imageUploadEnabled ? (
+              <div className={styles.attach} data-dragging={dragging || undefined}>
+                <span className={styles.attachIcon} aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="M21 15l-5-5L5 21" />
+                  </svg>
+                </span>
+                <span className={styles.attachText}>
+                  Or drop a <b>screenshot</b> here, or paste it with{" "}
+                  <b>Ctrl+V</b>
+                </span>
+                <label className={styles.attachButton} htmlFor={fileInputId}>
+                  Upload screenshot
+                  <input
+                    id={fileInputId}
+                    type="file"
+                    accept={IMAGE_TYPES.join(",")}
+                    className={styles.fileInput}
+                    disabled={isInteractionDisabled}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+
+                      if (file) {
+                        attachImage(file);
+                      }
+
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+            ) : null}
+
+            {image !== null ? (
+              <span className={styles.fileChip}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M21 12l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8" />
+                </svg>
+                <bdi dir="auto" className={styles.fileName}>
+                  {image.name}
+                </bdi>
+                <button
+                  type="button"
+                  className={styles.fileRemove}
+                  aria-label={`Remove ${image.name}`}
+                  disabled={isInteractionDisabled}
+                  onClick={removeImage}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </span>
+            ) : null}
+
+            <div ref={turnstileContainerRef} className={styles.challengeMount} />
+
+            {errorCopy !== null ? (
+              <div
+                ref={alertRef}
+                className={styles.error}
+                role="alert"
+                tabIndex={-1}
+              >
+                <p className={styles.errorTitle}>{errorCopy.title}</p>
+                <p className={styles.errorText}>{errorCopy.body}</p>
+                {showSignupInError ? (
+                  <a className={styles.errorLink} href={SIGNUP_PATH}>
+                    Create free workspace
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className={styles.actions}>
+              <p id={helpTextId} className={styles.actionHelper}>
+                {isFinished
+                  ? "This browser has used its free preview."
+                  : image !== null
+                    ? "Your screenshot will be used for this preview."
+                    : imageUploadEnabled
+                      ? "Text or a screenshot (PNG, JPG or WebP)"
+                      : "Paste from email, WhatsApp, notes or a brief."}
+              </p>
+              <button
+                type="submit"
+                className={styles.primaryButton}
+                disabled={isInteractionDisabled}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
+                </svg>
+                {isWorking ? "Creating preview..." : "Preview my project"}
+              </button>
+            </div>
           </form>
+
+          <div
+            className={styles.resultCard}
+            role="region"
+            aria-labelledby={resultHeadingId}
+            aria-busy={isWorking}
+          >
+            <h3 id={resultHeadingId} className={styles.resultHeading}>
+              2. Your project draft
+            </h3>
+
+            {state.status === "draft_ready" ? (
+              <DraftResult
+                draft={state.draft}
+                inputType={state.inputType}
+                claimState={claimState}
+                onCreateWorkspace={() =>
+                  void handleCreateWorkspace(state.publicToken)
+                }
+                onOpenReview={() => openFullReview(state.publicToken)}
+              />
+            ) : state.status === "review_link" ? (
+              <div className={styles.resultMessage} role="status">
+                <p>Your preview is ready.</p>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => openFullReview(state.publicToken)}
+                >
+                  Open your preview
+                </button>
+              </div>
+            ) : (
+              <div className={styles.skeleton} data-working={isWorking || undefined}>
+                <span className={styles.skeletonTitle} />
+                <span className={styles.skeletonChips}>
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className={styles.skeletonLine} />
+                <span className={styles.skeletonLine} data-width="short" />
+                <span className={styles.skeletonLine} />
+                {statusCopy !== null ? (
+                  <div className={styles.status} role="status" aria-live="polite">
+                    <p className={styles.statusTitle}>{statusCopy.title}</p>
+                    <p className={styles.statusText}>{statusCopy.body}</p>
+                  </div>
+                ) : (
+                  <p className={styles.skeletonText}>
+                    Your draft appears here: tasks, deadline, priority and
+                    budget.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>
   );
+}
+
+function DraftResult({
+  draft,
+  inputType,
+  claimState,
+  onCreateWorkspace,
+  onOpenReview,
+}: Readonly<{
+  draft: HomepageDemoPublicReviewDraft;
+  inputType: LiveDemoInputType;
+  claimState: ClaimState;
+  onCreateWorkspace: () => void;
+  onOpenReview: () => void;
+}>) {
+  const tasks = [...draft.subtasks].sort((a, b) => a.order - b.order);
+  const shownTasks = tasks.slice(0, DRAFT_TASKS_SHOWN);
+  const hiddenTaskCount = tasks.length - shownTasks.length;
+  const budget = formatBudget(draft);
+  // Screenshot previews cannot be imported into a new workspace yet: the
+  // existing claim flow only accepts text trials.
+  const canClaim = inputType === "text";
+
+  return (
+    <div className={styles.draft}>
+      <div className={styles.draftHead}>
+        <span className={styles.draftMeta}>
+          <span className={styles.draftAi}>Drafted by AI</span>
+          <span>Review before saving</span>
+        </span>
+        <p className={styles.draftTitle}>{draft.title}</p>
+        <span className={styles.draftChips}>
+          {draft.deadlineText ? (
+            <span className={styles.chip} data-tone="warning">
+              Due {draft.deadlineText}
+            </span>
+          ) : null}
+          {budget ? (
+            <span className={styles.chip} data-tone="neutral">
+              Budget {budget}
+            </span>
+          ) : null}
+          {draft.priority ? (
+            <span
+              className={styles.chip}
+              data-tone={draft.priority === "High" ? "danger" : "brand"}
+            >
+              {draft.priority} priority
+            </span>
+          ) : null}
+        </span>
+      </div>
+      <ul className={styles.draftTasks} aria-label="Tasks">
+        {shownTasks.map((task) => (
+          <li key={`${task.order}-${task.task}`}>
+            <span className={styles.taskBox} aria-hidden="true" />
+            {task.task}
+          </li>
+        ))}
+        {hiddenTaskCount > 0 ? (
+          <li className={styles.moreTasks}>+{hiddenTaskCount} more</li>
+        ) : null}
+      </ul>
+      <div className={styles.draftFoot}>
+        {canClaim ? (
+          <>
+            <span className={styles.draftFootText}>
+              Like it? Save it to your own workspace.
+            </span>
+            <span className={styles.draftActions}>
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={onOpenReview}
+              >
+                Review and edit
+              </button>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                data-size="small"
+                disabled={claimState === "preparing"}
+                onClick={onCreateWorkspace}
+              >
+                {claimState === "preparing"
+                  ? "Opening sign up…"
+                  : "Create free workspace"}
+              </button>
+            </span>
+          </>
+        ) : (
+          <>
+            <span className={styles.draftFootText}>
+              Create a free workspace, then upload the screenshot again in New
+              request to save it.
+            </span>
+            <a className={styles.primaryButton} data-size="small" href={SIGNUP_PATH}>
+              Create free workspace
+            </a>
+          </>
+        )}
+      </div>
+      {claimState === "failed" ? (
+        <p className={styles.draftError} role="alert">
+          We couldn&apos;t open sign up for this preview. Use “Review and edit”
+          to try again.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function formatBudget(draft: HomepageDemoPublicReviewDraft): string | null {
+  if (draft.amountValue !== null && draft.currencyCode) {
+    try {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: draft.currencyCode,
+        maximumFractionDigits: draft.amountValue % 1 === 0 ? 0 : 2,
+      }).format(draft.amountValue);
+    } catch {
+      // Unknown currency code: fall back to the text below.
+    }
+  }
+
+  return draft.amountText;
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    globalThis.setTimeout(resolve, ms);
+  });
 }
 
 function validateLiveDemoTextInput(value: string): ValidatedTextResult {
@@ -608,133 +1095,6 @@ function validateLiveDemoTextInput(value: string): ValidatedTextResult {
   }
 
   return { ok: true, text: trimmedValue };
-}
-
-function openPendingReviewWindow(): Window | null {
-  try {
-    const pendingReviewWindow = window.open("about:blank", "_blank");
-
-    if (pendingReviewWindow === null) {
-      return null;
-    }
-
-    try {
-      pendingReviewWindow.opener = null;
-    } catch {
-      // Some browsers expose a read-only opener; the review URL is same-origin.
-    }
-
-    try {
-      pendingReviewWindow.document.open();
-      pendingReviewWindow.document.write(getPendingReviewDocumentHtml());
-      pendingReviewWindow.document.close();
-    } catch {
-      // A blocked or restricted temporary tab should not block the demo flow.
-    }
-
-    return pendingReviewWindow;
-  } catch {
-    return null;
-  }
-}
-
-function closePendingReviewWindow(pendingReviewWindow: Window | null): void {
-  if (pendingReviewWindow === null) {
-    return;
-  }
-
-  try {
-    pendingReviewWindow.close();
-  } catch {
-    // Ignore browser-specific restrictions while preserving the landing error UI.
-  }
-}
-
-function createReviewUrl(publicToken: string): string {
-  return `${REVIEW_PAGE_PATH}#${publicToken}`;
-}
-
-function openExistingReview(reviewUrl: string): void {
-  try {
-    const reviewWindow = window.open(reviewUrl, "_blank");
-
-    if (reviewWindow !== null) {
-      try {
-        reviewWindow.opener = null;
-      } catch {
-        // Some browsers expose a read-only opener; the review URL is same-origin.
-      }
-
-      return;
-    }
-  } catch {
-    // Fall back below so a blocked popup does not strand the existing preview.
-  }
-
-  window.location.assign(reviewUrl);
-}
-
-function navigateToReview(
-  reviewUrl: string,
-  pendingReviewWindow: Window | null
-): boolean {
-  if (pendingReviewWindow !== null) {
-    try {
-      pendingReviewWindow.location.replace(reviewUrl);
-      return true;
-    } catch {
-      closePendingReviewWindow(pendingReviewWindow);
-    }
-  }
-
-  window.location.assign(reviewUrl);
-  return false;
-}
-
-function getPendingReviewDocumentHtml(): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="referrer" content="no-referrer">
-  <title>${REVIEW_PENDING_PAGE_TITLE}</title>
-  <style>
-    :root { color-scheme: light; font-family: Arial, sans-serif; }
-    body {
-      align-items: center;
-      background: #f8fafc;
-      color: #0f172a;
-      display: flex;
-      justify-content: center;
-      margin: 0;
-      min-height: 100vh;
-    }
-    main {
-      max-width: 28rem;
-      padding: 2rem;
-      text-align: center;
-    }
-    h1 {
-      font-size: 1.25rem;
-      font-weight: 700;
-      line-height: 1.4;
-      margin: 0 0 0.5rem;
-    }
-    p {
-      color: #475569;
-      font-size: 0.95rem;
-      line-height: 1.6;
-      margin: 0;
-    }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>Preparing your preview</h1>
-    <p>This tab will update automatically when your project preview is ready.</p>
-  </main>
-</body>
-</html>`;
 }
 
 function assertActiveRun(
@@ -782,8 +1142,15 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
-function toLiveDemoErrorCode(error: unknown): LiveDemoErrorCode {
+function toLiveDemoErrorCode(
+  error: unknown,
+  inputType: LiveDemoInputType
+): LiveDemoErrorCode {
   if (error instanceof HomepageLiveDemoFlowError) {
+    if (error.code === "request_too_large" && inputType === "image") {
+      return "image_too_large";
+    }
+
     return error.code;
   }
 
@@ -831,6 +1198,9 @@ function mapPublicResponseCode(
 
     case "invalid_text_input":
       return "invalid_text_input";
+
+    case "invalid_image_input":
+      return "invalid_image_input";
 
     case "not_found":
       return "not_found";
@@ -885,25 +1255,15 @@ function getWorkingCopy(step: LiveDemoStep): Readonly<{
       };
     case "extracting":
       return {
-        title: "Creating your project preview",
-        body: "The review page will open when it is ready.",
+        title: "Reading the message",
+        body: "Finding the tasks, deadline, priority and budget.",
       };
-    case "opening_review":
+    case "loading_draft":
       return {
-        title: "Opening the review",
-        body: "Your temporary preview is ready.",
+        title: "Almost there",
+        body: "Laying out your project draft.",
       };
   }
-}
-
-function getReviewOpenedCopy(): Readonly<{
-  body: string;
-  title: string;
-}> {
-  return {
-    title: "Preview opened in a new tab",
-    body: "Your temporary preview is ready.",
-  };
 }
 
 function getErrorCopy(code: LiveDemoErrorCode): Readonly<{
@@ -921,25 +1281,31 @@ function getErrorCopy(code: LiveDemoErrorCode): Readonly<{
         title: "Shorten the request",
         body: "Keep the request under 8,000 characters.",
       };
+    case "invalid_image_input":
+      return {
+        title: "We couldn't read that image",
+        body: "Use a PNG, JPG or WebP screenshot.",
+      };
+    case "image_too_large":
+      return {
+        title: "That screenshot is too large",
+        body: "Use an image under 4 MB.",
+      };
     case "challenge_failed":
       return {
         title: "Challenge verification failed",
         body: "Please try again to confirm this browser session.",
       };
     case "rate_limited":
+    case "trial_already_used":
       return {
-        title: "Too many attempts",
-        body: "Please wait a bit before trying the live demo again.",
+        title: "Demo limit reached",
+        body: "Create a free account to keep going.",
       };
     case "expired":
       return {
         title: "This demo session expired",
         body: "Refresh the page and start a new demo request.",
-      };
-    case "trial_already_used":
-      return {
-        title: "This demo was already used",
-        body: "For privacy, each browser session can open one temporary review.",
       };
     case "not_found":
     case "trial_unavailable":

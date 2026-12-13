@@ -16,9 +16,15 @@ import {
   getHomepageDemoSessionCookiePolicy,
 } from "@/lib/homepage-demo/identity.server";
 import {
+  orchestrateHomepageDemoImageTrial,
   orchestrateHomepageDemoTextTrial,
   type HomepageDemoTextTrialOrchestrationResult,
 } from "@/lib/homepage-demo/orchestration.server";
+import {
+  assertHomepageDemoPublicImageExtractEnabled,
+  isHomepageDemoImageExtractRequest,
+  readHomepageDemoPublicImageExtractRequest,
+} from "@/lib/homepage-demo/public-image-extract-request.server";
 import { resolveHomepageDemoPublicExtractIdentity } from "@/lib/homepage-demo/public-extract-identity.server";
 import {
   assertHomepageDemoPublicExtractEnabled,
@@ -48,6 +54,7 @@ const HOMEPAGE_DEMO_EXTRACT_SUCCEEDED_EVENT =
 const HOMEPAGE_DEMO_EXTRACT_FAILED_EVENT =
   "homepage_demo_extract_failed";
 
+type HomepageDemoExtractMode = "text" | "image";
 type HomepageDemoExtractAnalyticsEventName =
   | typeof HOMEPAGE_DEMO_EXTRACT_ATTEMPT_EVENT
   | typeof HOMEPAGE_DEMO_EXTRACT_SUCCEEDED_EVENT
@@ -114,6 +121,7 @@ type ExtractResponseCode =
   | "invalid_challenge_input"
   | "timeout"
   | "invalid_text_input"
+  | "invalid_image_input"
   | "request_too_large"
   | "extraction_failed"
   | "request_conflict"
@@ -143,16 +151,33 @@ export async function POST(request: NextRequest) {
   // boolean fact to a row that is stored either way -- it never
   // suppresses ingestion of server-authoritative operational telemetry.
   const ownerFlagged = hasOwnerAnalyticsExclusionCookie(request);
+  // Screenshot runs arrive as multipart/form-data on this same route, so they
+  // share every check below: origin, identity, Turnstile, admission (rate
+  // limits, one trial per session/device, concurrency, budget) and analytics.
+  const mode: HomepageDemoExtractMode = isHomepageDemoImageExtractRequest(
+    request.headers
+  )
+    ? "image"
+    : "text";
 
   try {
     assertHomepageDemoPublicExtractEnabled();
+
+    if (mode === "image") {
+      assertHomepageDemoPublicImageExtractEnabled();
+    }
+
     validateHomepageDemoPublicRequestOrigin({
       requestUrl: request.url,
       headers: request.headers,
     });
 
-    const requestJson = await readHomepageDemoPublicExtractRequestJson(request);
-    const parsed = parseHomepageDemoPublicExtractRequest(requestJson);
+    const parsed =
+      mode === "image"
+        ? await readHomepageDemoPublicImageExtractRequest(request)
+        : parseHomepageDemoPublicExtractRequest(
+            await readHomepageDemoPublicExtractRequestJson(request)
+          );
 
     const sessionPolicy = getHomepageDemoSessionCookiePolicy();
     const devicePolicy = getHomepageDemoDeviceCookiePolicy();
@@ -167,20 +192,29 @@ export async function POST(request: NextRequest) {
       publicToken: parsed.publicToken,
       idempotencyToken: parsed.idempotencyToken,
     });
-    const result = await orchestrateHomepageDemoTextTrial({
-      text: parsed.text,
-      challengeToken: parsed.challengeToken,
-      remoteIp: identityResult.remoteIp,
-      identity: identityResult.identity,
-    });
+    const result =
+      "image" in parsed
+        ? await orchestrateHomepageDemoImageTrial({
+            image: parsed.image,
+            challengeToken: parsed.challengeToken,
+            remoteIp: identityResult.remoteIp,
+            identity: identityResult.identity,
+          })
+        : await orchestrateHomepageDemoTextTrial({
+            text: parsed.text,
+            challengeToken: parsed.challengeToken,
+            remoteIp: identityResult.remoteIp,
+            identity: identityResult.identity,
+          });
     const response = mapOrchestrationResult(result);
 
-    scheduleHomepageDemoExtractAttempt(response.status, anonymousId, ownerFlagged);
+    scheduleHomepageDemoExtractAttempt(response.status, anonymousId, ownerFlagged, mode);
     scheduleHomepageDemoExtractOrchestrationOutcome(
       result,
       response.status,
       anonymousId,
-      ownerFlagged
+      ownerFlagged,
+      mode
     );
 
     return response;
@@ -190,9 +224,10 @@ export async function POST(request: NextRequest) {
     scheduleHomepageDemoExtractAttempt(
       mapped.response.status,
       anonymousId,
-      ownerFlagged
+      ownerFlagged,
+      mode
     );
-    scheduleHomepageDemoExtractFailure(mapped.failure, anonymousId, ownerFlagged);
+    scheduleHomepageDemoExtractFailure(mapped.failure, anonymousId, ownerFlagged, mode);
 
     return mapped.response;
   }
@@ -201,7 +236,8 @@ export async function POST(request: NextRequest) {
 function scheduleHomepageDemoExtractAttempt(
   httpStatus: number,
   anonymousId: string | null,
-  ownerFlagged: boolean
+  ownerFlagged: boolean,
+  mode: HomepageDemoExtractMode
 ): void {
   scheduleHomepageDemoExtractAnalytics({
     eventName: HOMEPAGE_DEMO_EXTRACT_ATTEMPT_EVENT,
@@ -211,6 +247,7 @@ function scheduleHomepageDemoExtractAttempt(
     },
     anonymousId,
     ownerFlagged,
+    mode,
   });
 }
 
@@ -218,7 +255,8 @@ function scheduleHomepageDemoExtractOrchestrationOutcome(
   result: HomepageDemoTextTrialOrchestrationResult,
   httpStatus: number,
   anonymousId: string | null,
-  ownerFlagged: boolean
+  ownerFlagged: boolean,
+  mode: HomepageDemoExtractMode
 ): void {
   switch (result.outcome) {
     case "review_ready":
@@ -231,6 +269,7 @@ function scheduleHomepageDemoExtractOrchestrationOutcome(
         },
         anonymousId,
         ownerFlagged,
+        mode,
       });
       return;
 
@@ -244,7 +283,8 @@ function scheduleHomepageDemoExtractOrchestrationOutcome(
           httpStatus,
         },
         anonymousId,
-        ownerFlagged
+        ownerFlagged,
+        mode
       );
       return;
 
@@ -256,7 +296,8 @@ function scheduleHomepageDemoExtractOrchestrationOutcome(
           httpStatus,
         },
         anonymousId,
-        ownerFlagged
+        ownerFlagged,
+        mode
       );
       return;
   }
@@ -268,14 +309,16 @@ function scheduleHomepageDemoExtractOrchestrationOutcome(
       httpStatus,
     },
     anonymousId,
-    ownerFlagged
+    ownerFlagged,
+    mode
   );
 }
 
 function scheduleHomepageDemoExtractFailure(
   failure: HomepageDemoExtractFailureAnalytics,
   anonymousId: string | null,
-  ownerFlagged: boolean
+  ownerFlagged: boolean,
+  mode: HomepageDemoExtractMode
 ): void {
   scheduleHomepageDemoExtractAnalytics({
     eventName: HOMEPAGE_DEMO_EXTRACT_FAILED_EVENT,
@@ -287,6 +330,7 @@ function scheduleHomepageDemoExtractFailure(
     },
     anonymousId,
     ownerFlagged,
+    mode,
   });
 }
 
@@ -295,11 +339,13 @@ function scheduleHomepageDemoExtractAnalytics({
   metadata,
   anonymousId,
   ownerFlagged,
+  mode,
 }: Readonly<{
   eventName: HomepageDemoExtractAnalyticsEventName;
   metadata: HomepageDemoExtractAnalyticsMetadata;
   anonymousId: string | null;
   ownerFlagged: boolean;
+  mode: HomepageDemoExtractMode;
 }>): void {
   try {
     const environment = getHomepageDemoExtractAnalyticsEnvironment();
@@ -312,7 +358,7 @@ function scheduleHomepageDemoExtractAnalytics({
           anonymousId,
           pagePath: HOMEPAGE_DEMO_EXTRACT_ANALYTICS_ROUTE,
           metadata: {
-            mode: "text",
+            mode,
             anonymous: true,
             environment,
             ...metadata,
@@ -509,9 +555,17 @@ function mapExtractError(error: unknown): MappedExtractFailureResponse {
           code
         );
       case "text_input_too_large":
+      case "image_input_too_large":
         return createFailureResponse(
           "request_too_large",
           413,
+          "request",
+          code
+        );
+      case "invalid_image_input":
+        return createFailureResponse(
+          "invalid_image_input",
+          400,
           "request",
           code
         );

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import HomepageCtaLink from "./homepage-cta-link.client";
-import HomepageProductVisual from "./homepage-product-visual";
+import HomepageHeroShowcase from "./homepage-hero-showcase";
 import { ArrowRightIcon, CheckIcon, SparkleIcon } from "./marketing-icons";
 
 type HomepageHeroProps = Readonly<{
@@ -84,7 +84,7 @@ export default function HomepageHero({
           </ul>
         </div>
 
-        <HomepageProductVisual />
+        <HomepageHeroShowcase />
       </div>
     </section>
   );
