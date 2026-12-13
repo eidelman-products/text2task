@@ -8,6 +8,7 @@ import {
   type TextExtractionResult,
 } from "@/lib/extraction/schemas";
 import { HomepageDemoRepositoryError } from "@/lib/homepage-demo/errors";
+import { getDemoProjectDeadline, getDemoTaskDeadline } from "@/lib/homepage-demo/review-payload.server";
 import type {
   ProjectImportJsonRecord,
   ProjectImportPersistenceOptions,
@@ -22,6 +23,7 @@ const HOMEPAGE_DEMO_TEXT_ENGINE_VERSION = "text-extraction-v1";
 export const HOMEPAGE_DEMO_CLAIM_IMPORT_PERSISTENCE_OPTIONS: ProjectImportPersistenceOptions =
   {
     inheritProjectFieldsToSubtasks: false,
+    useReviewedDeadlineDates: true,
     priorityProvenanceMode: "metadata",
   };
 
@@ -446,6 +448,7 @@ function buildProjectImportGroup(result: TextExtractionResult): ProjectImportJso
   const { project, tasks } = result;
   const firstTask = tasks[0];
   const projectPriority = normalizeExtractedProjectPriority(project?.priority);
+  const projectDeadline = getDemoProjectDeadline({ project, tasks });
 
   if (firstTask === undefined) {
     throw new HomepageDemoRepositoryError("repository_response_invalid");
@@ -466,10 +469,8 @@ function buildProjectImportGroup(result: TextExtractionResult): ProjectImportJso
     amount:
       project === undefined ? firstTask.amount : getProjectAmountText(project),
     currency_code: getProjectText(project, "currency_code") ?? "",
-    deadline_text:
-      project === undefined
-        ? firstTask.deadline_text
-        : getProjectText(project, "deadline_text") ?? "",
+    deadline_text: projectDeadline.deadlineText ?? "",
+    deadline_date: projectDeadline.deadlineDate,
     priority: projectPriority ?? "",
     project_priority_intent:
       project === undefined
@@ -479,19 +480,23 @@ function buildProjectImportGroup(result: TextExtractionResult): ProjectImportJso
           : "ai",
     source: "Homepage Demo",
     raw_input: firstTask.raw_input,
-    tasks: tasks.map((task) => ({
-      client_name: task.client_name,
-      contact_name: task.contact_name,
-      client_phone: task.client_phone,
-      client_email: task.client_email,
-      client_notes: task.client_notes,
-      task_title: task.task_title,
-      amount: task.amount,
-      deadline_text: task.deadline_text,
-      priority: task.priority,
-      source: "Homepage Demo",
-      raw_input: task.raw_input,
-    })),
+    tasks: tasks.map((task, index) => {
+      const deadline = getDemoTaskDeadline(task, index, project);
+      return {
+        client_name: task.client_name,
+        contact_name: task.contact_name,
+        client_phone: task.client_phone,
+        client_email: task.client_email,
+        client_notes: task.client_notes,
+        task_title: task.task_title,
+        amount: task.amount,
+        deadline_text: deadline.deadlineText ?? "",
+        deadline_date: deadline.deadlineDate,
+        priority: task.priority,
+        source: "Homepage Demo",
+        raw_input: task.raw_input,
+      };
+    }),
   };
 }
 
@@ -516,7 +521,6 @@ type ProjectTextField = keyof Pick<
   | "client_phone"
   | "contact_name"
   | "currency_code"
-  | "deadline_text"
   | "summary"
   | "title"
 >;

@@ -79,6 +79,9 @@ export type PreparedProjectImportPersistenceInput = Readonly<{
 }>;
 
 export type ProjectImportPersistenceOptions = Readonly<{
+  // Only for server-built review results. Preserve the selected day and the
+  // displayed phrase separately, including an unresolved (null) day.
+  useReviewedDeadlineDates?: boolean;
   defaultProjectPriority?: boolean;
   inheritProjectFieldsToSubtasks?: boolean;
   priorityProvenanceMode?: "metadata";
@@ -131,6 +134,7 @@ type ExecuteClaimedProjectImportResult =
     }>;
 
 type ResolvedProjectImportPersistenceOptions = Readonly<{
+  useReviewedDeadlineDates: boolean;
   defaultProjectPriority: boolean;
   inheritProjectFieldsToSubtasks: boolean;
   priorityProvenanceMode: "legacy" | "metadata";
@@ -176,6 +180,7 @@ const TASK_WITH_CONTEXT_SELECT = `
 const DEFAULT_PROJECT_IMPORT_PERSISTENCE_OPTIONS: ResolvedProjectImportPersistenceOptions =
   {
     defaultProjectPriority: true,
+    useReviewedDeadlineDates: false,
     inheritProjectFieldsToSubtasks: true,
     priorityProvenanceMode: "legacy",
   };
@@ -478,11 +483,12 @@ function getProjectPayload(
     projectBody.deadlineText,
     projectBody.deadline
   );
-  const { deadlineDate } = parseDeadline(deadlineText);
   const suppliedDeadlineDate = normalizeProjectDeadlineDateInput(
     projectBody.deadline_date ?? projectBody.deadlineDate
   );
-  const parsedDeadlineDate = normalizeProjectDeadlineDateInput(deadlineDate);
+  const parsedDeadlineDate = options.useReviewedDeadlineDates
+    ? null
+    : normalizeProjectDeadlineDateInput(parseDeadline(deadlineText).deadlineDate);
   const priorityPayload = getProjectPriorityPayload(projectBody, options);
 
   return {
@@ -586,6 +592,7 @@ function resolveProjectImportPersistenceOptions(
   options: ProjectImportPersistenceOptions = {}
 ): ResolvedProjectImportPersistenceOptions {
   return {
+    useReviewedDeadlineDates: options.useReviewedDeadlineDates ?? false,
     defaultProjectPriority:
       options.defaultProjectPriority ??
       DEFAULT_PROJECT_IMPORT_PERSISTENCE_OPTIONS.defaultProjectPriority,
@@ -690,14 +697,20 @@ function getSubtaskDeadlineText({
 }
 
 function getSubtaskDeadlineDate({
-  deadlineDate,
+  subtask,
+  deadlineText,
   project,
   options,
 }: {
-  deadlineDate: string | null;
+  subtask: ProjectSubtaskInput;
+  deadlineText: string;
   project: ProjectPayload;
   options: ResolvedProjectImportPersistenceOptions;
 }): string | null {
+  if (options.useReviewedDeadlineDates) {
+    return normalizeProjectDeadlineDateInput(subtask.deadline_date);
+  }
+  const { deadlineDate } = parseDeadline(deadlineText);
   return (
     deadlineDate ??
     (options.inheritProjectFieldsToSubtasks ? project.deadline_date : null)
@@ -763,7 +776,6 @@ function buildCanonicalImportPayload(
         project,
         options,
       });
-      const { deadlineDate } = parseDeadline(deadlineText);
       const resources = Array.isArray(subtask.resources)
         ? subtask.resources.flatMap((resource) => {
             const title = pickFirstString(resource.title);
@@ -801,7 +813,8 @@ function buildCanonicalImportPayload(
         }),
         deadline_text: deadlineText,
         deadline_date: getSubtaskDeadlineDate({
-          deadlineDate,
+          subtask,
+          deadlineText,
           project,
           options,
         }),
@@ -877,7 +890,6 @@ function buildTransactionalImportGroups(
           project,
           options,
         });
-        const { deadlineDate } = parseDeadline(deadlineText);
         const resources = Array.isArray(subtask.resources)
           ? subtask.resources.flatMap((resource) => {
               const title = pickFirstString(resource.title);
@@ -923,7 +935,8 @@ function buildTransactionalImportGroups(
           }),
           deadline_text: deadlineText,
           deadline_date: getSubtaskDeadlineDate({
-            deadlineDate,
+            subtask,
+            deadlineText,
             project,
             options,
           }),

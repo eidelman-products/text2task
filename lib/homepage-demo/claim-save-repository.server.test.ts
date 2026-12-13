@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { prepareProjectImportPersistenceInput } from "@/lib/projects/import-persistence.server";
+import { createHomepageDemoPublicReviewPayload } from "./review-payload.server";
+import { displayDeadline, draftDeadline } from "./draft-display";
+import type { TextExtractedProjectMetadata } from "@/lib/extraction/schemas";
+import { isHomepageDemoJsonObject } from "./json-validation";
 
 const rpcMock = vi.fn();
 const fromMock = vi.fn();
@@ -11,6 +16,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const {
+  HOMEPAGE_DEMO_CLAIM_IMPORT_PERSISTENCE_OPTIONS,
   claimHomepageDemoProject,
   loadHomepageDemoClaimSaveSource,
 } = await import("./claim-save-repository.server");
@@ -178,6 +184,64 @@ describe("loadHomepageDemoClaimSaveSource - pending-auth continuation", () => {
     });
 
     expect(source.kind).toBe("rpc_replay");
+  });
+});
+
+describe("preserving the deadline shown in the demo", () => {
+  async function reviewAndSave(project: TextExtractedProjectMetadata) {
+    const task = buildDraft().normalized_result.tasks[0];
+    const result = { project, tasks: [task, { ...task, task_title: "Send files" }] };
+    if (!isHomepageDemoJsonObject(result)) throw new Error("Invalid fixture");
+    const review = createHomepageDemoPublicReviewPayload({
+      trialId: TRIAL_ID, draftId: DRAFT_ID, trialStatus: "review_ready", draftStatus: "ready",
+      inputType: "text", normalizedResult: result, editedResult: null,
+      expiresAt: new Date(future(10)), draftUpdatedAt: new Date().toISOString(),
+    });
+    mockTables({ claim: buildClaim(), draft: buildDraft({ normalized_result: result }) });
+    const source = await loadHomepageDemoClaimSaveSource({
+      claimTokenHash: CLAIM_TOKEN_HASH, continuationTokenHash: null,
+    });
+    if (source.kind !== "pending") throw new Error("Missing pending claim");
+    const prepared = prepareProjectImportPersistenceInput(
+      [source.projectGroup], HOMEPAGE_DEMO_CLAIM_IMPORT_PERSISTENCE_OPTIONS
+    );
+    return { review, group: prepared.payloadJson[0], requestHash: prepared.requestHash };
+  }
+
+  it("keeps a project suggestion, its check phrase and no inherited task dates", async () => {
+    const { review, group } = await reviewAndSave({
+      deadline_sources: [{ quotes: ["Deliver by Friday, December 18"], choices: ["2026-12-18"] }],
+    });
+    expect(review.deadlineDate).toBe("2026-12-18");
+    expect(draftDeadline(review).quote).toBeTruthy();
+    expect(group.project).toMatchObject({
+      deadline_text: draftDeadline(review).quote, deadline_date: review.deadlineDate,
+    });
+    expect(group.tasks).toMatchObject([{ deadline_date: null }, { deadline_date: null }]);
+  });
+
+  it("keeps a task-only suggestion on the right task and hashes the selected day", async () => {
+    const suggested = (day: string) => reviewAndSave({
+      deadline_sources: [{ task_index: 1, quotes: ["Send files by next Wednesday"], choices: [day] }],
+    });
+    const { review, group, requestHash } = await suggested("2026-12-16");
+    expect(draftDeadline(review).task).toBe("Send files");
+    expect(displayDeadline(review.subtasks[1]).quote).toBe("by next Wednesday");
+    expect(group.project).toMatchObject({ deadline_date: null });
+    expect(group.tasks).toMatchObject([
+      { deadline_date: null },
+      { deadline_text: "by next Wednesday", deadline_date: "2026-12-16" },
+    ]);
+    expect((await suggested("2026-12-23")).requestHash).not.toBe(requestHash);
+  });
+
+  it("preserves legacy evidence and prefers a confirmed day over a suggestion", async () => {
+    const legacy = { deadline_review_quote: "by Friday", deadline_review_date: "2026-12-18" };
+    expect((await reviewAndSave(legacy)).group.project).toMatchObject({
+      deadline_date: "2026-12-18", deadline_text: "by Friday",
+    });
+    expect((await reviewAndSave({ ...legacy, deadline_text: "2026-12-25" })).group.project)
+      .toMatchObject({ deadline_date: "2026-12-25" });
   });
 });
 

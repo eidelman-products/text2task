@@ -103,7 +103,7 @@ export function createHomepageDemoPublicReviewPayload(
   const tasks = parsedDraft.tasks;
   const project = parsedDraft.project;
   const projectAmount = getPayloadAmount({ project, tasks });
-  const projectDeadline = getPayloadDeadline({ project, tasks });
+  const projectDeadline = getDemoProjectDeadline({ project, tasks });
   const payload: HomepageDemoPublicReviewPayload = {
     title: getProjectText(project, "title") ?? inferPayloadTitle(tasks),
     summary: getProjectText(project, "summary") ?? buildPayloadSummary(tasks),
@@ -185,7 +185,7 @@ function createPublicReviewSubtask(
   index: number,
   project: TextExtractedProjectMetadata | undefined
 ): HomepageDemoPublicReviewSubtask {
-  const deadline = publicDeadline(toNullableText(task.deadline_text), project, index);
+  const deadline = getDemoTaskDeadline(task, index, project);
   const amount = parseAmount(task.amount);
 
   return {
@@ -269,7 +269,15 @@ function getPayloadAmount({
   };
 }
 
-function getPayloadDeadline({
+export function getDemoTaskDeadline(
+  task: TextExtractedTask,
+  index: number,
+  project: TextExtractedProjectMetadata | undefined
+) {
+  return publicDeadline(toNullableText(task.deadline_text), project, index);
+}
+
+export function getDemoProjectDeadline({
   project,
   tasks,
 }: {

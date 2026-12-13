@@ -82,6 +82,7 @@ describe("canonical Supabase baseline evidence", () => {
       "20261209001916_round_c1_account_deletion.sql",
       "20261210132611_billing_entitlements.sql",
       "20261210161826_billing_checkout_attempt_expiry.sql",
+      "20261214000100_homepage_demo_claim_user_check.sql",
     ]);
   });
 
