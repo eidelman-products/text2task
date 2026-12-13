@@ -42,8 +42,8 @@ export default async function HomepageCustomerStoriesSection() {
           }))}
         />
         <p className="mk-stories-note">
-          Real feedback, shared with permission. Loaded live from approved
-          customer stories.
+          Real feedback, shared with permission. Loaded from approved customer
+          stories.
         </p>
       </div>
     </section>
