@@ -1,194 +1,121 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import ProjectPreviewPresentation, {
-  ProjectPreviewClientHeader,
-  ProjectPreviewClientNameField,
-  ProjectPreviewDetailField,
-  ProjectPreviewDetailText,
-  ProjectPreviewMetricCard,
-  ProjectPreviewMetricText,
-  ProjectPreviewProjectTitleField,
-  ProjectPreviewProjectTitleText,
-  ProjectPreviewResourcesLine,
-  ProjectPreviewSummaryText,
-  ProjectPreviewTaskRow,
-  ProjectPreviewTasksHeading,
-  ProjectPreviewTaskText,
-} from "../../components/dashboard/extract/project-preview-presentation";
+import { ClientAvatar } from "@/app/components/ui/client-avatar";
+import { Card } from "@/app/components/ui/primitives";
+import {
+  displayDeadline,
+  draftDeadline,
+  formatBudget,
+  type HomepageDemoPublicReviewDraft,
+} from "@/lib/homepage-demo/draft-display";
 import styles from "./homepage-demo-review.module.css";
 
-export type HomepageDemoReviewPriority = "Low" | "Medium" | "High";
-
-export type HomepageDemoPublicReviewSubtask = {
-  task: string;
-  priority: HomepageDemoReviewPriority | null;
-  deadlineText: string | null;
-  deadlineDate: string | null;
-  amountText: string | null;
-  amountValue: number | null;
-  currencyCode: string | null;
-  order: number;
-};
-
-export type HomepageDemoPublicReviewDraft = {
-  title: string;
-  summary: string | null;
-  clientName: string | null;
-  contactName: string | null;
-  clientEmail: string | null;
-  clientPhone: string | null;
-  clientNotes: string | null;
-  amountText: string | null;
-  amountValue: number | null;
-  currencyCode: string | null;
-  deadlineText: string | null;
-  deadlineDate: string | null;
-  priority: HomepageDemoReviewPriority | null;
-  subtasks: HomepageDemoPublicReviewSubtask[];
-};
-
-type HomepageDemoReviewPanelProps = {
+type Props = {
   draft: HomepageDemoPublicReviewDraft;
-  notice?: ReactNode;
-  footer?: ReactNode;
+  minutes: number | null;
+  actions: ReactNode;
 };
 
-const NOT_SPECIFIED = "Not specified";
-
-function formatAmount(
-  amountText: string | null,
-  amountValue: number | null,
-  currencyCode: string | null,
-): string | null {
-  if (amountText !== null) {
-    return amountText;
-  }
-
-  if (amountValue === null || !Number.isFinite(amountValue)) {
-    return null;
-  }
-
-  const formattedAmount = amountValue.toLocaleString("en-US", {
-    maximumFractionDigits: 2,
-  });
-
-  return currencyCode === null
-    ? formattedAmount
-    : `${formattedAmount} ${currencyCode}`;
-}
-
-function formatDeadline(
-  deadlineText: string | null,
-  deadlineDate: string | null,
-): string | null {
-  return deadlineText ?? deadlineDate;
-}
-
-function displayValue(value: string | null): string {
-  return value ?? NOT_SPECIFIED;
-}
-
-export default function HomepageDemoReviewPanel({
-  draft,
-  notice,
-  footer,
-}: HomepageDemoReviewPanelProps) {
-  const projectAmount = displayValue(
-    formatAmount(draft.amountText, draft.amountValue, draft.currencyCode),
-  );
-  const projectDeadline = displayValue(
-    formatDeadline(draft.deadlineText, draft.deadlineDate),
-  );
-  const projectPriority = displayValue(draft.priority);
+export default function HomepageDemoReviewPanel({ draft, minutes, actions }: Props) {
+  const budget = formatBudget(draft);
+  const deadline = draftDeadline(draft);
+  const tasks = draft.subtasks;
+  const missing = <span className={styles.missing}>Not mentioned</span>;
+  const summary = [
+    deadline.label && (deadline.task ? "Task due " : "Due ") + deadline.label,
+    budget,
+  ].filter(Boolean).join(" · ");
+  const needsCheck = deadline.quote || tasks.some(task => displayDeadline(task).quote);
 
   return (
-    <ProjectPreviewPresentation
-      header={
-        <ProjectPreviewClientHeader avatarLabel={draft.clientName ?? ""}>
-          <ProjectPreviewClientNameField>
-            <span className={styles.publicClientName}>
-              {displayValue(draft.clientName)}
-            </span>
-          </ProjectPreviewClientNameField>
-        </ProjectPreviewClientHeader>
-      }
-      projectTitle={
-        <ProjectPreviewProjectTitleField>
-          <ProjectPreviewProjectTitleText>
-            {draft.title}
-          </ProjectPreviewProjectTitleText>
-        </ProjectPreviewProjectTitleField>
-      }
-      projectSummary={
-        draft.summary === null ? null : (
-          <ProjectPreviewSummaryText>{draft.summary}</ProjectPreviewSummaryText>
-        )
-      }
-      projectDetails={
-        <>
-          <ProjectPreviewMetricCard label="Budget" tone="green">
-            <ProjectPreviewMetricText>{projectAmount}</ProjectPreviewMetricText>
-          </ProjectPreviewMetricCard>
+    <>
+      <div className={styles.intro}>
+        <div>
+          <Link href="/#homepage-live-demo" prefetch={false}>← Back to the demo</Link>
+          <h1>Your project draft is ready</h1>
+          <p>This is what Text2Task found in the message. Save it to your free workspace to keep it and edit anything.</p>
+        </div>
+        <span className={styles.badge}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+            <path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" />
+          </svg>
+          Drafted by AI{minutes !== null && <> · preview expires in {minutes} min</>}
+        </span>
+      </div>
 
-          <ProjectPreviewMetricCard label="Deadline" tone="blue">
-            <ProjectPreviewMetricText>
-              {projectDeadline}
-            </ProjectPreviewMetricText>
-          </ProjectPreviewMetricCard>
+      <div className={styles.columns}>
+        <div className={styles.details}>
+          <Card className={styles.project}>
+            <span>Project</span>
+            <h2 dir="auto">{draft.title}</h2>
+            {draft.summary && <p dir="auto">{draft.summary}</p>}
+            <dl className={styles.fields}>
+              <div>
+                <dt>Client</dt>
+                <dd>{draft.clientName ? <><ClientAvatar name={draft.clientName} /><bdi>{draft.clientName}</bdi></> : missing}</dd>
+              </div>
+              <div><dt>Budget</dt><dd>{budget ?? missing}</dd></div>
+              <div className={deadline.quote ? styles.check : undefined}>
+                <dt>Deadline{deadline.quote && " · please check"}</dt>
+                <dd>{deadline.label ?? missing}</dd>
+                {deadline.quote && <dd className={styles.source}>from “<bdi>{deadline.quote}</bdi>”</dd>}
+                {deadline.task && <dd className={styles.source}>For <bdi>{deadline.task}</bdi></dd>}
+              </div>
+              <div><dt>Priority</dt><dd>{draft.priority ?? missing}</dd></div>
+            </dl>
+          </Card>
 
-          <ProjectPreviewMetricCard label="Priority" tone="orange">
-            <ProjectPreviewMetricText>
-              {projectPriority}
-            </ProjectPreviewMetricText>
-          </ProjectPreviewMetricCard>
-        </>
-      }
-      clientDetails={
-        <>
-          <ProjectPreviewDetailField label="Contact">
-            <ProjectPreviewDetailText placeholder={NOT_SPECIFIED}>
-              {draft.contactName}
-            </ProjectPreviewDetailText>
-          </ProjectPreviewDetailField>
+          <Card className={styles.tasks}>
+            <div>
+              <h2>Tasks <span>{tasks.length}</span></h2>
+              <span>You can edit tasks after saving</span>
+            </div>
+            <ul>
+              {tasks.map(task => {
+                const due = displayDeadline(task);
+                return (
+                  <li key={task.order}>
+                    <span className={styles.tick} aria-hidden="true">✓</span>
+                    <bdi>{task.task}</bdi>
+                    {due.label && <span className={due.quote ? styles.caution : styles.taskDate}>
+                      {due.label}{due.quote && " · please check"}
+                      {due.quote && !deadline.task && <> · from “<bdi>{due.quote}</bdi>”</>}
+                    </span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
 
-          <ProjectPreviewDetailField label="Phone">
-            <ProjectPreviewDetailText placeholder={NOT_SPECIFIED}>
-              {draft.clientPhone}
-            </ProjectPreviewDetailText>
-          </ProjectPreviewDetailField>
+          <dl className={styles.contacts + " tt-card"}>
+            {[
+              ["Contact", draft.contactName],
+              ["Email", draft.clientEmail],
+              ["Phone", draft.clientPhone],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd dir="auto">{value ?? <span className={styles.missing}>Not in the message</span>}</dd>
+              </div>
+            ))}
+            {draft.clientNotes && <div className={styles.notes}><dt>Notes</dt><dd dir="auto">{draft.clientNotes}</dd></div>}
+          </dl>
+        </div>
 
-          <ProjectPreviewDetailField label="Email">
-            <ProjectPreviewDetailText placeholder={NOT_SPECIFIED}>
-              {draft.clientEmail}
-            </ProjectPreviewDetailText>
-          </ProjectPreviewDetailField>
-
-          <ProjectPreviewDetailField label="Notes" fullWidth>
-            <ProjectPreviewDetailText placeholder={NOT_SPECIFIED}>
-              {draft.clientNotes}
-            </ProjectPreviewDetailText>
-          </ProjectPreviewDetailField>
-        </>
-      }
-      tasksHeading={
-        <ProjectPreviewTasksHeading count={draft.subtasks.length} />
-      }
-      tasks={
-        <>
-          {draft.subtasks.map((subtask, index) => {
-            return (
-              <ProjectPreviewTaskRow
-                key={`${subtask.order}-${index}-${subtask.task}`}
-              >
-                <ProjectPreviewTaskText>{subtask.task}</ProjectPreviewTaskText>
-              </ProjectPreviewTaskRow>
-            );
-          })}
-        </>
-      }
-      resources={<ProjectPreviewResourcesLine />}
-      notice={notice}
-      footer={footer}
-    />
+        <aside className={styles.save + " tt-card"}>
+          <h2>Save it to your workspace</h2>
+          <ul>
+            <li>1 project{draft.clientName && <> for <bdi>{draft.clientName}</bdi></>}</li>
+            <li>{tasks.length} {tasks.length === 1 ? "task" : "tasks"}</li>
+            {summary && <li>{summary}</li>}
+          </ul>
+          {needsCheck && <p className={styles.caution}>Check the deadline after saving.
+            {deadline.quote && <> “<bdi>{deadline.quote}</bdi>” may have more than one meaning.</>}
+          </p>}
+          {actions}
+        </aside>
+      </div>
+    </>
   );
 }

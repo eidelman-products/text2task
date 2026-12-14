@@ -73,7 +73,7 @@ export async function classifyChangedFile(filePath, options = {}) {
     return oneUrl("/solutions/freelancer-project-management-software", normalized, status);
   }
 
-  match = normalized.match(/^app\/(about|contact|privacy|terms)\/page\.tsx$/);
+  match = normalized.match(/^app\/(about|contact|pricing|privacy|terms)\/page\.tsx$/);
   if (match) {
     return oneUrl(`/${match[1]}`, normalized, status);
   }

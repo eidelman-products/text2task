@@ -45,6 +45,7 @@ export const HOMEPAGE_DEMO_EXTRACT_PUBLIC_RESPONSE_CODES = [
   "invalid_challenge_input",
   "timeout",
   "invalid_text_input",
+  "invalid_image_input",
   "request_too_large",
   "extraction_failed",
   "request_conflict",

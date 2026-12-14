@@ -1,131 +1,89 @@
+import Link from "next/link";
+import type { MarketingPricing } from "@/lib/billing/marketing-pricing.server";
 import HomepageCtaLink from "./homepage-cta-link.client";
 import HomepageTrackedAnchor from "./homepage-tracked-anchor.client";
+import { ArrowRightIcon } from "./marketing-icons";
 
-const plans = [
-  {
-    name: "Free",
-    price: "$0",
-    features: [
-      "30 lifetime AI actions",
-      "Text and image extraction",
-      "Review and edit before saving",
-      "Projects workspace",
-      "Client updates and history",
-      "Resource attachments",
-      "Deadlines, priorities, budgets, and status tracking",
-      "Work Calendar",
-    ],
-    cta: "CREATE FREE WORKSPACE",
-    helper:
-      "Create your workspace with Google or email. No credit card required.",
-    href: "/signup",
-    featured: false,
-  },
-  {
-    name: "Pro",
-    price: "$12.90",
-    features: [
-      "300 AI actions per billing period",
-      "Text and image extraction",
-      "Review and edit before saving",
-      "Projects workspace",
-      "Client updates and history",
-      "Resource attachments",
-      "Deadlines, priorities, budgets, and status tracking",
-      "Work Calendar",
-      "CSV export",
-    ],
-    cta: "START PRO",
-    helper: "Create your account and continue to checkout.",
-    href: "/api/billing/start-pro",
-    featured: true,
-  },
-] as const;
+/** Pricing summary. Keeps the #pricing anchor that older links point at. */
+export default function HomepagePricingSection({
+  pricing,
+}: Readonly<{ pricing: MarketingPricing }>) {
+  const packSummary = pricing.packs
+    .map((pack) => `${pack.actions} for ${pack.price}`)
+    .join(" or ");
 
-export default function HomepagePricingSection() {
   return (
-    <section id="pricing" aria-labelledby="homepage-pricing-heading" className="bg-white">
-      <div className="mx-auto max-w-5xl px-6 py-16 sm:py-20 lg:px-8">
-        <div className="mx-auto max-w-3xl text-center">
-          <h2
-            id="homepage-pricing-heading"
-            className="homepage-heading text-3xl text-slate-950 sm:text-4xl"
-          >
-            Start free. Upgrade when you need more.
-          </h2>
-          <p className="mt-4 text-lg leading-8 text-slate-600">
-            Every plan includes the Text2Task workspace. On either plan, buy
-            100 extra actions for $5 or 300 for $12. Packs last 12 months and
-            kick in after your plan allowance. Failed actions don’t count.
-          </p>
+    <section id="pricing" aria-labelledby="homepage-pricing-heading" className="mk-band">
+      <div className="mk-container mk-section">
+        <div className="mk-price-head">
+          <div className="mk-section-head">
+            <h2 id="homepage-pricing-heading" className="mk-h2">
+              Simple pricing
+            </h2>
+            <p className="mk-text">
+              One AI action = one message, screenshot or client update
+              analysed. Failed actions are free.
+            </p>
+          </div>
+          <Link href="/pricing" className="mk-text-link mk-card-more">
+            See full pricing <ArrowRightIcon size={14} />
+          </Link>
         </div>
 
-        <div className="mx-auto mt-10 grid max-w-4xl items-stretch gap-6 lg:grid-cols-2">
-          {plans.map((plan) => {
-            const ctaClassName = `mt-8 inline-flex min-h-12 w-full items-center justify-center rounded-xl border px-5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-4 ${
-              plan.featured
-                ? "border-blue-600 bg-blue-600 text-white hover:border-blue-700 hover:bg-blue-700"
-                : "border-blue-300 bg-white text-blue-700 hover:border-blue-400 hover:bg-blue-50"
-            }`;
-            const cardClassName = `flex h-full flex-col rounded-2xl border p-6 transition-all duration-200 ease-out hover:-translate-y-1 focus-within:-translate-y-1 motion-reduce:transform-none motion-reduce:transition-none sm:p-7 ${
-              plan.featured
-                ? "border-blue-300 bg-blue-50/40 hover:border-blue-400 hover:shadow-[0_18px_42px_rgba(30,64,175,0.16)] focus-within:border-blue-400 focus-within:shadow-[0_18px_42px_rgba(30,64,175,0.16)]"
-                : "border-slate-200 bg-white hover:border-blue-200 hover:shadow-[0_16px_34px_rgba(15,23,42,0.10)] focus-within:border-blue-200 focus-within:shadow-[0_16px_34px_rgba(15,23,42,0.10)]"
-            }`;
+        <div className="mk-grid" data-cols="3">
+          <article className="mk-price-card" aria-labelledby="homepage-plan-free">
+            <h3 id="homepage-plan-free" className="mk-plan-title">Free</h3>
+            <span className="mk-price">$0</span>
+            <p className="mk-small">
+              {pricing.freeActions} AI actions, once. The whole workspace
+              included. No card needed.
+            </p>
+            <HomepageCtaLink
+              href="/signup"
+              prefetch={false}
+              trackingEvent="homepage_free_plan_click"
+              className="mk-btn mk-btn-secondary mk-btn-md"
+            >
+              Create free workspace
+            </HomepageCtaLink>
+          </article>
 
-            return (
-              <article
-                key={plan.name}
-                className={cardClassName}
-              >
-                <h3 className="text-xl font-semibold text-slate-950">
-                  {plan.name}
-                </h3>
+          <article
+            className="mk-price-card"
+            data-featured="true"
+            aria-labelledby="homepage-plan-pro"
+          >
+            <div className="mk-price-name">
+              <h3 id="homepage-plan-pro" className="mk-plan-title">Pro</h3>
+              <span className="mk-pill" data-tone="brand">For ongoing client work</span>
+            </div>
+            <span className="mk-price">
+              {pricing.proPrice}
+              <small> / month</small>
+            </span>
+            <p className="mk-small">
+              {pricing.proActions} AI actions every billing period, plus CSV
+              export. Cancel anytime.
+            </p>
+            <HomepageTrackedAnchor
+              href="/api/billing/start-pro"
+              trackingEvent="homepage_pro_plan_click"
+              className="mk-btn mk-btn-primary mk-btn-md"
+            >
+              Start Pro
+            </HomepageTrackedAnchor>
+          </article>
 
-                <div className="mt-5 flex items-end gap-2">
-                  <span className="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">
-                    {plan.price}
-                  </span>
-                  <span className="pb-1 text-sm font-bold text-slate-500">
-                    /month
-                  </span>
-                </div>
-
-                <ul className="mt-7 flex-1 space-y-2.5 text-sm font-medium leading-6 text-slate-700">
-                  {plan.features.map((feature) => (
-                    <li key={feature} className="flex gap-3">
-                      <span aria-hidden="true" className="text-blue-600">
-                        {"\u2713"}
-                      </span>
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                {plan.featured ? (
-                  <HomepageTrackedAnchor
-                    href={plan.href}
-                    className={ctaClassName}
-                    trackingEvent="homepage_pro_plan_click"
-                  >
-                    <span className="text-white">{plan.cta}</span>
-                  </HomepageTrackedAnchor>
-                ) : (
-                  <HomepageCtaLink
-                    href={plan.href}
-                    prefetch={false}
-                    className={ctaClassName}
-                    trackingEvent="homepage_free_plan_click"
-                  >
-                    {plan.cta}
-                  </HomepageCtaLink>
-                )}
-                <p className="mt-3 text-center text-xs font-semibold leading-5 text-slate-500">
-                  {plan.helper}
-                </p>
-              </article>
-            );
-          })}
+          <article className="mk-price-card" aria-labelledby="homepage-plan-packs">
+            <h3 id="homepage-plan-packs" className="mk-plan-title">
+              Need more? Action packs
+            </h3>
+            <span className="mk-price">from {pricing.lowestPackPrice}</span>
+            <p className="mk-small">
+              {packSummary}, on any plan. Valid {pricing.packValidityMonths}{" "}
+              months, used after your plan&apos;s allowance.
+            </p>
+          </article>
         </div>
       </div>
     </section>

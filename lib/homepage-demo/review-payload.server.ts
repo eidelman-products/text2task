@@ -2,11 +2,16 @@ import "server-only";
 
 import { z } from "zod";
 
-import { TextExtractedTasksResponseSchema } from "@/lib/extraction/schemas";
+import {
+  ImageExtractedTasksResponseSchema,
+  TextExtractedTasksResponseSchema,
+} from "@/lib/extraction/schemas";
 import { HomepageDemoRepositoryError } from "@/lib/homepage-demo/errors";
 import type { HomepageDemoJsonObject } from "@/lib/homepage-demo/json-validation";
 import type { HomepageDemoReviewDraft } from "@/lib/homepage-demo/review-repository.server";
 import { parseAmount } from "@/lib/tasks/parse-amount";
+import { datePattern } from "@/lib/tasks/date-mentions";
+import { parseDateOnly } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 
 type TextExtractionResult = z.infer<typeof TextExtractedTasksResponseSchema>;
@@ -89,22 +94,16 @@ const PublicReviewPayloadSchema = z
 export function createHomepageDemoPublicReviewPayload(
   repositoryDraft: HomepageDemoReviewDraft
 ): HomepageDemoPublicReviewPayload {
-  if (repositoryDraft.inputType !== "text") {
+  const parsedDraft = parseDraftForInputType(repositoryDraft);
+
+  if (parsedDraft === null || parsedDraft.tasks.length === 0) {
     throw new HomepageDemoRepositoryError("repository_response_invalid");
   }
 
-  const parsedDraft = TextExtractedTasksResponseSchema.safeParse(
-    getEffectiveDraftResult(repositoryDraft)
-  );
-
-  if (!parsedDraft.success || parsedDraft.data.tasks.length === 0) {
-    throw new HomepageDemoRepositoryError("repository_response_invalid");
-  }
-
-  const tasks = parsedDraft.data.tasks;
-  const project = parsedDraft.data.project;
+  const tasks = parsedDraft.tasks;
+  const project = parsedDraft.project;
   const projectAmount = getPayloadAmount({ project, tasks });
-  const projectDeadline = getPayloadDeadline({ project, tasks });
+  const projectDeadline = getDemoProjectDeadline({ project, tasks });
   const payload: HomepageDemoPublicReviewPayload = {
     title: getProjectText(project, "title") ?? inferPayloadTitle(tasks),
     summary: getProjectText(project, "summary") ?? buildPayloadSummary(tasks),
@@ -130,7 +129,7 @@ export function createHomepageDemoPublicReviewPayload(
     deadlineDate: projectDeadline.deadlineDate,
     priority: getPayloadPriority({ project, tasks }),
     subtasks: tasks.map((task, index) =>
-      createPublicReviewSubtask(task, index)
+      createPublicReviewSubtask(task, index, project)
     ),
   };
   const parsedPayload = PublicReviewPayloadSchema.safeParse(payload);
@@ -142,6 +141,39 @@ export function createHomepageDemoPublicReviewPayload(
   return parsedPayload.data;
 }
 
+function parseDraftForInputType(
+  repositoryDraft: HomepageDemoReviewDraft
+): TextExtractionResult | null {
+  const value = getEffectiveDraftResult(repositoryDraft);
+
+  if (repositoryDraft.inputType === "text") {
+    const parsed = TextExtractedTasksResponseSchema.safeParse(value);
+
+    return parsed.success ? parsed.data : null;
+  }
+
+  if (repositoryDraft.inputType === "image") {
+    const parsed = ImageExtractedTasksResponseSchema.safeParse(value);
+
+    if (!parsed.success) {
+      return null;
+    }
+
+    // Screenshot drafts share every task field with text drafts except the
+    // `source` label, which the public payload never exposes.
+    const tasks = parsed.data.tasks.map((task) => ({
+      ...task,
+      source: "text" as const,
+    }));
+
+    return parsed.data.project === undefined
+      ? { tasks }
+      : { project: parsed.data.project, tasks };
+  }
+
+  return null;
+}
+
 function getEffectiveDraftResult(
   repositoryDraft: HomepageDemoReviewDraft
 ): HomepageDemoJsonObject {
@@ -150,16 +182,16 @@ function getEffectiveDraftResult(
 
 function createPublicReviewSubtask(
   task: TextExtractedTask,
-  index: number
+  index: number,
+  project: TextExtractedProjectMetadata | undefined
 ): HomepageDemoPublicReviewSubtask {
-  const deadlineText = toNullableText(task.deadline_text);
-  const deadline = parseDeadline(deadlineText);
+  const deadline = getDemoTaskDeadline(task, index, project);
   const amount = parseAmount(task.amount);
 
   return {
     task: toRequiredText(task.task_title),
     priority: toPublicPriority(task.priority),
-    deadlineText,
+    deadlineText: deadline.deadlineText,
     deadlineDate: deadline.deadlineDate,
     amountText: toNullableText(amount.displayAmount ?? amount.rawText),
     amountValue: amount.amountValue,
@@ -237,7 +269,15 @@ function getPayloadAmount({
   };
 }
 
-function getPayloadDeadline({
+export function getDemoTaskDeadline(
+  task: TextExtractedTask,
+  index: number,
+  project: TextExtractedProjectMetadata | undefined
+) {
+  return publicDeadline(toNullableText(task.deadline_text), project, index);
+}
+
+export function getDemoProjectDeadline({
   project,
   tasks,
 }: {
@@ -248,12 +288,33 @@ function getPayloadDeadline({
     project !== undefined
       ? getProjectText(project, "deadline_text")
       : firstOptionalText(tasks, "deadline_text");
-  const deadline = parseDeadline(deadlineText);
+  return publicDeadline(deadlineText, project);
+}
 
-  return {
-    deadlineText,
-    deadlineDate: deadline.deadlineDate,
-  };
+// The extractor stores confirmed dates as ISO days. For a review suggestion,
+// retain only the date phrase in deadlineText, never the surrounding clause.
+// Task evidence stays on its own task, including when the project has no date.
+function publicDeadline(
+  text: string | null,
+  project?: TextExtractedProjectMetadata,
+  taskIndex?: number
+) {
+  const sources = project?.deadline_sources;
+  const source = sources?.find(entry => entry.task_index === taskIndex);
+  const legacy = !sources && taskIndex === undefined ? project : undefined;
+  const quote = source?.choices ? source.quotes[0] : legacy?.deadline_review_quote;
+  const date = parseDateOnly(text) ?? parseDeadline(text).deadlineDate;
+  if (quote) {
+    const match = quote.matchAll(datePattern).next().value;
+    if (match) {
+      const prefix = quote.slice(0, match.index).match(/\bby\s+$/iu)?.[0] ?? "";
+      return {
+        deadlineText: prefix + match[0],
+        deadlineDate: date ?? source?.choices?.[0] ?? legacy?.deadline_review_date ?? null,
+      };
+    }
+  }
+  return { deadlineText: text, deadlineDate: date };
 }
 
 function getPayloadPriority({

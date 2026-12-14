@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import HomepageDemoReviewClient from "./HomepageDemoReviewClient";
@@ -8,7 +8,7 @@ import HomepageDemoReviewClient from "./HomepageDemoReviewClient";
 /*
   Phase 1B -- first test coverage for this component. Focus: the
   demo_account_cta_clicked analytics beacon fired from the
-  "Save project free"/"Already have an account? Log in" buttons on a
+  "Save project free"/"Log in and save" buttons on a
   genuinely ready review. Does NOT snapshot
   the rendered draft content or exercise the full polling/backoff
   timing behavior in detail -- fetch is mocked to return review_ready
@@ -137,6 +137,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Object.defineProperty(window, "location", {
@@ -159,12 +160,12 @@ function getAnalyticsRequestBody(callIndex = 0) {
 }
 
 describe("HomepageDemoReviewClient - demo_account_cta_clicked (Phase 1B)", () => {
-  it("shows the Phase 2C ready-review conversion copy without hiding the extracted result", async () => {
+  it("shows a single heading and the ready-review conversion copy without hiding the extracted result", async () => {
     render(<HomepageDemoReviewClient />);
 
     expect(
       await screen.findByText(
-        "This is a temporary preview. Save it to your workspace to keep the project and tasks."
+        "This is what Text2Task found in the message. Save it to your free workspace to keep it and edit anything."
       )
     ).toBeInTheDocument();
     expect(
@@ -172,16 +173,49 @@ describe("HomepageDemoReviewClient - demo_account_cta_clicked (Phase 1B)", () =>
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: "Already have an account? Log in",
+        name: "Log in and save",
       })
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "30 lifetime AI actions included. No credit card required."
+        "30 free AI actions · No credit card"
       )
     ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your project draft is ready");
+    expect(screen.getByText("← Back to the demo")).toHaveAttribute("href", "/#homepage-live-demo");
+    expect(screen.getAllByText("Not mentioned")).toHaveLength(4);
+    expect(screen.getAllByText("Not in the message")).toHaveLength(3);
+    expect(screen.queryByText("Original message")).not.toBeInTheDocument();
     expect(screen.getByText("Website refresh")).toBeInTheDocument();
     expect(screen.getByText("Draft homepage sections")).toBeInTheDocument();
+  });
+
+  it("counts down from the remaining lifetime and removes expired actions", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(jsonResponse(
+      { code: "review_ready", draft: DRAFT_BODY }, 200, { "x-demo-ttl-seconds": "61" }
+    ));
+    await act(async () => { render(<HomepageDemoReviewClient />); });
+    expect(screen.getByText(/preview expires in 2 min/)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.getByText(/preview expires in 1 min/)).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByText("This review has expired")).toBeInTheDocument();
+    expect(screen.queryByText("Save project free")).not.toBeInTheDocument();
+  });
+
+  it("uses server TTL and shows only the supplied date evidence", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      code: "review_ready",
+      draft: { ...DRAFT_BODY, deadlineText: "by next Wednesday", deadlineDate: "2026-12-16" },
+    }, 200, { "x-demo-ttl-seconds": "407" }));
+    render(<HomepageDemoReviewClient />);
+    expect(await screen.findByText(/preview expires in 7 min/)).toBeInTheDocument();
+    expect(screen.getByText("Deadline · please check")).toBeInTheDocument();
+    expect(screen.getByText("Wed, Dec 16")).toBeInTheDocument();
+    expect(screen.getByText(/from “/)).toHaveTextContent("from “by next Wednesday”");
+    expect(screen.getByText(/Check the deadline after saving/)).toBeInTheDocument();
   });
 
   it("clicking 'Save project free' on a ready review emits exactly one demo_account_cta_clicked with cta=start_free", async () => {
@@ -205,7 +239,7 @@ describe("HomepageDemoReviewClient - demo_account_cta_clicked (Phase 1B)", () =>
     render(<HomepageDemoReviewClient />);
 
     const loginButton = await screen.findByRole("button", {
-      name: "Already have an account? Log in",
+      name: "Log in and save",
     });
     await user.click(loginButton);
 
@@ -248,12 +282,20 @@ describe("HomepageDemoReviewClient - demo_account_cta_clicked (Phase 1B)", () =>
     );
   });
 
+  it("prepares the same claim from the header login button", async () => {
+    const user = userEvent.setup();
+    render(<HomepageDemoReviewClient />);
+    await user.click(await screen.findByRole("button", { name: "Log in" }));
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith("/login?intent=homepage-demo-claim"));
+    expect(getAnalyticsRequestBody().cta).toBe("log_in");
+  });
+
   it("a Log in click navigates to the login intent destination", async () => {
     const user = userEvent.setup();
     render(<HomepageDemoReviewClient />);
 
     const loginButton = await screen.findByRole("button", {
-      name: "Already have an account? Log in",
+      name: "Log in and save",
     });
     await user.click(loginButton);
 

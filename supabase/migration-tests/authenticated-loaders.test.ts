@@ -8,6 +8,7 @@ import { uuid_ossp } from "@electric-sql/pglite/contrib/uuid_ossp";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadDashboardTasksForUser } from "@/lib/tasks/load-dashboard-tasks.server";
+import { demoClaimCall, legacyClaimCall, prepareDuplicate, saveDuplicate, seedDemoClaim } from "./demo-claim-fixture";
 
 const db = new PGlite({ extensions: { pg_stat_statements, pgcrypto, uuid_ossp } });
 const owner = "00000000-0000-4000-a000-000000000001";
@@ -102,6 +103,12 @@ beforeAll(async () => {
         expect(rows).toHaveLength(2);
       }
     }
+    if (file === "20261214000100_homepage_demo_claim_user_check.sql") {
+      await seedDemoClaim(db);
+      await expect(asService(tx => tx.query(demoClaimCall))).rejects.toMatchObject({
+        code: "42501", message: "permission denied for table users",
+      });
+    }
     const sql = readFileSync(path.join(migrations, file), "utf8");
     // The hosted Vault extension is absent from PGlite. The application migration
     // bodies and grants execute as shipped, with that managed extension already assumed.
@@ -118,6 +125,70 @@ beforeAll(async () => {
 }, 45_000);
 
 afterAll(async () => { await db.close(); });
+
+describe("homepage demo claims with service_role", () => {
+  it("saves the same pre-migration claim once and consumes its continuation", async () => {
+    // Exercise each alternative on the exact same pending claim without
+    // consuming it before the normal save below.
+    await asService(async tx => {
+      await tx.exec("savepoint pending_claim");
+      expect((await tx.query(legacyClaimCall, [randomUUID()])).rows).toMatchObject([{ outcome: "invalid_claim" }]);
+      expect((await tx.query(legacyClaimCall, [owner])).rows).toMatchObject([{ outcome: "saved" }]);
+      await tx.exec("rollback to savepoint pending_claim");
+      expect((await tx.query(saveDuplicate)).rows).toMatchObject([{ outcome: "duplicate_authority_unavailable" }]);
+      expect((await tx.query(prepareDuplicate)).rows).toMatchObject([{ outcome: "authority_prepared" }]);
+      expect((await tx.query(saveDuplicate)).rows).toMatchObject([{ outcome: "saved" }]);
+      await tx.exec("rollback to savepoint pending_claim");
+    });
+    const save = () => asService(tx => tx.query(demoClaimCall));
+    expect((await save()).rows).toMatchObject([{ outcome: "saved", created: true }]);
+    expect((await save()).rows).toMatchObject([{ outcome: "already_claimed", created: false }]);
+    expect((await asService(tx => tx.query(legacyClaimCall, [otherOwner]))).rows)
+      .toMatchObject([{ outcome: "invalid_claim" }]);
+    expect((await db.query(`
+      select c.status, c.auth_continuation_consumed_at is not null as consumed,
+             i.status as import_status, p.deadline_date::text as due,
+             count(t.id)::int as tasks, count(t.deadline_date)::int as dated_tasks,
+             (min(t.deadline_date) at time zone 'UTC')::date::text as task_due
+      from public.homepage_demo_claims c
+      join public.project_import_attempts i on i.idempotency_key = c.import_idempotency_key
+      join public.projects p on p.id = c.saved_project_id
+      join public.tasks t on t.project_id = p.id
+      where c.claim_token_hash = repeat('a',64)
+      group by c.id, i.id, p.id`)).rows).toEqual([{
+        status: "claimed", consumed: true, import_status: "committed",
+        due: "2026-12-18", tasks: 5, dated_tasks: 1, task_due: "2026-12-16",
+      }]);
+  });
+
+  it("limits the existence check to the service role without direct Auth access", async () => {
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      expect((await db.query(`
+        select has_schema_privilege($1, 'homepage_demo_private', 'usage') as usage,
+               has_function_privilege($1, 'homepage_demo_private.user_exists(uuid)', 'execute') as execute,
+               has_column_privilege($1, 'auth.users', 'id', 'select') as direct`, [role])).rows)
+        .toEqual([{ usage: role === "service_role", execute: role === "service_role", direct: false }]);
+    }
+    await asService(async tx => {
+      const { rows } = await tx.query(`
+        select p.proname, p.prosecdef,
+               has_function_privilege('service_role',p.oid,'execute') as service,
+               has_function_privilege('authenticated',p.oid,'execute') as signed_in,
+               has_function_privilege('anon',p.oid,'execute') as anon
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in
+          ('claim_homepage_demo_project','claim_homepage_demo_project_v2',
+           'prepare_homepage_demo_duplicate_override_v2','claim_homepage_demo_project_with_duplicate_override_v2')`);
+      expect(rows).toHaveLength(4);
+      for (const row of rows) {
+        expect(row).toMatchObject({ prosecdef: false, service: true, signed_in: false, anon: false });
+      }
+      expect((await tx.query(`
+        select current_user as actor, homepage_demo_private.user_exists($1) as known,
+               homepage_demo_private.user_exists($2) as missing`, [owner, randomUUID()])).rows)
+        .toEqual([{ actor: "service_role", known: true, missing: false }]);
+    });
+  });
+});
 
 describe("atomic client update Undo", () => {
   it.each(["none", "project", "task", "expired"] as const)("restores only a current and unchanged batch (%s)", async (laterEdit) => {

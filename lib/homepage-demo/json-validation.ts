@@ -1,6 +1,12 @@
 const MAX_NORMALIZED_RESULT_DEPTH = 64;
 const MAX_NORMALIZED_RESULT_NODES = 20_000;
 const MAX_ARRAY_LENGTH = 4_294_967_295;
+const OPTIONAL_NORMALIZED_PROJECT_FIELDS = [
+  "client_name",
+  "title",
+  "deadline_review_quote",
+  "deadline_review_date",
+] as const;
 
 export type HomepageDemoJsonValue =
   | string
@@ -23,6 +29,58 @@ type JsonValidationFrame = Readonly<{
   depth: number;
   phase: "enter" | "exit";
 }>;
+
+export function omitUndefinedHomepageDemoDraftFields(value: unknown): unknown {
+  if (!isPlainObject(value)) {
+    return value;
+  }
+
+  const descriptors = getOwnPropertyDescriptors(value);
+  if (!descriptors || !Object.hasOwn(descriptors, "project")) {
+    return value;
+  }
+
+  const project = descriptors.project;
+  if (!isEnumerableDataDescriptor(project)) {
+    return value;
+  }
+
+  if (project.value === undefined) {
+    delete descriptors.project;
+  } else {
+    const normalizedProject = omitUndefinedProjectFields(project.value);
+    if (Object.is(normalizedProject, project.value)) {
+      return value;
+    }
+    descriptors.project = { ...project, value: normalizedProject };
+  }
+
+  return Object.create(Object.getPrototypeOf(value), descriptors);
+}
+
+function omitUndefinedProjectFields(value: unknown): unknown {
+  if (!isPlainObject(value)) {
+    return value;
+  }
+
+  const descriptors = getOwnPropertyDescriptors(value);
+  if (!descriptors) {
+    return value;
+  }
+
+  // The shared normalizer can materialize these optional properties. Copy
+  // descriptors so the JSON validator still sees every other property as-is.
+  let changed = false;
+  for (const field of OPTIONAL_NORMALIZED_PROJECT_FIELDS) {
+    const descriptor = descriptors[field];
+    if (Object.hasOwn(descriptors, field) && isEnumerableDataDescriptor(descriptor) && descriptor.value === undefined) {
+      delete descriptors[field];
+      changed = true;
+    }
+  }
+
+  return changed ? Object.create(Object.getPrototypeOf(value), descriptors) : value;
+}
 
 export function isHomepageDemoJsonObject(
   value: unknown

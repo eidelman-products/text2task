@@ -3,6 +3,7 @@
 import { Button, ProgressBar } from "@/app/components/ui/primitives";
 import { formatBillingDate } from "@/lib/ai/format-billing-date";
 import type { AiUsageSummary } from "@/lib/ai/usage-summary";
+import { PRO_PLAN_PRICE } from "@/lib/billing/plan-pricing";
 
 /** The verified subscription snapshot from /api/billing/subscription. */
 export type BillingAccount = {
@@ -29,7 +30,7 @@ export function getPlanState(account: BillingAccount | null): PlanState {
   return ["active", "paid", "trialing"].includes(account.status) ? "active" : "payment_failed";
 }
 
-const PRO_LIST_PRICE = "$12.90";
+const PRO_LIST_PRICE = PRO_PLAN_PRICE;
 
 function formatMoney(amount: number | null, currency: string | null) {
   if (amount === null || !currency) return null;
