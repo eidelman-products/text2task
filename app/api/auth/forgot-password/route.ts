@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCanonicalAppOrigin } from "@/lib/http/app-origin.server";
+import { getAuthOrigin } from "@/lib/http/app-origin.server";
 import { createClient } from "@/lib/supabase/server";
 
 function isValidEmail(email: string) {
@@ -7,7 +7,8 @@ function isValidEmail(email: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const appOrigin = getCanonicalAppOrigin(request.nextUrl.origin);
+  const appOrigin = getAuthOrigin(request.nextUrl.origin);
+  if (!appOrigin) return new NextResponse(null, { status: 503 });
   const formData = await request.formData().catch(() => null);
   const emailValue = formData?.get("email");
 

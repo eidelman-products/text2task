@@ -14,7 +14,8 @@ export const proPurchaseIntentCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
   secure: process.env.NODE_ENV === "production",
-  path: "/api",
+  // Both /auth/confirm and /api/billing/continue check this host-only intent.
+  path: "/",
   maxAge: PRO_PURCHASE_INTENT_MAX_AGE_SECONDS,
 } as const;
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /*
@@ -10,12 +10,13 @@ import { NextRequest } from "next/server";
 */
 
 const signUpMock = vi.fn();
+const resend = vi.fn();
 const ensureUserMock = vi.fn();
 const scheduleEmailSignupAttributionCaptureMock = vi.fn();
 const scheduleSignupAttributionMock = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: () => Promise.resolve({ auth: { signUp: signUpMock } }),
+  createClient: () => Promise.resolve({ auth: { signUp: signUpMock, resend } }),
 }));
 
 vi.mock("@/lib/supabase/ensureUser", () => ({
@@ -31,6 +32,8 @@ vi.mock("@/lib/analytics/signup-attribution.server", () => ({
 
 const { POST } = await import("./route");
 
+const { POST: resendConfirmation } = await import("../resend-confirmation/route");
+
 const NORMAL_EMAIL = "regular-user@example.com";
 
 function buildSignupRequest(body: Record<string, unknown>) {
@@ -42,6 +45,7 @@ function buildSignupRequest(body: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+  resend.mockReset();
   signUpMock.mockReset();
   ensureUserMock.mockReset();
   scheduleEmailSignupAttributionCaptureMock.mockReset();
@@ -51,6 +55,44 @@ beforeEach(() => {
     email: NORMAL_EMAIL,
     plan: "free",
   });
+});
+
+afterEach(() => { vi.unstubAllEnvs(); });
+
+it.each([
+  ["", false, "next=/dashboard"],
+  ["", true, "next=/api/billing/continue"],
+  ["homepage-demo-claim", true, "intent=homepage-demo-claim"],
+])("pins signup and resend to the trusted Preview origin for %s (Pro %s)", async (intent, pro, query) => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_URL", "deployment.vercel.app");
+  vi.stubEnv("VERCEL_BRANCH_URL", "branch.vercel.app");
+  signUpMock.mockResolvedValue({ data: { user: null, session: null }, error: null });
+  for (const handler of [POST, resendConfirmation]) {
+    const request = new NextRequest("https://branch.vercel.app/api/auth/signup", {
+      method: "POST", headers: { "x-forwarded-host": "evil.example" },
+      body: JSON.stringify({ email: NORMAL_EMAIL, password: "valid-password", intent }),
+    });
+    if (pro) request.cookies.set("t2t_purchase_intent", "upgrade_pro");
+    expect((await handler(request)).status).toBe(200);
+  }
+  for (const call of [signUpMock, resend]) {
+    expect(call).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      options: { emailRedirectTo: "https://branch.vercel.app/auth/confirm?" + query },
+    }));
+  }
+});
+
+it("never sends Preview users to Production on missing Preview configuration", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_URL", undefined);
+  vi.stubEnv("VERCEL_BRANCH_URL", undefined);
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://www.text2task.com");
+  for (const handler of [POST, resendConfirmation]) {
+    expect((await handler(buildSignupRequest({ email: NORMAL_EMAIL, password: "valid-password" }))).status).toBe(503);
+  }
+  expect(signUpMock).not.toHaveBeenCalled();
+  expect(resend).not.toHaveBeenCalled();
 });
 
 describe("POST /api/auth/signup - homepage-demo claim intent continuity (Phase 0A)", () => {

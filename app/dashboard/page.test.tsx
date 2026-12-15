@@ -2,6 +2,9 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+const demoCookies = new Map<string, { value: string }>();
+vi.mock("next/headers", () => ({ cookies: async () => demoCookies }));
+
 const requireDashboardUserMock = vi.fn();
 
 vi.mock("@/lib/supabase/requireDashboardUser", () => ({
@@ -30,6 +33,7 @@ vi.mock(
 const { default: DashboardPage } = await import("./page");
 
 beforeEach(() => {
+  demoCookies.clear();
   requireDashboardUserMock.mockReset();
   requireDashboardUserMock.mockResolvedValue({
     id: "user-1",
@@ -46,6 +50,14 @@ afterEach(() => {
 function buildSearchParams(params: Record<string, string | string[]>) {
   return Promise.resolve(params);
 }
+
+it.each(["t2t_homepage_demo_claim_dev", "t2t_homepage_demo_claim_continuation_dev"])(
+  "offers a safe route to review a local demo with %s alone", async name => {
+    demoCookies.set(name, { value: "a".repeat(43) });
+    render(await DashboardPage({ searchParams: buildSearchParams({}) }));
+    expect(screen.getByRole("link", { name: /Review and save/ })).toHaveAttribute("href", "/homepage-demo/claim/continue");
+  }
+);
 
 describe("/dashboard - initial workspace view resolution", () => {
   it("uses Projects for an authenticated project or task deep link", async () => {

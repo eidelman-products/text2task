@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { recoveryChallenge } from "@/lib/auth/recovery.server";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -43,11 +45,7 @@ export default async function ResetPasswordPage({ searchParams }: PageProps) {
   const errorMessage = getErrorMessage(params.error);
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const hasRecoverySession = Boolean(user);
+  const hasRecoverySession = await recoveryChallenge(supabase.auth, await cookies());
   const visibleErrorMessage = hasRecoverySession ? errorMessage : "";
 
   return (
@@ -104,6 +102,7 @@ export default async function ResetPasswordPage({ searchParams }: PageProps) {
               method="post"
               style={formStyle}
             >
+              <input type="hidden" name="recovery" value={hasRecoverySession} />
               <div style={fieldGroupStyle}>
                 <label htmlFor="password" style={labelStyle}>
                   New password

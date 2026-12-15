@@ -1,4 +1,5 @@
-import { NextRequest } from "next/server";
+import { setRecoveryMarker } from "@/lib/auth/recovery.server";
+import { NextResponse, NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as forgotPassword } from "./forgot-password/route";
@@ -8,6 +9,7 @@ const { createClient, auth } = vi.hoisted(() => ({
   createClient: vi.fn(),
   auth: {
     getUser: vi.fn(),
+    getSession: vi.fn(),
     resetPasswordForEmail: vi.fn(),
     signOut: vi.fn(),
     updateUser: vi.fn(),
@@ -21,11 +23,18 @@ const testEmail = "customer@example.test";
 const validPassword = "test-password";
 
 function post(path: string, form: Record<string, string>, origin?: string, requestOrigin = appOrigin) {
-  return new NextRequest(requestOrigin + path, {
+  const jar = new NextResponse();
+  if (path.endsWith("update-password") && origin) {
+    setRecoveryMarker(jar, "user-id", "recovery-access");
+    form.recovery = jar.cookies.getAll()[0].value.split(".").slice(0, 2).join(".");
+  }
+  const request = new NextRequest(requestOrigin + path, {
     method: "POST",
     headers: origin === undefined ? undefined : { origin },
     body: new URLSearchParams(form),
   });
+  for (const cookie of jar.cookies.getAll()) request.cookies.set(cookie.name, cookie.value);
+  return request;
 }
 
 function expectRedirect(response: Response, path: string) {
@@ -35,6 +44,8 @@ function expectRedirect(response: Response, path: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("AUTH_RECOVERY_SIGNING_KEY", "ab".repeat(32));
+  auth.getSession.mockResolvedValue({ data: { session: { access_token: "recovery-access" } }, error: null });
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("VERCEL_URL", undefined);
@@ -84,7 +95,10 @@ describe("update password POST", () => {
   }
 
   it("redirects to login after updating the password and signing out", async () => {
-    expectRedirect(await submit(), "/login?reset=1");
+    const response = await submit();
+    expectRedirect(response, "/login?reset=1");
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(auth.getUser).toHaveBeenCalledWith("recovery-access");
     expect(auth.updateUser).toHaveBeenCalledWith({ password: validPassword });
     expect(auth.signOut).toHaveBeenCalledOnce();
   });
@@ -96,6 +110,29 @@ describe("update password POST", () => {
     expectRedirect(await submit(password, confirmPassword), `/reset-password?error=${error}`);
     expect(createClient).not.toHaveBeenCalled();
   });
+
+  it.each(["missing", "expired", "tampered", "new session", "new user", "new recovery", "missing key"])(
+    "does not update after %s", async (scenario) => {
+      const request = post("/api/auth/update-password", {
+        password: validPassword, confirmPassword: validPassword,
+      }, appOrigin);
+      const { name, value } = request.cookies.getAll()[0];
+      if (scenario === "missing") request.cookies.delete(name);
+      if (scenario === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 601000);
+      if (scenario === "tampered") request.cookies.set(name, value.slice(0, -3) + "!!!");
+      if (scenario === "new session") auth.getSession.mockResolvedValue({ data: { session: { access_token: "other" } } });
+      if (scenario === "new user") auth.getUser.mockResolvedValue({ data: { user: { id: "other" } } });
+      if (scenario === "missing key") vi.stubEnv("AUTH_RECOVERY_SIGNING_KEY", undefined);
+      if (scenario === "new recovery") {
+        const fresh = new NextResponse();
+        setRecoveryMarker(fresh, "user-id", "recovery-access");
+        request.cookies.set(name, fresh.cookies.getAll()[0].value);
+      }
+      expectRedirect(await updatePassword(request), "/reset-password?error=missing_session");
+      expect(auth.updateUser).not.toHaveBeenCalled();
+      expect(auth.signOut).not.toHaveBeenCalled();
+    }
+  );
 
   it("redirects if the recovery session has expired", async () => {
     auth.getUser.mockResolvedValue({ data: { user: null }, error: new Error("expired") });

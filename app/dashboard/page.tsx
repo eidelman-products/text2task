@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { hasLocalDemoClaim } from "@/lib/homepage-demo/local-claim.server";
+import { HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH } from "@/lib/auth/homepage-demo-auth-intent";
 import { redirect } from "next/navigation";
 import DashboardClient from "../components/dashboard-client";
 import { requireDashboardUser } from "@/lib/supabase/requireDashboardUser";
@@ -42,7 +45,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     if (data && share) initialMessage = { id: message, linkId: link, canReply: share.state !== "revoked" };
   }
 
-  return (
+  const dashboard = (
     <DashboardClient
       key={`${initialView}:${initialTaskId ?? ""}:${initialProjectId ?? ""}:${update ?? ""}:${initialMessage?.id ?? ""}`}
       email={appUser.email}
@@ -55,5 +58,17 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       initialMessage={initialMessage}
       clientShareEnabled={clientShareEnabled}
     />
+  );
+  if (!(await hasLocalDemoClaim())) return dashboard;
+
+  return (
+    <>
+      <aside style={{ padding: 12, textAlign: "center", background: "#eff6ff", color: "#1d4ed8" }}>
+        <Link href={HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH} prefetch={false}>
+          Review and save the demo project from this browser
+        </Link>
+      </aside>
+      {dashboard}
+    </>
   );
 }

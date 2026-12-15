@@ -37,8 +37,14 @@ function CheckEmailContent() {
   const homepageDemoClaimIntent = parseHomepageDemoClaimAuthIntent(
     searchParams.getAll("intent")
   );
-  const hasConfirmationLinkError =
-    error === "confirmation_failed" || error === "invalid_link";
+  const linkError =
+    error === "confirmation_failed"
+      ? "We couldn’t finish signing you in. You may have opened this link in a different browser. Your email may already be confirmed. Try signing in where you started."
+      : error === "invalid_link"
+        ? "This link is incomplete. Open the full link in your latest email."
+        : error === "link_rejected"
+          ? "This link may have expired or already been used. Try signing in, or request a new link."
+          : null;
 
   const queryEmail = useMemo(() => {
     const rawEmail = searchParams.get("email")?.trim();
@@ -147,13 +153,12 @@ function CheckEmailContent() {
 
         <div style={styles.copy}>
           <h1 style={styles.title}>
-            {hasConfirmationLinkError ? "Confirmation link expired" : "Check your email"}
+            {linkError ? "Check your email link" : "Check your email"}
           </h1>
 
-          {hasConfirmationLinkError ? (
+          {linkError ? (
             <p style={styles.description}>
-              This confirmation link is invalid or expired. Send a new
-              confirmation email.
+              {linkError}
             </p>
           ) : (
             <p style={styles.description}>
@@ -161,11 +166,17 @@ function CheckEmailContent() {
             </p>
           )}
 
-          <p style={styles.secondary}>
+          {!linkError && <p style={styles.secondary}>
             {homepageDemoClaimIntent === null
               ? "Check your inbox and click the confirmation link to activate your account."
               : "Your project is ready. Confirm your email to continue saving it."}
-          </p>
+          </p>}
+          {homepageDemoClaimIntent && (
+            <p style={styles.secondary}>
+              Already confirmed on another device?{" "}
+              <Link href="/login?intent=homepage-demo-claim" prefetch={false}>Sign in here to save your project.</Link>
+            </p>
+          )}
         </div>
 
         <div style={styles.resendBox}>

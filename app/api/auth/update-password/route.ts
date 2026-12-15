@@ -1,3 +1,4 @@
+import { clearRecoveryMarker, recoveryChallenge } from "@/lib/auth/recovery.server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getCanonicalAppOrigin,
@@ -6,7 +7,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
-  if (!hasAllowedAppOrigin(request.headers.get("origin"))) {
+  if (request.headers.get("origin") !== request.nextUrl.origin || !hasAllowedAppOrigin(request.nextUrl.origin)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -36,16 +37,8 @@ export async function POST(request: NextRequest) {
 
   const supabase = await createClient();
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    if (userError) {
-      console.error("update password getUser error:");
-    }
-
+  const challenge = await recoveryChallenge(supabase.auth, request.cookies);
+  if (!challenge || formData?.getAll("recovery").length !== 1 || formData.get("recovery") !== challenge) {
     return NextResponse.redirect(
       new URL("/reset-password?error=missing_session", appOrigin),
       303
@@ -71,5 +64,7 @@ export async function POST(request: NextRequest) {
     console.error("update password signOut error:");
   }
 
-  return NextResponse.redirect(new URL("/login?reset=1", appOrigin), 303);
+  const response = NextResponse.redirect(new URL("/login?reset=1", appOrigin), 303);
+  clearRecoveryMarker(response);
+  return response;
 }

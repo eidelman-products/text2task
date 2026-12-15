@@ -67,6 +67,16 @@ export function getCanonicalAppOrigin(requestOrigin?: string): string {
   return SITE_ORIGIN;
 }
 
+// Email links must never fall back from Preview to a production site setting.
+export function getAuthOrigin(requestOrigin: string): string | null {
+  const origin = getCanonicalAppOrigin(requestOrigin);
+  if (process.env.VERCEL_ENV === "preview" &&
+      (!getPreviewOrigins().includes(origin) || origin === SITE_ORIGIN || origin === PRODUCTION_APEX_ORIGIN)) {
+    return null;
+  }
+  return origin;
+}
+
 export function hasAllowedAppOrigin(origin: string | null): boolean {
   if (process.env.VERCEL_ENV === "preview") {
     return origin !== null && getPreviewOrigins().includes(origin);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import HomepageDemoClaimContinuationClient from "./HomepageDemoClaimContinuationClient";
@@ -83,6 +83,20 @@ afterEach(() => {
   });
 });
 
+function reviewAndSave() {
+  render(<HomepageDemoClaimContinuationClient email="me@example.test" accountId="me" hasDraft />);
+  expect(screen.getByText("You're signed in as me@example.test")).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Save my project" }));
+}
+
+it("shows guidance without saving on another device", () => {
+  render(<HomepageDemoClaimContinuationClient email="me@example.test" accountId="me" hasDraft={false} />);
+  expect(screen.getByText(/Your project hasn't been saved here/)).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 function getFetchCalls(path: string) {
   return fetchMock.mock.calls.filter(([input]) => {
     const url = typeof input === "string" ? input : (input as URL).toString();
@@ -106,10 +120,10 @@ function mockSaveResult(
 }
 
 describe("HomepageDemoClaimContinuationClient", () => {
-  it("auto-saves immediately after authentication and redirects to the dashboard on a fresh save", async () => {
+  it("saves only after account review and redirects to the dashboard on a fresh save", async () => {
     mockSaveResult(successBody("saved", true));
 
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     expect(
       screen.getByRole("heading", { name: "Saving your project..." })
@@ -122,6 +136,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
     expect(saveCalls).toHaveLength(1);
     expect(saveCalls[0][1]).toMatchObject({
       method: "POST",
+      headers: { "X-Demo-Account": "me" },
       body: "{}",
       cache: "no-store",
       credentials: "same-origin",
@@ -133,7 +148,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
   it("redirects to the dashboard for an already-claimed idempotent replay", async () => {
     mockSaveResult(successBody("already_claimed", false));
 
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(1));
     expect(replaceMock).toHaveBeenCalledWith(DASHBOARD_DESTINATION);
@@ -158,7 +173,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
     });
 
     const user = userEvent.setup();
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     const saveAnywayButton = await screen.findByRole("button", {
       name: "Save anyway",
@@ -195,7 +210,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
     });
 
     const user = userEvent.setup();
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     const saveAnywayButton = await screen.findByRole("button", {
       name: "Save anyway",
@@ -231,7 +246,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
     });
 
     const user = userEvent.setup();
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     await user.click(
       await screen.findByRole("button", { name: "Save anyway" })
@@ -255,7 +270,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
       .mockReturnValueOnce(retryResponse.promise);
 
     const user = userEvent.setup();
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     const retryButton = await screen.findByRole("button", { name: "Try again" });
     expect(
@@ -279,7 +294,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
   it("redirects unauthenticated users back to the demo-intent login route", async () => {
     mockSaveResult({ code: "unauthorized" }, 401);
 
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(1));
     expect(replaceMock).toHaveBeenCalledWith(LOGIN_DESTINATION);
@@ -288,7 +303,7 @@ describe("HomepageDemoClaimContinuationClient", () => {
   it("fails closed when the continuation claim is expired or unavailable", async () => {
     mockSaveResult({ code: "expired" }, 410);
 
-    render(<HomepageDemoClaimContinuationClient />);
+    reviewAndSave();
 
     expect(
       await screen.findByRole("heading", {

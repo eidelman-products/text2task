@@ -176,7 +176,8 @@ export async function POST(
       error: userError,
     } = await supabase.auth.getUser();
 
-    if (userError || !isValidUuid(user?.id)) {
+    // A session change in a different tab must not retarget a confirmed save.
+    if (userError || !isValidUuid(user?.id) || request.headers.get("x-demo-account") !== user.id) {
       return createJsonResponse({ code: "unauthorized" }, 401);
     }
 

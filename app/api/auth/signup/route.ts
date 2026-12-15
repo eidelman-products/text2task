@@ -1,3 +1,4 @@
+import { getAuthOrigin } from "@/lib/http/app-origin.server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildEmailConfirmationRedirect,
@@ -83,8 +84,8 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = await createClient();
-    const requestUrl = new URL(req.url);
-    const origin = requestUrl.origin;
+    const origin = getAuthOrigin(req.nextUrl.origin);
+    if (!origin) return new NextResponse(null, { status: 503 });
     const hasProPurchaseIntent = isProPurchaseIntent(
       req.cookies.get(PRO_PURCHASE_INTENT_COOKIE_NAME)?.value
     );

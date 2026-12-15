@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
       },
       {
         // These pages and APIs already send nosniff and the stricter no-referrer.
-        source: "/((?!share(?:/|$)|api/share(?:/|$)|homepage-demo/review/?$|api/homepage-demo(?:/|$)).*)",
+        source: "/((?!share(?:/|$)|api/share(?:/|$)|auth/confirm/?$|homepage-demo/review/?$|api/homepage-demo(?:/|$)).*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
+import { hasLocalDemoClaim } from "@/lib/homepage-demo/local-claim.server";
 import { redirect } from "next/navigation";
 
 import {
@@ -31,13 +32,15 @@ export default async function HomepageDemoClaimContinuationPage() {
     error,
   } = await supabase.auth.getUser();
 
-  if (error || !user?.id) {
+  if (error || !user?.id || !user.email) {
     redirect(HOMEPAGE_DEMO_CLAIM_LOGIN_PATH);
   }
 
+  const hasDraft = await hasLocalDemoClaim();
+
   return (
     <main style={pageStyle}>
-      <HomepageDemoClaimContinuationClient />
+      <HomepageDemoClaimContinuationClient email={user.email} accountId={user.id} hasDraft={hasDraft} />
     </main>
   );
 }

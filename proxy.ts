@@ -67,6 +67,20 @@ export function isClientSharePagePath(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  // Confirmation owns its staged cookies. Never refresh a session on a scanner GET.
+  if (request.nextUrl.pathname === "/auth/confirm") return NextResponse.next();
+
+  // The no-referrer confirmation form uses fetch. Let it discover the clean
+  // 303 target without running the destination (especially checkout) twice.
+  if (request.method === "GET" && request.headers.get("x-t2t-confirm") === "1" &&
+      ["/dashboard", "/api/billing/continue", "/homepage-demo/claim/continue",
+       "/reset-password", "/check-email", "/login"].includes(request.nextUrl.pathname)) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+    });
+  }
+
   if (request.nextUrl.pathname === "/api/homepage-demo/review") {
     return NextResponse.next();
   }

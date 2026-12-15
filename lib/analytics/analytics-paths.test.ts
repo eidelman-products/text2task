@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { shouldSkipAnalyticsPath } from "./analytics-paths";
 
+it.each(["/auth/confirm", "/auth/confirm/", "/reset-password"])("excludes %s", path => {
+  expect(shouldSkipAnalyticsPath(path)).toBe(true);
+});
+
 describe("shouldSkipAnalyticsPath - Phase 3 Client Share public route exclusion", () => {
   it("skips analytics on the /share root path", () => {
     expect(shouldSkipAnalyticsPath("/share")).toBe(true);
