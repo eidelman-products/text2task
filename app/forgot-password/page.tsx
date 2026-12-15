@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { HOMEPAGE_DEMO_CLAIM_LOGIN_PATH, parseHomepageDemoClaimAuthIntent } from "@/lib/auth/homepage-demo-auth-intent";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type React from "react";
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 };
 
 type SearchParams = {
+  intent?: string | string[];
   sent?: string;
   error?: string;
 };
@@ -36,6 +38,7 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps) {
   const params = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(params.error);
   const sent = params.sent === "1";
+  const intent = parseHomepageDemoClaimAuthIntent(params.intent);
 
   return (
     <main className="forgot-password-page" style={pageStyle}>
@@ -79,6 +82,7 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps) {
           method="post"
           style={formStyle}
         >
+          {intent && <input type="hidden" name="intent" value={intent} />}
           <div style={fieldGroupStyle}>
             <label htmlFor="email" style={labelStyle}>
               Email address
@@ -137,7 +141,7 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps) {
         </div>
 
         <div style={footerStyle}>
-          <Link href="/login" style={primaryLinkStyle}>
+          <Link href={intent ? HOMEPAGE_DEMO_CLAIM_LOGIN_PATH : "/login"} style={primaryLinkStyle}>
             Back to login
           </Link>
 

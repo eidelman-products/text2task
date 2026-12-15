@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isOwnerEmail } from "@/lib/auth/owner.server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 import { setOwnerAnalyticsExclusionCookie } from "@/lib/analytics/owner-exclusion.server";
 import { getSafePostAuthDestination } from "@/lib/auth/post-auth-destination";
 import {
@@ -114,7 +115,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const response = NextResponse.redirect(new URL(next, request.url));
+  const destination = next === "/dashboard" && localDemoIntent(request.cookies)
+    ? HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH : next;
+  const response = NextResponse.redirect(new URL(destination, request.url));
 
   if (isOwnerEmail(user.email)) {
     setOwnerAnalyticsExclusionCookie(response);

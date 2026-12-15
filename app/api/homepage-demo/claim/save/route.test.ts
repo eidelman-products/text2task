@@ -175,8 +175,15 @@ const PREPARED_INPUT = {
 };
 const DEMO_CLAIM_SAVED_IDEMPOTENCY_KEY = `demo_claim_saved:${CLAIM_ID}`;
 
+it("refuses a save if the displayed account has changed", async () => {
+  const request = buildRequest();
+  request.headers.set("x-demo-account", "22222222-2222-4222-8222-222222222222");
+  expect((await POST(request)).status).toBe(401);
+});
+
 function buildRequest(cookies?: Record<string, string>) {
   const headers: Record<string, string> = {
+    "x-demo-account": VALID_USER_ID,
     "content-type": "application/json",
   };
 

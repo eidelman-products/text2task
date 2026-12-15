@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCanonicalAppOrigin } from "@/lib/http/app-origin.server";
+import { getAuthOrigin } from "@/lib/http/app-origin.server";
+import { parseHomepageDemoClaimAuthIntent } from "@/lib/auth/homepage-demo-auth-intent";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 import { createClient } from "@/lib/supabase/server";
 
 function isValidEmail(email: string) {
@@ -7,18 +9,20 @@ function isValidEmail(email: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const appOrigin = getCanonicalAppOrigin(request.nextUrl.origin);
+  const appOrigin = getAuthOrigin(request.nextUrl.origin);
+  if (!appOrigin) return new NextResponse(null, { status: 503 });
   const formData = await request.formData().catch(() => null);
   const emailValue = formData?.get("email");
+  const intent = parseHomepageDemoClaimAuthIntent(formData?.getAll("intent")) ?? localDemoIntent(request.cookies);
+  const back = new URL("/forgot-password", appOrigin);
+  if (intent) back.searchParams.set("intent", intent);
 
   const email =
     typeof emailValue === "string" ? emailValue.trim().toLowerCase() : "";
 
   if (!email || !isValidEmail(email)) {
-    return NextResponse.redirect(
-      new URL("/forgot-password?error=invalid_email", appOrigin),
-      303
-    );
+    back.searchParams.set("error", "invalid_email");
+    return NextResponse.redirect(back, 303);
   }
 
   const supabase = await createClient();
@@ -34,8 +38,6 @@ export async function POST(request: NextRequest) {
     console.error("Password reset email request failed");
   }
 
-  return NextResponse.redirect(
-    new URL("/forgot-password?sent=1", appOrigin),
-    303
-  );
+  back.searchParams.set("sent", "1");
+  return NextResponse.redirect(back, 303);
 }

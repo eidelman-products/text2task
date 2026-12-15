@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /*
@@ -12,14 +12,29 @@ const getUserMock = vi.fn();
 const ensureUserMock = vi.fn();
 const scheduleSignupAttributionMock = vi.fn();
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: () =>
-    Promise.resolve({
+const user = {
+  id: "user-1", email: "regular-user@example.com",
+  confirmation_sent_at: new Date(Date.now() - 10000).toISOString(),
+  email_confirmed_at: new Date().toISOString(),
+};
+const data = {
+  user, session: { user, access_token: "access", refresh_token: "refresh" },
+};
+const currentUserMock = vi.fn();
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (_url: string, _key: string, options: { cookies: { setAll: (writes: object[]) => void } }) => {
+    let exchanged = false;
+    return {
       auth: {
-        exchangeCodeForSession: exchangeCodeForSessionMock,
-        getUser: getUserMock,
+        exchangeCodeForSession: async (code: string) => {
+          exchanged = true;
+          options.cookies.setAll([{ name: "session", value: "new", options: {} }]);
+          return exchangeCodeForSessionMock(code);
+        },
+        getUser: () => exchanged ? getUserMock() : currentUserMock(),
       },
-    }),
+    };
+  },
 }));
 
 vi.mock("@/lib/supabase/ensureUser", () => ({
@@ -40,9 +55,10 @@ function buildConfirmRequest(query: string) {
 }
 
 beforeEach(() => {
-  exchangeCodeForSessionMock.mockReset().mockResolvedValue({ error: null });
+  currentUserMock.mockReset().mockResolvedValue({ data: { user: null }, error: null });
+  exchangeCodeForSessionMock.mockReset().mockResolvedValue({ data, error: null });
   getUserMock.mockReset().mockResolvedValue({
-    data: { user: { id: "user-1", email: NORMAL_EMAIL } },
+    data: { user },
     error: null,
   });
   ensureUserMock
@@ -83,7 +99,7 @@ describe("GET /auth/confirm - homepage-demo claim intent continuity (Phase 0A)",
 
   it("a failed code exchange WITH intent preserves the intent on the /check-email retry redirect", async () => {
     exchangeCodeForSessionMock.mockResolvedValue({
-      error: { message: "invalid code" },
+      error: { status: 400, code: "bad_code_verifier" },
     });
 
     const response = await GET(
@@ -108,6 +124,38 @@ describe("GET /auth/confirm - homepage-demo claim intent continuity (Phase 0A)",
         authFlow: "email_confirmation",
       })
     );
+  });
+});
+
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe("legacy compatibility", () => {
+  it("does not replace a signed-in account or consume a legacy code", async () => {
+    currentUserMock.mockResolvedValue({ data: { user: { email: "other@example.test" } } });
+    const response = await GET(buildConfirmRequest("?code=valid-code"));
+      expect(await response.text()).toContain('You\'re signed in as <bdi class="account">other@example.test</bdi>');
+    expect(exchangeCodeForSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes a true rejection from a missing verifier", async () => {
+    exchangeCodeForSessionMock.mockResolvedValue({ error: { status: 403, code: "otp_expired" } });
+    expect((await GET(buildConfirmRequest("?code=used"))).headers.get("location")).toContain("link_rejected");
+  });
+
+  it("requires the recovery verifier suffix even with a reset destination", async () => {
+    vi.stubEnv("AUTH_RECOVERY_SIGNING_KEY", "ab".repeat(32));
+    const response = await GET(buildConfirmRequest("?code=valid-code&next=/reset-password"));
+    expect(response.headers.get("location")).toContain("recovery_failed");
+    expect(response.headers.has("set-cookie")).toBe(false);
+  });
+
+  it("accepts outstanding PKCE recovery links", async () => {
+    vi.stubEnv("AUTH_RECOVERY_SIGNING_KEY", "ab".repeat(32));
+    exchangeCodeForSessionMock.mockResolvedValue({ data: { ...data, redirectType: "PASSWORD_RECOVERY" }, error: null });
+    const response = await GET(buildConfirmRequest("?code=valid-code&next=/reset-password"));
+    expect(response.headers.get("location")).toContain("/reset-password");
+    expect(response.headers.get("set-cookie")).toContain("t2t-recovery");
+    expect(scheduleSignupAttributionMock).not.toHaveBeenCalled();
   });
 });
 

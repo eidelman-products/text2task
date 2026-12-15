@@ -17,6 +17,7 @@ type DuplicateNotice = "default" | "confirm_again" | "save_failed";
 type FailedClaimOperation = "normal_save" | "save_anyway";
 
 type ClaimContinuationState =
+  | Readonly<{ status: "review" }>
   | Readonly<{ status: "claiming" }>
   | Readonly<{
       status: "duplicate_detected";
@@ -53,11 +54,10 @@ type ClaimSaveAnywayResult =
 type JsonRecord = Record<string, unknown>;
 type DataPropertyDescriptor = PropertyDescriptor & Readonly<{ value: unknown }>;
 
-export default function HomepageDemoClaimContinuationClient() {
-  const [state, setState] = useState<ClaimContinuationState>({
-    status: "claiming",
-  });
-  const hasStartedRef = useRef(false);
+export default function HomepageDemoClaimContinuationClient({
+  email, accountId, hasDraft,
+}: { email: string; accountId: string; hasDraft: boolean }) {
+  const [state, setState] = useState<ClaimContinuationState>({ status: "review" });
   const requestInFlightRef = useRef(false);
   const requestRunIdRef = useRef(0);
   const mountedRef = useRef(true);
@@ -101,7 +101,7 @@ export default function HomepageDemoClaimContinuationClient() {
     setState({ status: "claiming" });
 
     try {
-      const result = await requestClaimSave();
+      const result = await requestClaimSave(accountId);
 
       if (!isActiveRequest(requestRunId)) {
         return;
@@ -141,7 +141,7 @@ export default function HomepageDemoClaimContinuationClient() {
     } finally {
       finishRequest(requestRunId);
     }
-  }, [beginRequest, finishRequest, isActiveRequest]);
+  }, [accountId, beginRequest, finishRequest, isActiveRequest]);
 
   const attemptSaveAnyway = useCallback(async () => {
     const requestRunId = beginRequest();
@@ -153,7 +153,7 @@ export default function HomepageDemoClaimContinuationClient() {
     setState({ status: "saving_anyway" });
 
     try {
-      const result = await requestClaimSaveAnyway();
+      const result = await requestClaimSaveAnyway(accountId);
 
       if (!isActiveRequest(requestRunId)) {
         return;
@@ -169,7 +169,7 @@ export default function HomepageDemoClaimContinuationClient() {
           let refreshResult: ClaimSaveResult;
 
           try {
-            refreshResult = await requestClaimSave();
+            refreshResult = await requestClaimSave(accountId);
           } catch {
             if (isActiveRequest(requestRunId)) {
               setState({
@@ -245,7 +245,7 @@ export default function HomepageDemoClaimContinuationClient() {
     } finally {
       finishRequest(requestRunId);
     }
-  }, [beginRequest, finishRequest, isActiveRequest]);
+  }, [accountId, beginRequest, finishRequest, isActiveRequest]);
 
   const returnToDuplicateConfirmation = useCallback(() => {
     if (requestInFlightRef.current) {
@@ -256,6 +256,7 @@ export default function HomepageDemoClaimContinuationClient() {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       requestRunIdRef.current += 1;
@@ -263,14 +264,25 @@ export default function HomepageDemoClaimContinuationClient() {
     };
   }, []);
 
-  useEffect(() => {
-    if (hasStartedRef.current) {
-      return;
-    }
-
-    hasStartedRef.current = true;
-    void attemptClaimSave();
-  }, [attemptClaimSave]);
+  if (state.status === "review") {
+    return (
+      <section style={cardStyle}>
+        <div style={contentStyle}>
+          <h1 style={titleStyle}>You&apos;re signed in as</h1>
+          <bdi style={{ fontSize: 16, fontWeight: 600, overflowWrap: "anywhere", maxWidth: "100%" }}>{email}</bdi>
+          {hasDraft ? (
+            <>
+              <p style={bodyStyle}>Save the project from this browser to this account? If this is the wrong account, sign out from the dashboard first.</p>
+              <button type="button" style={primaryButtonStyle} onClick={attemptClaimSave}>Save my project</button>
+            </>
+          ) : (
+            <p style={bodyStyle}>Email confirmed. Your project hasn&apos;t been saved here. Go back to the window where you created it and sign in there to finish saving.</p>
+          )}
+          <Link href="/dashboard" style={primaryLinkStyle}>Go to dashboard</Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -381,7 +393,7 @@ function ClaimContinuationStatus({
             This project preview has expired.
           </h1>
           <p style={bodyStyle}>
-            Return to the homepage to create a new preview.
+            Check your dashboard for a previous save. If it isn’t there, return to the homepage to create a new preview.
           </p>
           <Link href="/" style={primaryLinkStyle}>
             Return to homepage
@@ -399,7 +411,7 @@ function ClaimContinuationStatus({
             This project preview is no longer available.
           </h1>
           <p style={bodyStyle}>
-            Return to the homepage to create a new preview.
+            Check your dashboard for a previous save. If it isn’t there, return to the homepage to create a new preview.
           </p>
           <Link href="/" style={primaryLinkStyle}>
             Return to homepage
@@ -453,11 +465,12 @@ function ClaimContinuationStatus({
   }
 }
 
-async function requestClaimSave(): Promise<ClaimSaveResult> {
+async function requestClaimSave(accountId: string): Promise<ClaimSaveResult> {
   const response = await fetch(CLAIM_SAVE_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "X-Demo-Account": accountId,
     },
     body: "{}",
     cache: "no-store",
@@ -469,11 +482,12 @@ async function requestClaimSave(): Promise<ClaimSaveResult> {
   return parseClaimSaveResponse(response);
 }
 
-async function requestClaimSaveAnyway(): Promise<ClaimSaveAnywayResult> {
+async function requestClaimSaveAnyway(accountId: string): Promise<ClaimSaveAnywayResult> {
   const response = await fetch(CLAIM_SAVE_ANYWAY_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "X-Demo-Account": accountId,
     },
     body: "{}",
     cache: "no-store",
@@ -743,6 +757,8 @@ function isEnumerableDataDescriptor(
 }
 
 const cardStyle: CSSProperties = {
+  minWidth: 0,
+  boxSizing: "border-box",
   width: "100%",
   maxWidth: 460,
   borderRadius: 28,
@@ -753,6 +769,7 @@ const cardStyle: CSSProperties = {
 };
 
 const contentStyle: CSSProperties = {
+  gridTemplateColumns: "minmax(0, 1fr)",
   display: "grid",
   justifyItems: "center",
   gap: 14,

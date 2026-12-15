@@ -1,3 +1,7 @@
+import { cookies } from "next/headers";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
+import { HOMEPAGE_DEMO_CLAIM_LOGIN_PATH } from "@/lib/auth/homepage-demo-auth-intent";
+import { recoveryChallenge } from "@/lib/auth/recovery.server";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -43,11 +47,9 @@ export default async function ResetPasswordPage({ searchParams }: PageProps) {
   const errorMessage = getErrorMessage(params.error);
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const hasRecoverySession = Boolean(user);
+  const jar = await cookies();
+  const hasRecoverySession = await recoveryChallenge(supabase.auth, jar);
+  const intent = localDemoIntent(jar);
   const visibleErrorMessage = hasRecoverySession ? errorMessage : "";
 
   return (
@@ -92,7 +94,7 @@ export default async function ResetPasswordPage({ searchParams }: PageProps) {
               </p>
             </div>
 
-            <Link href="/forgot-password" style={buttonLinkStyle}>
+            <Link href={intent ? `/forgot-password?intent=${intent}` : "/forgot-password"} style={buttonLinkStyle}>
               Request new reset link
             </Link>
           </>
@@ -104,6 +106,7 @@ export default async function ResetPasswordPage({ searchParams }: PageProps) {
               method="post"
               style={formStyle}
             >
+              <input type="hidden" name="recovery" value={hasRecoverySession} />
               <div style={fieldGroupStyle}>
                 <label htmlFor="password" style={labelStyle}>
                   New password
@@ -181,7 +184,7 @@ export default async function ResetPasswordPage({ searchParams }: PageProps) {
         )}
 
         <div style={footerStyle}>
-          <Link href="/login" style={primaryLinkStyle}>
+          <Link href={intent ? HOMEPAGE_DEMO_CLAIM_LOGIN_PATH : "/login"} style={primaryLinkStyle}>
             Back to login
           </Link>
 

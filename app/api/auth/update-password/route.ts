@@ -1,3 +1,5 @@
+import { clearRecoveryMarker, recoveryChallenge } from "@/lib/auth/recovery.server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getCanonicalAppOrigin,
@@ -6,7 +8,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
-  if (!hasAllowedAppOrigin(request.headers.get("origin"))) {
+  if (request.headers.get("origin") !== request.nextUrl.origin || !hasAllowedAppOrigin(request.nextUrl.origin)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -34,18 +36,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const supabase = await createClient();
+  // USER_UPDATED writes a session before signOut runs. Never publish that
+  // intermediate session, even if remote revocation subsequently fails.
+  const authCookies = new Set<string>();
+  const supabase = await createClient(writes => {
+    for (const { name } of writes) authCookies.add(name);
+  });
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    if (userError) {
-      console.error("update password getUser error:");
-    }
-
+  const challenge = await recoveryChallenge(supabase.auth, request.cookies);
+  if (!challenge || formData?.getAll("recovery").length !== 1 || formData.get("recovery") !== challenge) {
     return NextResponse.redirect(
       new URL("/reset-password?error=missing_session", appOrigin),
       303
@@ -65,11 +64,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { error: signOutError } = await supabase.auth.signOut();
-
-  if (signOutError) {
-    console.error("update password signOut error:");
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) console.error("Password updated but remote sign-out failed.");
+  } catch {
+    console.error("Password updated but remote sign-out failed.");
   }
 
-  return NextResponse.redirect(new URL("/login?reset=1", appOrigin), 303);
+  // Recovery mail can open on a different device. Only resume a demo
+  // belonging to this browser, never transfer its intent in the email.
+  const login = new URL("/login?reset=1", appOrigin);
+  const intent = localDemoIntent(request.cookies);
+  if (intent) login.searchParams.set("intent", intent);
+  const response = NextResponse.redirect(login, 303);
+  // The SSR adapter includes replaced and removed chunks in its writes.
+  for (const name of authCookies) response.cookies.delete(name);
+  clearRecoveryMarker(response);
+  return response;
 }

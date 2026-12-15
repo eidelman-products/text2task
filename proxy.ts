@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 
 import {
   HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH,
@@ -67,6 +68,30 @@ export function isClientSharePagePath(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  // Strip addresses from older bookmarked auth URLs before rendering.
+  if (request.method === "GET" && ["/login", "/check-email"].includes(request.nextUrl.pathname) &&
+      request.nextUrl.searchParams.has("email")) {
+    const clean = request.nextUrl.clone();
+    clean.searchParams.delete("email");
+    return NextResponse.redirect(clean, { headers: { "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" } });
+  }
+  // These handlers own session checks and cookie writes. Fetching the
+  // confirmation logo must not trigger an Auth refresh on a scanner GET.
+  if (["/auth/confirm", "/text2task-logo.png", "/api/auth/update-password"].includes(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
+
+  // The no-referrer confirmation form uses fetch. Let it discover the clean
+  // 303 target without running the destination (especially checkout) twice.
+  if (request.method === "GET" && request.headers.get("x-t2t-confirm") === "1" &&
+      ["/dashboard", "/api/billing/continue", "/homepage-demo/claim/continue",
+       "/reset-password", "/check-email", "/login"].includes(request.nextUrl.pathname)) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+    });
+  }
+
   if (request.nextUrl.pathname === "/api/homepage-demo/review") {
     return NextResponse.next();
   }
@@ -148,7 +173,7 @@ export async function proxy(request: NextRequest) {
       request.nextUrl.searchParams.getAll("intent")
     );
     const destination =
-      homepageDemoClaimIntent === null
+      homepageDemoClaimIntent === null && !localDemoIntent(request.cookies)
         ? "/dashboard"
         : HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH;
 

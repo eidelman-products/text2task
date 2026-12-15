@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { hasLocalDemoClaim } from "@/lib/homepage-demo/local-claim.server";
+import { HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH } from "@/lib/auth/homepage-demo-auth-intent";
 import { redirect } from "next/navigation";
 import DashboardClient from "../components/dashboard-client";
 import { requireDashboardUser } from "@/lib/supabase/requireDashboardUser";
@@ -42,6 +45,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     if (data && share) initialMessage = { id: message, linkId: link, canReply: share.state !== "revoked" };
   }
 
+  const hasDemo = await hasLocalDemoClaim();
   return (
     <DashboardClient
       key={`${initialView}:${initialTaskId ?? ""}:${initialProjectId ?? ""}:${update ?? ""}:${initialMessage?.id ?? ""}`}
@@ -54,6 +58,20 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       initialUpdateId={update}
       initialMessage={initialMessage}
       clientShareEnabled={clientShareEnabled}
-    />
+    >
+      {hasDemo && (
+        <aside aria-label="Unsaved demo project" style={{
+          padding: "14px 18px", marginBottom: 20, borderRadius: 14, background: "#eff6ff",
+          border: "1px solid #bfdbfe", color: "#041835", overflowWrap: "anywhere",
+        }}>
+          You have an unsaved project from the demo:{" "}
+          <Link href={HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH} prefetch={false}
+            style={{ color: "#0057c7", fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3 }}>
+            Save it to this workspace
+          </Link>
+          <div style={{ fontSize: 14, marginTop: 4 }}>Signed in as <bdi>{appUser.email}</bdi></div>
+        </aside>
+      )}
+    </DashboardClient>
   );
 }

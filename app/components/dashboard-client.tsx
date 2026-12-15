@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { toast } from "sonner";
 import TasksView, {
   TaskArchiveView,
@@ -36,6 +36,7 @@ import {
 import { useTrackProductView } from "@/lib/activity/use-track-product-view.client";
 
 type DashboardClientProps = {
+  children?: ReactNode;
   email: string;
   userId: string;
   initialPlan: "free" | "pro";
@@ -313,6 +314,7 @@ async function fetchTasksSnapshot(
 }
 
 export default function DashboardClient({
+  children,
   email,
   userId,
   initialPlan,
@@ -1010,6 +1012,7 @@ export default function DashboardClient({
       onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
       onCloseMobileSidebar={() => setIsMobileSidebarOpen(false)}
     >
+      {children}
       {renderContent()}
     </DashboardShell>
   );

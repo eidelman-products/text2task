@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { confirmationEmail } from "@/lib/auth/confirmation-email.server";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { GoogleAuthButton } from "../components/auth/google-auth-button";
@@ -22,7 +23,6 @@ export const metadata: Metadata = {
 
 type SearchParams = {
   error?: string;
-  email?: string;
   confirmed?: string;
   reset?: string;
   intent?: string | string[];
@@ -39,9 +39,15 @@ function getErrorMessage(error?: string) {
     case "email_not_confirmed":
       return "Please confirm your email before logging in. We sent you a confirmation link.";
     case "invalid_confirmation_link":
-      return "The confirmation link is invalid or incomplete.";
+      return "This link is incomplete. Open the full link in your latest email.";
     case "confirmation_failed":
-      return "We could not confirm your email. Please try again.";
+      return "We couldn’t finish signing you in. Try signing in again or contact support@text2task.com.";
+    case "recovery_verifier":
+      return "Request a fresh reset link and open it in the same browser where you requested it.";
+    case "recovery_rejected":
+      return "This link may have expired or already been used. Request a new password reset link.";
+    case "recovery_failed":
+      return "We couldn’t finish your password reset. Request a new link or contact support@text2task.com.";
     case "oauth_start_failed":
       return "Could not start Google sign-in. Please try again.";
     case "oauth_cancelled":
@@ -57,26 +63,11 @@ function getErrorMessage(error?: string) {
   }
 }
 
-function getSafeEmailParam(email?: string) {
-  const value = email?.trim() ?? "";
-
-  if (!value || value.length > 140) {
-    return "";
-  }
-
-  return value;
-}
-
 function getAuthPathWithHomepageDemoClaimIntent(
-  path: "/check-email" | "/login" | "/signup",
-  homepageDemoClaimIntent: HomepageDemoClaimAuthIntent | null,
-  email?: string
+  path: "/check-email" | "/forgot-password" | "/signup",
+  homepageDemoClaimIntent: HomepageDemoClaimAuthIntent | null
 ) {
   const query = new URLSearchParams();
-
-  if (email) {
-    query.set("email", email);
-  }
 
   if (homepageDemoClaimIntent !== null) {
     query.set("intent", HOMEPAGE_DEMO_CLAIM_AUTH_INTENT);
@@ -92,14 +83,13 @@ export default async function LoginPage({ searchParams }: PageProps) {
   const errorMessage = getErrorMessage(params.error);
   const confirmed = params.confirmed === "1";
   const reset = params.reset === "1";
-  const email = getSafeEmailParam(params.email);
+  const email = params.error === "email_not_confirmed" ? await confirmationEmail("/login") : "";
   const homepageDemoClaimIntent = parseHomepageDemoClaimAuthIntent(
     params.intent
   );
   const checkEmailHref = getAuthPathWithHomepageDemoClaimIntent(
     "/check-email",
-    homepageDemoClaimIntent,
-    email
+    homepageDemoClaimIntent
   );
   const signupHref = getAuthPathWithHomepageDemoClaimIntent(
     "/signup",
@@ -203,7 +193,7 @@ export default async function LoginPage({ searchParams }: PageProps) {
                 Password
               </label>
 
-              <Link href="/forgot-password" style={forgotLinkStyle}>
+              <Link href={getAuthPathWithHomepageDemoClaimIntent("/forgot-password", homepageDemoClaimIntent)} style={forgotLinkStyle}>
                 Forgot password?
               </Link>
             </div>
