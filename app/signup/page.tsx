@@ -11,7 +11,6 @@ import {
   HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH,
   HOMEPAGE_DEMO_CLAIM_LOGIN_PATH,
   parseHomepageDemoClaimAuthIntent,
-  type HomepageDemoClaimAuthIntent,
 } from "@/lib/auth/homepage-demo-auth-intent";
 
 function getSafeImmediateSignupDestination(destination: unknown) {
@@ -51,19 +50,6 @@ function getImmediateSignupDestination(data: unknown) {
   return getSafeImmediateSignupDestination(
     "destination" in data ? data.destination : null
   );
-}
-
-function getCheckEmailHref(
-  email: string,
-  homepageDemoClaimIntent: HomepageDemoClaimAuthIntent | null
-) {
-  const query = new URLSearchParams({ email });
-
-  if (homepageDemoClaimIntent !== null) {
-    query.set("intent", HOMEPAGE_DEMO_CLAIM_AUTH_INTENT);
-  }
-
-  return `/check-email?${query.toString()}`;
 }
 
 function SignupPageContent() {
@@ -125,7 +111,9 @@ function SignupPageContent() {
         return;
       }
 
-      router.push(getCheckEmailHref(email.trim(), homepageDemoClaimIntent));
+      router.push(homepageDemoClaimIntent
+        ? `/check-email?intent=${HOMEPAGE_DEMO_CLAIM_AUTH_INTENT}`
+        : "/check-email");
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {

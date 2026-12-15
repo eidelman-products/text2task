@@ -115,6 +115,12 @@ describe("GET /auth/oauth/callback - owner-exclusion cookie", () => {
 });
 
 describe("GET /auth/oauth/callback - homepage-demo claim intent continuity (Phase 0A)", () => {
+  it("offers review for a local continuation even without a callback hint", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-1", email: NORMAL_EMAIL } }, error: null });
+    const request = buildCallbackRequest("?code=valid-code");
+    request.cookies.set("t2t_homepage_demo_claim_continuation_dev", "a".repeat(43));
+    expect((await GET(request)).headers.get("location")).toContain("/homepage-demo/claim/continue");
+  });
   it("a successful callback WITH intent=homepage-demo-claim redirects to the claim continuation route, not /dashboard", async () => {
     getUserMock.mockResolvedValue({
       data: { user: { id: "user-1", email: NORMAL_EMAIL } },

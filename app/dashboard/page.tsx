@@ -45,7 +45,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     if (data && share) initialMessage = { id: message, linkId: link, canReply: share.state !== "revoked" };
   }
 
-  const dashboard = (
+  const hasDemo = await hasLocalDemoClaim();
+  return (
     <DashboardClient
       key={`${initialView}:${initialTaskId ?? ""}:${initialProjectId ?? ""}:${update ?? ""}:${initialMessage?.id ?? ""}`}
       email={appUser.email}
@@ -57,18 +58,20 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
       initialUpdateId={update}
       initialMessage={initialMessage}
       clientShareEnabled={clientShareEnabled}
-    />
-  );
-  if (!(await hasLocalDemoClaim())) return dashboard;
-
-  return (
-    <>
-      <aside style={{ padding: 12, textAlign: "center", background: "#eff6ff", color: "#1d4ed8" }}>
-        <Link href={HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH} prefetch={false}>
-          Review and save the demo project from this browser
-        </Link>
-      </aside>
-      {dashboard}
-    </>
+    >
+      {hasDemo && (
+        <aside aria-label="Unsaved demo project" style={{
+          padding: "14px 18px", marginBottom: 20, borderRadius: 14, background: "#eff6ff",
+          border: "1px solid #bfdbfe", color: "#041835", overflowWrap: "anywhere",
+        }}>
+          You have an unsaved project from the demo:{" "}
+          <Link href={HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH} prefetch={false}
+            style={{ color: "#0057c7", fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 3 }}>
+            Save it to this workspace
+          </Link>
+          <div style={{ fontSize: 14, marginTop: 4 }}>Signed in as <bdi>{appUser.email}</bdi></div>
+        </aside>
+      )}
+    </DashboardClient>
   );
 }

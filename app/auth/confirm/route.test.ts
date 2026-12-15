@@ -133,7 +133,7 @@ describe("legacy compatibility", () => {
   it("does not replace a signed-in account or consume a legacy code", async () => {
     currentUserMock.mockResolvedValue({ data: { user: { email: "other@example.test" } } });
     const response = await GET(buildConfirmRequest("?code=valid-code"));
-    expect(await response.text()).toContain("You're signed in as other@example.test");
+      expect(await response.text()).toContain('You\'re signed in as <bdi class="account">other@example.test</bdi>');
     expect(exchangeCodeForSessionMock).not.toHaveBeenCalled();
   });
 

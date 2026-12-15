@@ -18,14 +18,14 @@ vi.mock("@/lib/supabase/requireDashboardUser", () => ({
 vi.mock(
   "../components/dashboard-client",
   () => ({
-    default: (props: { initialView?: string; initialProjectId?: string | null; initialTaskId?: number | null; clientShareEnabled?: boolean }) => (
+    default: (props: { children?: React.ReactNode; initialView?: string; initialProjectId?: string | null; initialTaskId?: number | null; clientShareEnabled?: boolean }) => (
       <div
         data-testid="dashboard-client"
         data-initial-view={props.initialView}
         data-initial-project={props.initialProjectId}
         data-initial-task={props.initialTaskId}
         data-client-share-enabled={String(props.clientShareEnabled)}
-      />
+      >{props.children}</div>
     ),
   })
 );
@@ -55,11 +55,21 @@ it.each(["t2t_homepage_demo_claim_dev", "t2t_homepage_demo_claim_continuation_de
   "offers a safe route to review a local demo with %s alone", async name => {
     demoCookies.set(name, { value: "a".repeat(43) });
     render(await DashboardPage({ searchParams: buildSearchParams({}) }));
-    expect(screen.getByRole("link", { name: /Review and save/ })).toHaveAttribute("href", "/homepage-demo/claim/continue");
+    const banner = screen.getByRole("complementary", { name: "Unsaved demo project" });
+    expect(screen.getByTestId("dashboard-client")).toContainElement(banner);
+    expect(banner).toHaveTextContent("You have an unsaved project from the demo: Save it to this workspace");
+    expect(banner).toHaveTextContent("person@example.com");
+    expect(screen.getByRole("link", { name: "Save it to this workspace" })).toHaveAttribute("href", "/homepage-demo/claim/continue");
   }
 );
 
 describe("/dashboard - initial workspace view resolution", () => {
+  it("does not offer a project for malformed local cookies", async () => {
+    demoCookies.set("t2t_homepage_demo_claim_dev", { value: "malformed" });
+    demoCookies.set("t2t_homepage_demo_claim_continuation_dev", { value: "malformed" });
+    render(await DashboardPage({ searchParams: buildSearchParams({}) }));
+    expect(screen.queryByRole("link", { name: "Save it to this workspace" })).toBeNull();
+  });
   it("uses Projects for an authenticated project or task deep link", async () => {
     const projectId = "22222222-2222-4222-8222-222222222222";
     const page = await DashboardPage({ searchParams: buildSearchParams({ projectId, taskId: "11" }) });

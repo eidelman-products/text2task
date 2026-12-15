@@ -268,7 +268,8 @@ export default function HomepageDemoClaimContinuationClient({
     return (
       <section style={cardStyle}>
         <div style={contentStyle}>
-          <h1 style={titleStyle}>You&apos;re signed in as {email}</h1>
+          <h1 style={titleStyle}>You&apos;re signed in as</h1>
+          <bdi style={{ fontSize: 16, fontWeight: 600, overflowWrap: "anywhere", maxWidth: "100%" }}>{email}</bdi>
           {hasDraft ? (
             <>
               <p style={bodyStyle}>Save the project from this browser to this account? If this is the wrong account, sign out from the dashboard first.</p>
@@ -756,6 +757,8 @@ function isEnumerableDataDescriptor(
 }
 
 const cardStyle: CSSProperties = {
+  minWidth: 0,
+  boxSizing: "border-box",
   width: "100%",
   maxWidth: 460,
   borderRadius: 28,
@@ -766,6 +769,7 @@ const cardStyle: CSSProperties = {
 };
 
 const contentStyle: CSSProperties = {
+  gridTemplateColumns: "minmax(0, 1fr)",
   display: "grid",
   justifyItems: "center",
   gap: 14,

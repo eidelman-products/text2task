@@ -59,6 +59,16 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
+it("remembers the signup email only for the short-lived confirmation screen", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  signUpMock.mockResolvedValue({ data: { user: null, session: null }, error: null });
+  const response = await POST(buildSignupRequest({ email: "Person+demo@example.test", password: "test-password" }));
+  expect(response.cookies.get("t2t-confirmation-email")).toMatchObject({
+    value: "person+demo@example.test", path: "/check-email", maxAge: 300, secure: true, httpOnly: true, sameSite: "lax",
+  });
+  expect(response.headers.get("location")).toBeNull();
+});
+
 it.each([
   ["", false, "next=/dashboard"],
   ["", true, "next=/api/billing/continue"],

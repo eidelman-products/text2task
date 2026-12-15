@@ -1,4 +1,5 @@
 import { clearRecoveryMarker, recoveryChallenge } from "@/lib/auth/recovery.server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getCanonicalAppOrigin,
@@ -70,7 +71,12 @@ export async function POST(request: NextRequest) {
     console.error("Password updated but remote sign-out failed.");
   }
 
-  const response = NextResponse.redirect(new URL("/login?reset=1", appOrigin), 303);
+  // Recovery mail can open on a different device. Only resume a demo
+  // belonging to this browser, never transfer its intent in the email.
+  const login = new URL("/login?reset=1", appOrigin);
+  const intent = localDemoIntent(request.cookies);
+  if (intent) login.searchParams.set("intent", intent);
+  const response = NextResponse.redirect(login, 303);
   // The SSR adapter includes replaced and removed chunks in its writes.
   for (const name of authCookies) response.cookies.delete(name);
   clearRecoveryMarker(response);

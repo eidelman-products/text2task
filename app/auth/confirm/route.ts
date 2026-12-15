@@ -15,6 +15,7 @@ import {
 import { clearRecoveryMarker, recoveryKey, setRecoveryMarker } from "@/lib/auth/recovery.server";
 import { isProPurchaseIntent, PRO_PURCHASE_INTENT_COOKIE_NAME } from "@/lib/billing/pro-purchase-intent";
 import { getAuthOrigin } from "@/lib/http/app-origin.server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 import { ensureUser } from "@/lib/supabase/ensureUser";
 import { createClient } from "@/lib/supabase/server";
 import { allowAttempt, challengeCookie, consumeChallenge, newChallenge, readForm } from "./input.server";
@@ -207,7 +208,8 @@ async function confirm(request: NextRequest, origin: string, link: Link) {
       isProPurchaseIntent(request.cookies.get(PRO_PURCHASE_INTENT_COOKIE_NAME)?.value);
     const destination = recovery ? PASSWORD_RESET_DESTINATION :
       demo ? HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH :
-      pro ? PRO_CHECKOUT_CONTINUATION_DESTINATION : DASHBOARD_DESTINATION;
+      pro ? PRO_CHECKOUT_CONTINUATION_DESTINATION :
+      localDemoIntent(request.cookies) ? HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH : DASHBOARD_DESTINATION;
 
     const response = redirect(origin, destination);
     if (recovery) {

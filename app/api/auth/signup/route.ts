@@ -1,4 +1,6 @@
 import { getAuthOrigin } from "@/lib/http/app-origin.server";
+import { rememberConfirmationEmail } from "@/lib/auth/confirmation-email.server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildEmailConfirmationRedirect,
@@ -137,12 +139,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    const destination = postAuthDestination === "/dashboard" && localDemoIntent(req.cookies)
+      ? HOMEPAGE_DEMO_CLAIM_CONTINUATION_PATH : postAuthDestination;
+    const response = NextResponse.json({
       success: true,
       user: data.user,
       needsEmailConfirmation,
-      ...(needsEmailConfirmation ? {} : { destination: postAuthDestination }),
+      ...(needsEmailConfirmation ? {} : { destination }),
     });
+    if (needsEmailConfirmation) rememberConfirmationEmail(response, normalizedEmail, "/check-email");
+    return response;
   } catch {
     return NextResponse.json({ code: "INTERNAL_ERROR", error: "Unexpected error" }, { status: 500 });
   }

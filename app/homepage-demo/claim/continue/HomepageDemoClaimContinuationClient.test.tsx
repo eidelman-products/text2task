@@ -85,7 +85,8 @@ afterEach(() => {
 
 function reviewAndSave() {
   render(<HomepageDemoClaimContinuationClient email="me@example.test" accountId="me" hasDraft />);
-  expect(screen.getByText("You're signed in as me@example.test")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "You're signed in as" })).toBeInTheDocument();
+  expect(screen.getByText("me@example.test")).toHaveStyle({ overflowWrap: "anywhere" });
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Save my project" }));
 }

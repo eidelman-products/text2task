@@ -1,6 +1,8 @@
 
 import { after, NextRequest, NextResponse } from "next/server";
 import { isOwnerEmail } from "@/lib/auth/owner.server";
+import { localDemoIntent } from "@/lib/homepage-demo/local-claim.server";
+import { rememberConfirmationEmail } from "@/lib/auth/confirmation-email.server";
 import { logAnalyticsEventSafe } from "@/lib/analytics/internal-events.server";
 import { setOwnerAnalyticsExclusionCookie } from "@/lib/analytics/owner-exclusion.server";
 import { readAnonymousIdCookie } from "@/lib/analytics/request-attribution.server";
@@ -71,8 +73,8 @@ const LOGIN_SUCCESS_IDEMPOTENCY_BUCKET_SECONDS = 10;
  * homepage-demo-claim auth intent (see
  * lib/auth/homepage-demo-auth-intent.ts). Neither value is new state:
  * anonymousId is the same t2t_anon_id cookie read the same way as
- * extract/review/claim-save, and demoIntent is computed from a value
- * this route already parses from the login form for redirect purposes.
+ * extract/review/claim-save, and demoIntent is computed from the
+ * login form or local demo cookies used for routing.
  * This is the one narrow enrichment identified as necessary for an
  * honest "Auth completed" admin funnel stage -- signup_success already
  * carries anonymous_id via lib/analytics/signup-attribution.server.ts,
@@ -110,15 +112,10 @@ function scheduleLoginSuccessAnalytics(
 function createLoginRedirect(
   request: NextRequest,
   error: "invalid_credentials" | "email_not_confirmed",
-  homepageDemoClaimIntent: HomepageDemoClaimAuthIntent | null,
-  email?: string
+  homepageDemoClaimIntent: HomepageDemoClaimAuthIntent | null
 ) {
   const redirectUrl = new URL("/login", request.url);
   redirectUrl.searchParams.set("error", error);
-
-  if (email) {
-    redirectUrl.searchParams.set("email", email);
-  }
 
   if (homepageDemoClaimIntent !== null) {
     redirectUrl.searchParams.set("intent", HOMEPAGE_DEMO_CLAIM_AUTH_INTENT);
@@ -134,7 +131,7 @@ export async function POST(request: NextRequest) {
     const emailValue = formData.get("email");
     const passwordValue = formData.get("password");
     const homepageDemoClaimIntent =
-      getHomepageDemoClaimIntentFromFormData(formData);
+      getHomepageDemoClaimIntentFromFormData(formData) ?? localDemoIntent(request.cookies);
 
     const email =
       typeof emailValue === "string" ? emailValue.trim().toLowerCase() : "";
@@ -161,15 +158,12 @@ export async function POST(request: NextRequest) {
 
     if (error || !data.user) {
       if (error && isEmailNotConfirmedError(error)) {
-        return NextResponse.redirect(
-          createLoginRedirect(
-            request,
-            "email_not_confirmed",
-            homepageDemoClaimIntent,
-            email
-          ),
-          { status: 303 }
+        const response = NextResponse.redirect(
+          createLoginRedirect(request, "email_not_confirmed", homepageDemoClaimIntent), 303
         );
+        rememberConfirmationEmail(response, email, "/check-email");
+        rememberConfirmationEmail(response, email, "/login");
+        return response;
       }
 
       return NextResponse.redirect(

@@ -36,6 +36,7 @@ body{margin:0;min-height:100svh;padding:24px;display:grid;place-items:center;col
 main{display:grid;gap:20px;width:100%;max-width:444px;padding:34px 30px;border:1px solid rgba(203,213,225,.82);border-radius:28px;
   background:rgba(255,255,255,.95);box-shadow:0 28px 90px rgba(15,23,42,.13);text-align:center;overflow-wrap:anywhere}
 img{width:164px;max-width:100%;height:auto;justify-self:center}
+.account{display:block;margin-top:12px;font-size:16px;line-height:1.4;letter-spacing:normal;font-weight:600;overflow-wrap:anywhere}
 h1,p{margin:0}h1{font-size:clamp(28px,4.8vw,34px);font-weight:850;line-height:1.06;letter-spacing:-.04em}
 p{color:#5F6C84;font-size:15px;line-height:1.65}h1+p{margin-top:10px}
 a{color:#006DF5;font-size:14px;font-weight:650;text-underline-offset:3px}
@@ -51,7 +52,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #041835;outline-offset:3p
 
 export function signedIn(email: string) {
   const safe = email.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return page(`<h1>You're signed in as ${safe}</h1>
+  return page(`<h1>You're signed in as <bdi class="account">${safe}</bdi></h1>
 <p>To use this older link, sign out from the dashboard and reopen the email in the browser where you requested it.</p>
 ${dashboard}`);
 }
@@ -112,7 +113,11 @@ export function landing(enabled: boolean) {
           const step = await response.json();
           csrf = step.csrf;
           signOut = step.signOut;
-          title.textContent = "You're signed in as " + step.account;
+          title.textContent = "You're signed in as ";
+          const account = document.createElement("bdi");
+          account.className = "account";
+          account.textContent = step.account;
+          title.append(account);
           message.textContent = "This link has not been used.";
           button.textContent = "Sign out and continue";
           button.disabled = false;

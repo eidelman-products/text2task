@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, HEAD, POST } from "./route";
 import { POST as updatePassword } from "@/app/api/auth/update-password/route";
 import { POST as login } from "@/app/api/auth/login/route";
+import { POST as forgotPassword } from "@/app/api/auth/forgot-password/route";
+import { hasLocalDemoClaim } from "@/lib/homepage-demo/local-claim.server";
 import { recoveryChallenge } from "@/lib/auth/recovery.server";
 import { createClient } from "@/lib/supabase/server";
 import { proxy } from "@/proxy";
@@ -309,6 +311,63 @@ it("limits verification bursts even with fresh challenges", async () => {
   for (let i = 0; i < 12; i++) await POST((await prepare())());
   expect((await POST((await prepare())())).status).toBe(429);
   expect(verify).toHaveBeenCalledTimes(12);
+});
+
+it.each(["/login", "/check-email"])("scrubs email addresses from old %s URLs", async path => {
+  const response = await proxy(new NextRequest(origin + path + "?email=test%2Bdemo%40example.test&intent=homepage-demo-claim"));
+  expect(response.headers.get("location")).toBe(origin + path + "?intent=homepage-demo-claim");
+  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+});
+
+it.each(["both", "continuation", "claim"])("preserves the original demo through cross-browser confirmation, forgot password, reset and login (%s)", async mode => {
+  const intent = "homepage-demo-claim";
+  const review = origin + "/homepage-demo/claim/continue";
+  const otherBrowser = await POST((await prepare(new URLSearchParams({
+    token_hash: hash, type: "email", redirect_to: url + "?intent=" + intent,
+  }).toString()))());
+  expect(otherBrowser.headers.get("location")).toBe(review);
+  expect(await hasLocalDemoClaim()).toBe(false);
+
+  const claim = "t2t_homepage_demo_claim_dev";
+  const continuation = "t2t_homepage_demo_claim_continuation_dev";
+  if (mode !== "continuation") jar.cookies.set(claim, "a".repeat(43));
+  if (mode !== "claim") jar.cookies.set(continuation, "b".repeat(43));
+  function form(path: string, fields: Record<string, string>) {
+    const request = new NextRequest(origin + path, {
+      method: "POST", headers: { origin }, body: new URLSearchParams(fields),
+    });
+    for (const item of jar.cookies.getAll()) request.cookies.set(item.name, item.value);
+    return request;
+  }
+  function apply(response: NextResponse) {
+    expect(response.cookies.has(claim)).toBe(false);
+    expect(response.cookies.has(continuation)).toBe(false);
+    for (const item of response.cookies.getAll()) {
+      if (item.value) jar.cookies.set(item.name, item.value);
+      else jar.cookies.delete(item.name);
+    }
+  }
+  const forgot = await forgotPassword(form("/api/auth/forgot-password", { email: user.email, intent }));
+  expect(forgot.headers.get("location")).toBe(origin + "/forgot-password?intent=" + intent + "&sent=1");
+  apply(forgot);
+  const reset = await POST((await prepare("type=recovery&token_hash=pkce_reset"))());
+  expect(reset.headers.get("location")).toBe(origin + "/reset-password");
+  apply(reset);
+  const recovery = await recoveryChallenge((await createClient()).auth, jar.cookies);
+  expect(recovery).toBeTruthy();
+  const updated = await updatePassword(form("/api/auth/update-password", {
+    password: "new-password", confirmPassword: "new-password", recovery: recovery ?? "",
+  }));
+  apply(updated);
+  expect(updated.headers.get("location")).toBe(origin + "/login?reset=1&intent=" + intent);
+  expect(jar.cookies.get("sb-fixture-auth-token")?.value).toBeFalsy();
+  const loggedIn = await login(form("/api/auth/login", { email: user.email, password: "new-password", intent }));
+  expect(loggedIn.headers.get("location")).toBe(review);
+  expect(await hasLocalDemoClaim()).toBe(true);
+  const revisit = new NextRequest(origin + "/login");
+  for (const item of jar.cookies.getAll()) revisit.cookies.set(item.name, item.value);
+  expect((await proxy(revisit)).headers.get("location")).toBe(review);
+  expect(service.mock.calls.some(([input]) => input.includes("claim/save"))).toBe(false);
 });
 
 it.each([204, 400])("updates the intended account, clears cookies and allows login after logout status %i", async status => {

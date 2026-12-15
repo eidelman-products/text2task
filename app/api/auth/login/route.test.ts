@@ -410,6 +410,15 @@ describe("POST /api/auth/login - owner-exclusion cookie", () => {
 });
 
 describe("POST /api/auth/login - homepage-demo claim intent continuity (Phase 0A)", () => {
+  it.each(["t2t_homepage_demo_claim_dev", "t2t_homepage_demo_claim_continuation_dev"])(
+    "recovers review from %s when login has no intent field", async name => {
+      signInWithPasswordMock.mockResolvedValue({
+        data: { user: { id: "user-1", email: NORMAL_EMAIL } }, error: null,
+      });
+      const response = await POST(buildLoginRequest(NORMAL_EMAIL, "password", undefined, { [name]: "a".repeat(43) }));
+      expect(response.headers.get("location")).toBe("http://localhost/homepage-demo/claim/continue");
+    }
+  );
   it("password login WITH intent=homepage-demo-claim redirects to the claim continuation route, not the normal destination", async () => {
     signInWithPasswordMock.mockResolvedValue({
       data: { user: { id: "user-1", email: NORMAL_EMAIL } },
@@ -459,6 +468,13 @@ describe("POST /api/auth/login - homepage-demo claim intent continuity (Phase 0A
     expect(response.headers.get("location")).toContain(
       "error=email_not_confirmed"
     );
+    expect(response.headers.get("location")).not.toContain("email=");
+    expect(response.cookies.get("t2t-confirmation-email")).toMatchObject({
+      value: NORMAL_EMAIL, path: "/check-email", httpOnly: true, maxAge: 300,
+    });
+    expect(response.cookies.get("t2t-unconfirmed-login")).toMatchObject({
+      value: NORMAL_EMAIL, path: "/login", httpOnly: true, maxAge: 300,
+    });
     expect(response.headers.get("location")).toContain(
       "intent=homepage-demo-claim"
     );
