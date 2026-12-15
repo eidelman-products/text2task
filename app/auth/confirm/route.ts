@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
@@ -11,11 +12,12 @@ import {
 import {
   DASHBOARD_DESTINATION, PASSWORD_RESET_DESTINATION, PRO_CHECKOUT_CONTINUATION_DESTINATION,
 } from "@/lib/auth/post-auth-destination";
-import { recoveryKey, setRecoveryMarker } from "@/lib/auth/recovery.server";
+import { clearRecoveryMarker, recoveryKey, setRecoveryMarker } from "@/lib/auth/recovery.server";
 import { isProPurchaseIntent, PRO_PURCHASE_INTENT_COOKIE_NAME } from "@/lib/billing/pro-purchase-intent";
 import { getAuthOrigin } from "@/lib/http/app-origin.server";
 import { ensureUser } from "@/lib/supabase/ensureUser";
-import { allowAttempt, challengeCookie, consumeChallenge, readForm } from "./input.server";
+import { createClient } from "@/lib/supabase/server";
+import { allowAttempt, challengeCookie, consumeChallenge, newChallenge, readForm } from "./input.server";
 import { landing, protect, signedIn } from "./landing.server";
 
 type Link =
@@ -60,11 +62,54 @@ export async function GET(request: NextRequest) {
   return confirm(request, appOrigin, { code, reset, hint });
 }
 
+function accountCheck(csrf: string, id: string) {
+  return createHash("sha256").update(csrf + ":" + id).digest("base64url");
+}
+
+function nextStep(user?: User) {
+  const csrf = newChallenge();
+  const response = protect(user ? NextResponse.json({
+    csrf, account: user.email || "another account", signOut: accountCheck(csrf, user.id),
+  }, { status: 409 }) : NextResponse.json({ csrf }));
+  challengeCookie(response, csrf);
+  return response;
+}
+
+// A separate, token-free POST signs out only the account shown to the
+// user. Verification always needs a new click and another session check.
+async function signOut(csrf: string, expected: string) {
+  try {
+    const names = new Set<string>();
+    const { auth } = await createClient(writes => {
+      for (const { name } of writes) names.add(name);
+    });
+    const { data: { user }, error } = await auth.getUser();
+    if (error || !user) return failure(403);
+    if (accountCheck(csrf, user.id) !== expected) return nextStep(user);
+    const result = await auth.signOut({ scope: "local" });
+    if (result.error || !names.size) return failure(503);
+    const response = nextStep();
+    for (const name of names) response.cookies.delete(name);
+    clearRecoveryMarker(response);
+    return response;
+  } catch {
+    return failure(503);
+  }
+}
+
 export async function POST(request: NextRequest) {
   const { origin, search } = request.nextUrl;
   if (search || request.headers.get("origin") !== origin || getAuthOrigin(origin) !== origin) return failure(403);
   const form = await readForm(request);
   if (!form) return failure(400);
+  if (form.has("sign_out")) {
+    const csrf = form.get("csrf");
+    const expected = form.get("sign_out") ?? "";
+    if (form.size !== 2 || !csrf || !/^[\w-]{43}$/.test(expected)) return failure(400);
+    if (!consumeChallenge(request, csrf)) return failure(403);
+    if (!allowAttempt(request)) return failure(429);
+    return signOut(csrf, expected);
+  }
   const type = form.get("type");
   const token_hash = form.get("token_hash");
   const hint = form.get("redirect_to") ?? "";
@@ -74,7 +119,7 @@ export async function POST(request: NextRequest) {
   if (!allowAttempt(request)) return failure(429);
 
   const response = await confirm(request, origin, { token_hash, type, hint });
-  challengeCookie(response);
+  if (response.status !== 409) challengeCookie(response);
   return response;
 }
 
@@ -124,8 +169,7 @@ async function confirm(request: NextRequest, origin: string, link: Link) {
     );
     const existing = await auth.getUser();
     if (existing.data.user) {
-      const account = existing.data.user.email || "another account";
-      return legacy ? signedIn(account) : protect(NextResponse.json({ account }, { status: 409 }));
+      return legacy ? signedIn(existing.data.user.email || "another account") : nextStep(existing.data.user);
     }
     if (existing.error && existing.error.name !== "AuthSessionMissingError") return setupFailure();
 

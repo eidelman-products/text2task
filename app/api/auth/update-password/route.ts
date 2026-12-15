@@ -35,7 +35,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const supabase = await createClient();
+  // USER_UPDATED writes a session before signOut runs. Never publish that
+  // intermediate session, even if remote revocation subsequently fails.
+  const authCookies = new Set<string>();
+  const supabase = await createClient(writes => {
+    for (const { name } of writes) authCookies.add(name);
+  });
 
   const challenge = await recoveryChallenge(supabase.auth, request.cookies);
   if (!challenge || formData?.getAll("recovery").length !== 1 || formData.get("recovery") !== challenge) {
@@ -58,13 +63,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { error: signOutError } = await supabase.auth.signOut();
-
-  if (signOutError) {
-    console.error("update password signOut error:");
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) console.error("Password updated but remote sign-out failed.");
+  } catch {
+    console.error("Password updated but remote sign-out failed.");
   }
 
   const response = NextResponse.redirect(new URL("/login?reset=1", appOrigin), 303);
+  // The SSR adapter includes replaced and removed chunks in its writes.
+  for (const name of authCookies) response.cookies.delete(name);
   clearRecoveryMarker(response);
   return response;
 }

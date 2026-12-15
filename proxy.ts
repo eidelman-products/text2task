@@ -67,8 +67,11 @@ export function isClientSharePagePath(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
-  // Confirmation owns its staged cookies. Never refresh a session on a scanner GET.
-  if (request.nextUrl.pathname === "/auth/confirm") return NextResponse.next();
+  // These handlers own session checks and cookie writes. Fetching the
+  // confirmation logo must not trigger an Auth refresh on a scanner GET.
+  if (["/auth/confirm", "/text2task-logo.png", "/api/auth/update-password"].includes(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
 
   // The no-referrer confirmation form uses fetch. Let it discover the clean
   // 303 target without running the destination (especially checkout) twice.

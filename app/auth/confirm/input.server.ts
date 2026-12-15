@@ -86,7 +86,7 @@ export async function readForm(request: NextRequest) {
     if (/%(?![\da-f]{2})/i.test(raw)) return null;
     const form = new URLSearchParams(raw);
     for (const name of form.keys()) {
-      if (!["csrf", "token_hash", "type", "redirect_to"].includes(name) ||
+      if (!["csrf", "token_hash", "type", "redirect_to", "sign_out"].includes(name) ||
           form.getAll(name).length !== 1) return null;
     }
     return form;

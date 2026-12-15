@@ -34,7 +34,7 @@ export function setRecoveryMarker(response: NextResponse, id: string, accessToke
 export function clearRecoveryMarker(response: NextResponse) {
   response.cookies.set(cookieName(), "", {
     httpOnly: true, secure: process.env.NODE_ENV === "production",
-    sameSite: "lax", path: "/", maxAge: 0,
+    sameSite: "lax", path: "/", maxAge: 0, expires: new Date(0),
   });
 }
 

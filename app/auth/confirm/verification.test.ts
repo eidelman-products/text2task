@@ -31,6 +31,7 @@ const identity = vi.fn();
 let jar: NextResponse;
 let ip = 1;
 let password = "old-password";
+let logoutStatus = 204;
 const service = vi.fn(async (input: string, init: RequestInit) => {
   const target = new URL(input);
   if (target.origin !== "https://fixture.supabase.co") throw new Error("unexpected host");
@@ -42,7 +43,7 @@ const service = vi.fn(async (input: string, init: RequestInit) => {
       if (auth !== "Bearer access") return Response.json({}, { status: 401 });
       if (init.method === "PUT") password = body.password;
       return identity();
-    case "/auth/v1/logout": return new Response(null, { status: 204 });
+    case "/auth/v1/logout": return new Response(null, { status: logoutStatus });
     case "/auth/v1/recover": return Response.json({});
     case "/auth/v1/token":
       if (body.auth_code === "old-code" && body.code_verifier) return Response.json(session);
@@ -62,6 +63,7 @@ beforeEach(() => {
   jar = new NextResponse();
   ip++;
   password = "old-password";
+  logoutStatus = 204;
   verify.mockImplementation(() => Response.json(session));
   identity.mockImplementation(() => Response.json(user));
   ensureUser.mockResolvedValue(user);
@@ -93,6 +95,7 @@ function prepare(fields = "type=email&token_hash=" + hash) {
 }
 
 it("serves repeated GET, HEAD and prefetch with no Auth, layout, tracking or token exchange", async () => {
+  await proxy(new NextRequest(origin + "/text2task-logo.png", { headers: { cookie: "sb-fixture-auth-token=invalid" } }));
   for (const query of ["?v=2", "?v=2", "?v=2&code=x", "?v=2&token_hash=x", "?code=x"]) {
     const request = new NextRequest(url + query, { headers: { purpose: "prefetch" } });
     await proxy(request);
@@ -107,6 +110,7 @@ it("serves repeated GET, HEAD and prefetch with no Auth, layout, tracking or tok
       expect(csp).toContain("script-src 'nonce-" + nonce + "'");
       expect(csp).toContain("frame-ancestors 'none'");
       expect(csp).toContain("form-action 'self'");
+      expect(csp).toContain("img-src 'self'");
       expect(html).not.toMatch(/<script src|analytics|supabase|_next/i);
     }
   }
@@ -139,9 +143,55 @@ it("blocks a different signed-in account before consuming the link, including a 
   identity.mockImplementation(() => Response.json({ id: "other", email: "other@example.test" }));
   const blocked = await POST(make());
   expect(blocked.status).toBe(409);
-  expect(await blocked.json()).toEqual({ account: "other@example.test" });
+  expect(await blocked.json()).toEqual({
+    account: "other@example.test", csrf: blocked.cookies.get("t2t-confirm")?.value, signOut: expect.any(String),
+  });
   expect(blocked.cookies.has("sb-fixture-auth-token")).toBe(false);
   expect(verify).toHaveBeenCalledOnce();
+});
+
+it.each(["ok", "switch", "failed"])("requires explicit, account-bound local sign-out (%s)", async scenario => {
+  const previous = await POST((await prepare())());
+  for (const item of previous.cookies.getAll()) if (item.value) jar.cookies.set(item.name, item.value);
+  const blocked = await POST((await prepare("type=recovery&token_hash=" + hash))());
+  const { csrf, signOut } = await blocked.json();
+  expect(blocked.status).toBe(409);
+  expect(blocked.cookies.get("t2t-confirm")?.value).toBe(csrf);
+  function submit(extra = "", source = origin) {
+    const request = new NextRequest(url, {
+      method: "POST", headers: { origin: source, "x-text2task-dev-client-ip": "8.8.8." + ip },
+      body: new URLSearchParams("csrf=" + csrf + "&sign_out=" + signOut + extra),
+    });
+    request.cookies.set("t2t-confirm", csrf);
+    for (const cookie of jar.cookies.getAll()) request.cookies.set(cookie.name, cookie.value);
+    return POST(request);
+  }
+  expect((await submit("&type=recovery&token_hash=" + hash)).status).toBe(400);
+  expect((await submit("", "https://other.test")).status).toBe(403);
+  if (scenario === "switch") identity.mockImplementation(() => Response.json({ id: "other", email: "other@example.test" }));
+  if (scenario === "failed") logoutStatus = 400;
+  const response = await submit();
+  expect((await submit()).status).toBe(403);
+  expect(verify).toHaveBeenCalledOnce();
+  const calls = service.mock.calls.filter(([input]) => input.includes("/logout"));
+  if (scenario === "switch") {
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ account: "other@example.test" });
+  } else {
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toContain("scope=local");
+    if (scenario === "failed") {
+      expect(response.status).toBe(503);
+      expect(response.cookies.getAll()).toHaveLength(0);
+    } else {
+      expect(response.status).toBe(200);
+      expect(response.cookies.get("sb-fixture-auth-token")?.expires).toEqual(new Date(0));
+      const next = await response.json();
+      expect(next.csrf).not.toBe(csrf);
+      expect(next.csrf).toBe(response.cookies.get("t2t-confirm")?.value);
+    }
+  }
 });
 
 it.each([
@@ -261,7 +311,12 @@ it("limits verification bursts even with fresh challenges", async () => {
   expect(verify).toHaveBeenCalledTimes(12);
 });
 
-it("verifies recovery, binds the reset, updates the intended account, signs out and logs back in", async () => {
+it.each([204, 400])("updates the intended account, clears cookies and allows login after logout status %i", async status => {
+  logoutStatus = status;
+  if (status === 400) {
+    const largeUser = { ...user, user_metadata: { fixture: "a".repeat(4200) } };
+    verify.mockImplementation(() => Response.json({ ...session, user: largeUser }));
+  }
   const response = await POST((await prepare("type=recovery&token_hash=" + hash))());
   expect(response.headers.get("location")).toBe(origin + "/reset-password");
   expect(verify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "recovery", token_hash: hash }));
@@ -277,7 +332,16 @@ it("verifies recovery, binds the reset, updates the intended account, signs out 
   const updated = await updatePassword(request);
   expect(updated.headers.get("location")).toBe(origin + "/login?reset=1");
   expect(password).toBe("new-password");
+  const names = jar.cookies.getAll().map(item => item.name).filter(name => name.startsWith("sb-fixture-auth-token"));
+  expect(names.length).toBeGreaterThanOrEqual(status === 400 ? 2 : 1);
+  for (const name of [...names, "t2t-recovery"]) {
+    expect(updated.cookies.get(name)).toMatchObject({ value: "", expires: new Date(0) });
+    jar.cookies.delete(name);
+  }
   expect(jar.cookies.get("sb-fixture-auth-token")?.value).toBeFalsy();
+  const follow = new NextRequest(origin + "/login?reset=1");
+  for (const item of jar.cookies.getAll()) follow.cookies.set(item.name, item.value);
+  expect((await proxy(follow)).headers.get("location")).toBeNull();
   const loggedIn = await login(new NextRequest(origin + "/api/auth/login", {
     method: "POST", body: new URLSearchParams({ email: user.email, password: "new-password" }),
   }));
