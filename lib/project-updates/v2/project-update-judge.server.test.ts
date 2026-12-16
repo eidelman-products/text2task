@@ -235,6 +235,32 @@ describe("source-grounded budget and deadline decisions", () => {
     ]);
   });
 
+  it("asks once about a partial reschedule instead of also suggesting a new task", () => {
+    const context = buildContext([buildSubtask({ id: 8, task_title: "Board layout" }),
+      buildSubtask({ id: 9, task_title: "Board materials" })]);
+    const facts = buildFacts([buildSubtaskFact({ title: "Board", deadlineText: "April 5, 2032" })]);
+    const { decisions } = judgeProjectUpdateFacts({ facts, context, sourceText: "Move the board to April 5, 2032." });
+    expect(decisions).toMatchObject([{ kind: "needs_review", title: "Please check the deadline" }]);
+  });
+
+  it("updates a project with no tasks and keeps an explicit date intact", () => {
+    const { decisions } = judgeProjectUpdateFacts({ facts: buildFacts([]), context: buildContext([]),
+      sourceText: "Move the deadline to Friday, December 18, 2026." });
+    expect(decisions).toMatchObject([{ kind: "apply", itemType: "deadline_change",
+      newValue: { deadline_date: "2026-12-18" } }]);
+  });
+
+  it("names the other client from screenshot text without including the rest of the request", () => {
+    const context = buildContext([]);
+    context.project.title = "Urban Fit Gym";
+    const result = judgeProjectUpdateFacts({ facts: buildFacts([]), context,
+      sourceText: "Dana from Sweet Crumbs here 🍰 I can add $150 to the budget." });
+    const warning = result.decisions.filter(item => item.targetField === "client_identity");
+    expect(warning).toHaveLength(1);
+    expect(warning[0].description).toMatch(/may be from Dana.*Sweet Crumbs.*Urban Fit Gym/);
+    expect(warning[0].description).not.toContain("$150");
+  });
+
   it("asks for review with the quote when a date cannot be assigned to one task", () => {
     const context = buildContext([buildSubtask({ id: 8, task_title: "Board layout" }),
       buildSubtask({ id: 9, task_title: "Board materials" })]);

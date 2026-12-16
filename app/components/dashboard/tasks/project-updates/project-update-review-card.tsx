@@ -71,7 +71,10 @@ export default function ProjectUpdateReviewCard({
   const reviewModel = buildProjectUpdateReviewModel(form);
   const selectedItemIds = new Set(form.selectedItemIds);
   const mismatch = reviewModel.needsReviewItems.find(item => item.target_field === "client_identity");
-  const needsReview = reviewModel.needsReviewItems.filter(item => item.target_field !== "client_identity");
+  const needsReview = reviewModel.needsReviewItems.filter((item, index, items) =>
+    item.target_field !== "client_identity" && (item.target_field !== "deadline_text" ||
+      items.findIndex(other => other.target_field === item.target_field && other.title === item.title &&
+        other.description === item.description && other.target_task_id === item.target_task_id) === index));
   const source = form.analysisResult?.update.raw_input ?? "";
 
   const handledCount =
@@ -111,12 +114,12 @@ export default function ProjectUpdateReviewCard({
       {!form.isAnalyzing && !form.analysisError && form.analysisResult ? (
         <div style={reviewBodyStyle}>
           {mismatch ? <div role="alert" className="tt-request-quote" dir="auto">{mismatch.description || mismatch.title}</div> : null}
-          <CompactSummary
+          {(!mismatch || reviewModel.readyItems.length > 0 || needsReview.length > 0) && <CompactSummary
             readyItems={reviewModel.readyItems}
             selectedItemIds={selectedItemIds}
             handledCount={handledCount}
             needsReviewCount={needsReview.length}
-          />
+          />}
 
           {reviewModel.readyItems.length > 0 ? (
             <section style={readySectionStyle}>
@@ -271,9 +274,7 @@ function CompactSummary({
         <span style={summaryMetaPillStyle}>
           {selectedReady}/{readyCount} selected
         </span>
-      ) : needsReview ? (
-        <span style={summaryReviewPillStyle}>Needs review</span>
-      ) : (
+      ) : needsReview ? null : (
         <span style={summaryDonePillStyle}>Protected</span>
       )}
     </section>
@@ -770,8 +771,7 @@ function NeedsReviewFindings({
           <div>
             <h4 style={needsReviewTitleStyle}>Needs review</h4>
             <p style={needsReviewTextStyle}>
-              Text2Task found a possible related task but couldn&apos;t safely
-              decide on its own. These are not saved automatically.
+              These suggestions need your input before they can be saved.
             </p>
           </div>
         </div>
@@ -808,7 +808,7 @@ function NeedsReviewFindings({
                     incompleteEvidence={incompleteEvidence}
                     proposedStatus={proposedStatus}
                   />
-                ) : item.description ? (
+                ) : item.description && item.description.trim() !== item.title.trim() ? (
                   <p style={needsReviewReasonStyle}>{item.description}</p>
                 ) : null}
 
@@ -817,6 +817,9 @@ function NeedsReviewFindings({
                     Nearest existing task: {nearestTaskTitle}
                   </p>
                 ) : null}
+                {item.target_field?.startsWith("deadline") && manualTasks?.length === 0 && (
+                  <p>There are no tasks to move. For a project date, try “Move the project deadline to Friday.”</p>
+                )}
                 {manualTasks?.length && onResolveDeadline && item.target_field?.startsWith("deadline") ? <ManualDateReview
                   tasks={manualTasks} onResolve={(taskId, date) => onResolveDeadline(taskId, date, item.id)} /> : null}
               </div>
@@ -1173,13 +1176,6 @@ const summaryIconReviewStyle: CSSProperties = {
   ...summaryIconReadyStyle,
   background: "var(--tt-warning-on-soft)",
   border: "1px solid var(--tt-border)",
-};
-
-const summaryReviewPillStyle: CSSProperties = {
-  ...summaryMetaPillStyle,
-  border: "1px solid var(--tt-border)",
-  background: "var(--tt-warning-soft)",
-  color: "var(--tt-warning-on-soft)",
 };
 
 const readySectionStyle: CSSProperties = {

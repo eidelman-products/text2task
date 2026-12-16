@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  resolveProjectUpdateDeadline,
+  hasCalendarDay, resolveProjectUpdateDeadline,
 } from "@/lib/project-updates/project-update-field-normalizers";
 import { deadlineEvidence, matchDatedTask } from "@/lib/project-updates/project-update-review-evidence";
 import { dateOnlyToLocalDate, localDateToDateOnly, parseDateOnly } from "@/lib/tasks/date-only";
@@ -36,6 +36,11 @@ const firstDraft = /\b(?:first|initial)\s+(?:[\p{L}]+\s+){0,2}draft\b|טיוטה
 
 const nextWeekday = /\bnext\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|(?:ביום|ליום|יום)\s+(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)\s+הבא/iu;
 
+function relativeReview(quote: string) {
+  return !hasCalendarDay(quote) && (nextWeekday.test(quote) ||
+    /\bend of (?:the |this )?month\b|סוף החודש/iu.test(quote));
+}
+
 function deadlineChoices(quote: string, dateOf: (text: string) => string | null) {
   const dates = new Set(quote.split(/\bor\b|(?:^|\s)או(?:\s|$)/iu).flatMap((part) => {
     const date = dateOf(part);
@@ -58,6 +63,20 @@ function deadlineChoices(quote: string, dateOf: (text: string) => string | null)
   return [...dates].sort();
 }
 
+// Only sentence-case known business descriptions. Preserve spelling for named clients.
+const businessType = /\b(?:coffee shop|pizza shop|pizzeria|bakery|cafe|café|restaurant|flower shop|bookstore|hair salon|barber shop|dental clinic|fitness studio|yoga studio|gym|online store|small business)(?!\p{L})/iu;
+const placeholder = /^unknown client$/iu;
+function cleanTitle(title?: string) {
+  return title?.replace(/\bunknown client\b\s*[-–—:]?\s*/giu, "").trim();
+}
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+function clientDisplay(value: string) {
+  const name = value.trim();
+  if (placeholder.test(name)) return "";
+  return name === name.toLowerCase() && name.match(businessType)?.[0] === name ? capitalize(name) : name;
+}
+
 export function normalizeProjectExtraction<T extends { client_name: string; task_title: string; deadline_text: string }>(
   source: string,
   project: TextExtractedProjectMetadata | undefined,
@@ -66,14 +85,24 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
 ) {
   if (!tasks.length) return { tasks, project: undefined };
   const dateOf = (deadlineText: string) => resolveProjectUpdateDeadline({ deadlineText, timeZone }).deadline_date;
-  const client = project?.client_name?.trim() || tasks.find(task => task.client_name.trim())?.client_name.trim();
-  const primary = project?.primary_deliverable?.trim();
+  const client = clientDisplay(project?.client_name ?? "") || tasks.map(task => clientDisplay(task.client_name)).find(Boolean) || "";
+  const primary = cleanTitle(project?.primary_deliverable);
   const sourceKey = significant(source);
   const primaryKey = significant(primary ?? "");
   const grounded = primaryKey.length > 1 && (
     (" " + sourceKey + " ").includes(" " + primaryKey + " ") ||
     tasks.some(task => (" " + significant(task.task_title) + " ").includes(" " + primaryKey + " "))
   );
+  const business = source.match(businessType)?.[0];
+  const generic = business && (!client || client.toLowerCase() === business.toLowerCase()) &&
+    business === business.toLowerCase();
+  const deliverable = grounded && primary ? primary : cleanTitle(project?.title) || cleanTitle(tasks[0].task_title) || "Project";
+  let title = grounded && primary && client ? `${client} — ${primary}` : deliverable;
+  if (generic && business) {
+    const subject = capitalize(business);
+    const item = deliverable.replace(/^(Website|Logo|Poster|Menu|Brochure|Flyer|Banner|Landing page)\b/u, word => word.toLowerCase());
+    title = significant(item).includes(significant(subject)) ? capitalize(item) : `${subject} ${item}`;
+  }
   const dates = deadlineEvidence(source, dateOf, tasks.length === 1);
   const reviewQuotes = dates.ambiguous.map(item => item.quote);
   const assignments = new Map<T, Array<{ date: string; quote: string }>>();
@@ -113,21 +142,21 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     const entries = assignments.get(task) ?? [];
     const questions = taskQuestions.get(task) ?? [];
     const taskDates = new Set(entries.map(entry => entry.date));
-    const ambiguous = questions.length > 0 || taskDates.size > 1 || entries.some(({ quote }) => nextWeekday.test(quote));
+    const ambiguous = questions.length > 0 || taskDates.size > 1 || entries.some(({ quote }) => relativeReview(quote));
     const evidence = [...entries, ...questions];
     if (evidence.length) sources.push({ task_index, quotes: quotesOf(evidence),
       ...(ambiguous ? { choices: choicesOf(evidence) } : {}) });
     if (taskDates.size > 1) reviewQuotes.push(...entries.map(({ quote }) => quote));
-    return { ...task, deadline_text: taskDates.size === 1 ? entries[0].date : "" };
+    return { ...task, client_name: clientDisplay(task.client_name), deadline_text: taskDates.size === 1 ? entries[0].date : "" };
   });
   const projectEntries = dates.project ? [dates.project] : projectQuestions;
-  const confirmProject = !dates.project || nextWeekday.test(dates.project.quote);
+  const confirmProject = !dates.project || relativeReview(dates.project.quote);
   if (projectEntries.length) sources.push({ quotes: quotesOf(projectEntries),
     ...(confirmProject ? { choices: choicesOf(projectEntries) } : {}) });
   const result = {
     ...project,
     client_name: client,
-    title: grounded && primary ? (client ? `${client} — ${primary}` : primary) : project?.title,
+    title,
     deadline_text: dates.project?.date ?? "",
     deadline_review_quote: reviewQuotes[0]?.slice(0, 400),
     deadline_review_date: !dates.project && reviewQuotes[0] ? dateOf(reviewQuotes[0]) ?? undefined : undefined,

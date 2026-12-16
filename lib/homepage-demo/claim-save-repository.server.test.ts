@@ -208,6 +208,15 @@ describe("preserving the deadline shown in the demo", () => {
     return { review, group: prepared.payloadJson[0], requestHash: prepared.requestHash };
   }
 
+  it("shows and saves a confirmed calendar date without a check phrase", async () => {
+    const { review, group } = await reviewAndSave({
+      deadline_text: "2026-12-18",
+      deadline_sources: [{ quotes: ["Deliver by Friday, December 18"] }],
+    });
+    expect(draftDeadline(review).quote).toBeNull();
+    expect(group.project).toMatchObject({ deadline_date: "2026-12-18" });
+  });
+
   it("keeps a project suggestion, its check phrase and no inherited task dates", async () => {
     const { review, group } = await reviewAndSave({
       deadline_sources: [{ quotes: ["Deliver by Friday, December 18"], choices: ["2026-12-18"] }],

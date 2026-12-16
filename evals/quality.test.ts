@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import cases from "./cases.json";
+import mini from "./mini.json";
 import recordedDana from "./fixtures/dana-add.json";
 import { score } from "./scoring";
 import { providerCost } from "./pricing";
@@ -47,6 +48,15 @@ describe("synthetic AI evaluation fixtures", () => {
     for (const row of shots) {
       expect(readFileSync(`evals/screenshots/${row.id}.png`).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
     }
+  });
+
+  it("adds ten distinct review cases and checks the project cap as an increase", () => {
+    expect(new Set([...cases.cases, ...mini].map(row => row.id)).size).toBe(59);
+    const cap = mini.find(row => row.id === "increase-cap");
+    expect(groundBudgetOperation(cap?.message ?? "")).toMatchObject({ operation: "add", amount: 225, currency: "USD" });
+    expect(groundBudgetOperation("Do not increase the project cap by $225")).toBeNull();
+    expect(groundBudgetOperation("Increase the project cap by 25%")).toBeNull();
+    expect(groundBudgetOperation("Increase the project cap to $225")).toBeNull();
   });
 
   it("scores deadlines and charges cached tokens only once", () => {

@@ -83,12 +83,12 @@ function buildForm(
   };
 }
 
-function renderModal(sourceType: "text" | "image" | "client_share") {
+function renderModal(sourceType: "text" | "image" | "client_share", form = buildForm(sourceType)) {
   return render(
     <ProjectUpdateModalV2
       isOpen
       project={null}
-      form={buildForm(sourceType)}
+      form={form}
       isBusy={false}
       onClose={vi.fn()}
       onAnalyzeUpdate={vi.fn()}
@@ -105,6 +105,20 @@ function renderModal(sourceType: "text" | "image" | "client_share") {
 }
 
 describe("ProjectUpdateModalV2 - Phase 6C Apply re-enable (client_share can Apply, inverse of the retired Phase 6B guard)", () => {
+  it("shows one deadline warning and explains why there is nothing to save", () => {
+    const form = buildForm("image");
+    const result = buildAnalysisResult("image");
+    const warning = { ...result.items[0], type: "needs_review" as const, title: "Please check the deadline",
+      description: "Move the logo to Friday", target_field: "deadline_text", new_value: null };
+    result.items = [warning, { ...warning, id: "repeat" }];
+    renderModal("image", { ...form, analysisResult: result, selectedItemIds: [] });
+    expect(screen.getAllByText("Please check the deadline")).toHaveLength(1);
+    expect(screen.getAllByText("Needs review")).toHaveLength(1);
+    expect(screen.getByText(/There are no tasks to move/)).toBeVisible();
+    expect(screen.getByText(/No changes to save/)).toBeVisible();
+    expect(screen.queryByText("Save 0 changes")).toBeNull();
+  });
+
   it("a client_share result with a selected applyable item now DOES show Save N changes (inverse of the retired Phase 6B guard)", () => {
     renderModal("client_share");
 

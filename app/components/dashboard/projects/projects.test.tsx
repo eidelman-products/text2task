@@ -38,11 +38,10 @@ function workspaceProps(overrides: Partial<ComponentProps<typeof ProjectsWorkspa
   return {
     userId: "fixture-owner", canExport: false, archived: false, archivedCount: 0,
     allProjects: visible, projects: visible, search: "", status: "all", priority: "all",
-    client: "", sort: "deadline-asc", selectedTaskIds: [], allSelected: false, busy: false,
+    client: "", sort: "deadline-asc", onRefresh: vi.fn(), busy: false,
     savingTaskIds: {},
     onScope: vi.fn(), onSearch: vi.fn(), onStatus: vi.fn(), onPriority: vi.fn(),
-    onClient: vi.fn(), onSort: vi.fn(), onExport: vi.fn(), onOpen: vi.fn(), onSelect: vi.fn(),
-    onSelectAll: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onDelete: vi.fn(), onMove: vi.fn(),
+    onClient: vi.fn(), onSort: vi.fn(), onExport: vi.fn(), onOpen: vi.fn(), onArchive: vi.fn(), onRestore: vi.fn(), onDelete: vi.fn(), onMove: vi.fn(),
     ...overrides,
   };
 }
@@ -139,6 +138,83 @@ describe("project presentation", () => {
 });
 
 describe("Projects workspace", () => {
+  it("selects projects independently of task IDs and confirms exactly the visible projects", async () => {
+    const user = userEvent.setup();
+    const empty = { ...project({ title: "Empty" }), taskIds: [], tasks: [], subtasks: [] };
+    const projects = [empty, project({ id: secondId, title: "Full" })];
+    const request = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", request);
+    const props = workspaceProps({ projects, allProjects: projects });
+    render(<ProjectsWorkspace {...props} />);
+    const row = screen.getByRole("checkbox", { name: "Select Empty" });
+    const header = screen.getByRole("checkbox", { name: "Select all visible projects" });
+    row.focus();
+    await user.keyboard(" ");
+    expect(row).toBeChecked();
+    expect(row).toHaveFocus();
+    expect(header).toBePartiallyChecked();
+    expect(screen.getByText("1 project selected")).toBeVisible();
+    await user.click(header);
+    expect(header).toBeChecked();
+    expect(screen.getByText("2 projects selected")).toBeVisible();
+    await user.click(header);
+    expect(screen.queryByText("2 projects selected")).toBeNull();
+    await user.click(header);
+    const remove = screen.getByRole("button", { name: "Delete selected" });
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(remove).toHaveFocus();
+    expect(request).not.toHaveBeenCalled();
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Delete projects" }));
+    expect(request).toHaveBeenCalledWith("/api/projects/bulk-action", expect.objectContaining({
+      body: JSON.stringify({ action: "soft_delete", targets: [
+        { kind: "project", projectId }, { kind: "project", projectId: secondId },
+      ] }),
+    }));
+    expect(props.onOpen).not.toHaveBeenCalled();
+    expect(props.onRefresh).toHaveBeenCalledOnce();
+    expect(header).not.toBeChecked();
+  });
+
+  it("keeps Board selection local to the tab and handles archive and restore", async () => {
+    const user = userEvent.setup();
+    const request = vi.fn().mockImplementation(async () => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", request);
+    const projects = [project({ status: "Done", title: "Finished" })];
+    const props = workspaceProps({ projects, allProjects: projects });
+    const { rerender } = render(<ProjectsWorkspace {...props} />);
+    await user.click(screen.getByRole("checkbox", { name: "Select Finished" }));
+    await user.click(screen.getByRole("button", { name: "Board" }));
+    const all = () => screen.getByRole("checkbox", { name: "Select all visible projects" });
+    expect(all()).toBeChecked();
+    rerender(<ProjectsWorkspace {...props} status="done" />);
+    expect(all()).not.toBeChecked();
+    await user.click(all());
+    await user.click(screen.getByRole("button", { name: "Move to Archive" }));
+    expect(request).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Archive projects" }));
+    rerender(<ProjectsWorkspace {...props} archived />);
+    expect(all()).not.toBeChecked();
+    await user.click(all());
+    expect(screen.queryByText("Mark Done")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Restore selected" }));
+    expect(request.mock.calls.map(([, init]) => JSON.parse(init.body).action)).toEqual(["archive", "restore"]);
+  });
+
+  it("changes project status through the board route, even without live tasks", async () => {
+    const request = vi.fn().mockResolvedValue(Response.json({ project: { id: projectId, status: "Done" } }));
+    vi.stubGlobal("fetch", request);
+    const empty = { ...project(), taskIds: [], tasks: [], subtasks: [] };
+    render(<ProjectsWorkspace {...workspaceProps({ projects: [empty] })} />);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all visible projects" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark Done" }));
+    expect(request).toHaveBeenCalledWith("/api/projects/update", expect.objectContaining({
+      body: JSON.stringify({ projectId, field: "status", value: "Done" }),
+    }));
+    expect(screen.queryByText("1 project selected")).toBeNull();
+  });
+
   it("shows a neutral past deadline in both views for completed projects", async () => {
     const complete = project({ status: "Done", deadline_date: "2026-08-27" });
     render(<ProjectsWorkspace {...workspaceProps({ projects: [complete], allProjects: [complete] })} />);

@@ -58,7 +58,8 @@ export function detectProjectUpdateSender(hint: Sender | null | undefined, raw: 
       .some(intro => line === intro || line.startsWith(intro + " ")));
   const name = grounded(declaration?.[1]) ?? grounded(intro?.[1]) ?? grounded(signature?.[1]) ??
     grounded(lastLines.match(inlineSignature)?.[1]) ?? grounded(shortSignoff) ?? (selfIdentifiedHint ? hintedName : null);
-  const declaredOrganization = grounded(declaration?.[2]);
+  const declaredOrganization = grounded(declaration?.[2]
+    .split(/\s+here\b|\s+\p{Extended_Pictographic}|\s+(?:I|We|Please)\s+/u)[0]);
   const hintedOrganization = grounded(hint?.organization);
   const organization = declaredOrganization && hintedOrganization &&
     includesIdentity(normalizeIdentity(declaredOrganization), normalizeIdentity(hintedOrganization))
@@ -91,7 +92,7 @@ export function matchProjectUpdateSender(sender: Sender | null, context: Existin
     (!entry.clientId || entry.clientId !== context.project.client_id) &&
     !(entry.organization && expectedOrganization && normalizeIdentity(entry.organization) === normalizeIdentity(expectedOrganization)));
   const byOrganization = other.filter(entry => matchesOrganization(entry.organization));
-  const matches = byOrganization.length ? byOrganization : other.filter(entry => entry.contacts.some(contact => sameContact(name, contact)));
+  const matches = organization || byOrganization.length ? byOrganization : other.filter(entry => entry.contacts.some(contact => sameContact(name, contact)));
   const organizations = new Set(matches.flatMap(entry => entry.organization ? [normalizeIdentity(entry.organization)] : []));
   const matched = organizations.size === 1 && (matches.find(entry => entry.projectTitle) ?? matches[0]);
   return {

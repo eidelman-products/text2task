@@ -1,0 +1,117 @@
+[
+  {
+    "id": "explicit-weekday",
+    "action": "extract_text",
+    "message": "Please build a website for my pizzeria by Friday, December 18.",
+    "expected": {
+      "exactTitle": "Pizzeria website",
+      "projectDeadline": "2026-12-18",
+      "needsCheck": false
+    }
+  },
+  {
+    "id": "explicit-label",
+    "action": "extract_text",
+    "message": "We need a logo and a menu for our coffee shop. Deadline: December 30, 2026.",
+    "expected": {
+      "displayClient": "Coffee shop",
+      "projectDeadline": "2026-12-30",
+      "needsCheck": false
+    }
+  },
+  {
+    "id": "brand-case",
+    "action": "extract_text",
+    "message": "Hi, Sam from eBay here. Please design a banner by December 30.",
+    "expected": {
+      "displayClient": "eBay",
+      "projectDeadline": "2026-12-30",
+      "needsCheck": false
+    }
+  },
+  {
+    "id": "check-relative",
+    "action": "extract_text",
+    "message": "Please build a website for our pizzeria by next Wednesday.",
+    "expected": {
+      "needsCheck": true
+    }
+  },
+  {
+    "id": "check-month",
+    "action": "extract_text",
+    "message": "Please create a poster by end of month.",
+    "expected": {
+      "needsCheck": true
+    }
+  },
+  {
+    "id": "partial-name",
+    "action": "analyze_text",
+    "project": "bakery-preview",
+    "message": "Move the logo concepts to Friday.",
+    "expected": {
+      "tasks": [
+        "logo concepts"
+      ],
+      "taskDeadlines": {
+        "logo concepts": "2026-12-11"
+      },
+      "taskTitle": "Create 2-3 logo concepts",
+      "needsCheck": false
+    }
+  },
+  {
+    "id": "ambiguous-name",
+    "action": "analyze_text",
+    "project": "ambiguous",
+    "message": "Move the logo to Friday.",
+    "expected": {
+      "reviewTitle": "Please check the deadline",
+      "reviewCount": 1,
+      "tasks": [],
+      "projectDeadline": null
+    }
+  },
+  {
+    "id": "increase-cap",
+    "action": "analyze_text",
+    "project": "bakery",
+    "message": "Please increase the agreed project cap by $225. Put that on top of the existing figure.",
+    "expected": {
+      "budget": {
+        "operation": "add",
+        "amount": 225,
+        "currency": "USD",
+        "total": 2025
+      }
+    }
+  },
+  {
+    "id": "empty-project",
+    "action": "analyze_text",
+    "project": "empty",
+    "message": "Move the deadline to Friday.",
+    "expected": {
+      "projectDeadline": "2026-12-11",
+      "tasks": [],
+      "needsCheck": false
+    }
+  },
+  {
+    "id": "named-screenshot",
+    "action": "analyze_image",
+    "project": "gym",
+    "screenshot": "dana-wrong-shot",
+    "message": "Hi! Dana from Sweet Crumbs here 🍰\nI can add $150 to the budget.\nPlease move the logo concepts to Monday.\nThanks, Dana",
+    "expected": {
+      "mismatch": true,
+      "senderWarningContains": [
+        "Sweet Crumbs",
+        "Urban Fit Gym"
+      ],
+      "noPreselection": true,
+      "identityCount": 1
+    }
+  }
+]

@@ -35,6 +35,11 @@ function readProjectStatus(value: unknown, projectId: string): SavedStatus {
   return { status: value.status, completed_at: typeof completedAt === "string" || completedAt === null ? completedAt : undefined };
 }
 
+export async function requestProjectStatus(projectId: string, status: string) {
+  const result = await requestProjectUpdate(projectId, "status", status);
+  return readProjectStatus(result, projectId);
+}
+
 export function useProjectStatusMove(onSaved: (projectId: string, fields: SavedStatus) => void) {
   const inFlight = useRef(new Set<string>());
   const [pending, setPending] = useState<Record<string, string>>({});
@@ -46,8 +51,7 @@ export function useProjectStatusMove(onSaved: (projectId: string, fields: SavedS
     setPending((current) => ({ ...current, [projectId]: status }));
 
     try {
-      const result: unknown = await requestProjectUpdate(projectId, "status", status);
-      onSaved(projectId, readProjectStatus(result, projectId));
+      onSaved(projectId, await requestProjectStatus(projectId, status));
       showToast("Project status updated", "success");
     } catch {
       showToast("Could not change project status. The previous status was restored.", "error");
