@@ -45,7 +45,11 @@ export default function ProjectUpdateModalV2({
     closeLabel="Close client update modal" className="tt-client-update-dialog"
     footer={<>
       <Button variant="secondary" disabled={isBusy} onClick={onClose}>Cancel</Button>
-      {result ? <Button loading={form.isApplying} disabled={!count || isBusy} onClick={onApplySelectedChanges}>
+      {result && !count ? <span role="status">
+        {result.items.some(isApplyableProjectUpdateItem)
+          ? "Select a change to save it."
+          : "No changes to save. Check the suggestions or clarify the request."}
+      </span> : result ? <Button loading={form.isApplying} disabled={isBusy} onClick={onApplySelectedChanges}>
         {form.isApplying ? "Applying…" : "Save " + count + (count === 1 ? " change" : " changes")}
       </Button> : <Button loading={form.isAnalyzing} disabled={!canAnalyze || isBusy} onClick={onAnalyzeUpdate}>
         {form.isAnalyzing ? "Analyzing…" : "Analyze update"}

@@ -47,7 +47,7 @@ export function judgeProjectUpdateFacts({
 }: JudgeProjectUpdateInput): ProjectUpdateV2JudgeResult {
   const decisions: ProjectUpdateJudgeDecision[] = [];
   const dateOf = (deadlineText: string) => resolveProjectUpdateDeadline({ deadlineText, timeZone }).deadline_date;
-  const reviewDates = sourceText ? deadlineEvidence(sourceText, dateOf, facts.requestedSubtasks.length === 1) : null;
+  const reviewDates = sourceText ? deadlineEvidence(sourceText, dateOf) : null;
   const reviewQuotes = reviewDates?.ambiguous.map(item => item.quote) ?? [];
   const renames = sourceText ? explicitTaskRenames(sourceText, context) : new Map<number, string>();
   const existingDates = new Map<number, Array<{ date: string; quote: string }>>();
@@ -77,14 +77,14 @@ export function judgeProjectUpdateFacts({
       const current = context.project.title ?? mismatch.expectedOrganization ?? "this project";
       const identified = mismatch.matchedClient;
       if (identified) {
-        const contact = mismatch.name ? `${mismatch.name} matches a contact at ` : "The sender matches ";
+        const contact = mismatch.name ? `${mismatch.name} may be writing for ` : "This may be from ";
         const project = identified.projectTitle ? `, linked to “${identified.projectTitle}”` : "";
         decisions.push(reviewRequired("client-mismatch", "Client mismatch",
-          `${contact}${identified.name}${project}. You’re reviewing an update for “${current}”.`, "client_identity"));
+          `${contact}${identified.name}${project}. Check that this update is for “${current}” before saving.`, "client_identity"));
       } else {
         const sender = [mismatch.name, mismatch.organization].filter(Boolean).join(" — ");
         decisions.push(reviewRequired("client-mismatch", "Check the sender",
-          `We couldn’t verify that ${sender} belongs to “${current}”. Check the sender before saving.`, "client_identity"));
+          `This may be from ${sender}. Check that this update is for “${current}” before saving.`, "client_identity"));
       }
     }
   }
@@ -99,9 +99,13 @@ export function judgeProjectUpdateFacts({
       index,
     });
     const modelDate = reviewDates && subtask.deadlineText ? dateOf(subtask.deadlineText) : null;
-    const existingOnly = modelDate && reviewDates?.taskCandidates.some(item =>
+    // A date-only move is handled once by the grounded deadline decision below.
+    // Don't also propose creating the mentioned task or warn about a duplicate.
+    const move = modelDate && reviewDates && [...reviewDates.taskCandidates, ...reviewDates.ambiguous,
+      ...(reviewDates.project ? [reviewDates.project] : [])].some(item =>
       item.date === modelDate && deadlineReschedule.test(item.quote));
-    if (!(existingOnly && decision.itemType === "new_subtask")) decisions.push(decision);
+    if (move && !subtask.status && !subtask.amount && !subtask.priority) return;
+    if (!(move && decision.itemType === "new_subtask")) decisions.push(decision);
   });
 
   for (const [taskId, entries] of existingDates) {

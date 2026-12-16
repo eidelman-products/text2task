@@ -5,6 +5,7 @@ import { parseEnv } from "node:util";
 import OpenAI from "openai";
 import { expect, test, vi } from "vitest";
 import corpus from "./cases.json";
+import mini from "./mini.json";
 import { priceFor, providerCost } from "./pricing";
 import { budgetFrom, dateFrom, score, type Budget, type Expected, type Observed } from "./scoring";
 import type { AiProviderUsage } from "@/lib/ai/provider-usage.server";
@@ -28,7 +29,7 @@ vi.mock("@/lib/ai/model-config.server", async (loadOriginal) => {
 });
 
 type LedgerEvent = { id: string; phase: string; caseId: string; amount: number };
-type Fixture = (typeof corpus.cases)[number];
+type Fixture = (typeof corpus.cases)[number] | (typeof mini)[number];
 const currentCase = new AsyncLocalStorage<string>();
 const apiHost = "https://api.openai.com";
 const maxOutput = 1400;
@@ -140,7 +141,7 @@ function contextFor(fixture: Fixture): ExistingProjectUpdateContext {
   return {
     project,
     client: { id: "synthetic-client", name: client, phone: null, email: null, notes: null },
-    subtasks: (gym ? ["Website homepage", "Instagram templates"] :
+    subtasks: (projectKey === "empty" ? [] : projectKey === "ambiguous" ? ["Logo concepts", "Logo files"] : gym ? ["Website homepage", "Instagram templates"] :
       [projectKey === "bakery-preview" ? "Create 2-3 logo concepts" : "Logo concepts", "First draft", "Cup sleeves"]).map((title, index) => ({
       id: index + 1, project_id: project.id, task_title: title, status: "New", priority: null,
       deadline_text: null, deadline_date: null, amount: null, subtask_order: index,
@@ -150,7 +151,7 @@ function contextFor(fixture: Fixture): ExistingProjectUpdateContext {
 }
 
 function senderDirectoryFor(fixture: Fixture): SenderDirectoryEntry[] {
-  if (fixture.id !== "preview-dana-here-wrong-project") return [];
+  if (fixture.id !== "preview-dana-here-wrong-project" && fixture.id !== "named-screenshot") return [];
   return [{ clientId: "synthetic-bakery", organization: "Sweet Crumbs", contacts: ["Dana"],
     projectId: "synthetic-bakery-project", projectTitle: "Sweet Crumbs — Brand assets" }];
 }
@@ -188,11 +189,11 @@ test("explicit manual AI quality and cost evaluation", async () => {
   const filter = new Set((process.env.AI_EVAL_CASES ?? "").split(",").filter(Boolean));
   const done = new Set((existsSync(results) ? readFileSync(results, "utf8").trim().split("\n").filter(Boolean) : [])
     .map(line => JSON.parse(line).id));
-  const fixtures = corpus.cases.filter(fixture => !done.has(fixture.id) && (!filter.size || filter.has(fixture.id)));
+  const fixtures = [...corpus.cases, ...mini].filter(fixture => !done.has(fixture.id) && (!filter.size || filter.has(fixture.id)));
   let next = 0;
   async function runCase(fixture: Fixture, calls: AiProviderUsage[]): Promise<Observed> {
     const provider = { signal: AbortSignal.timeout(90_000), recordUsage: (usage: AiProviderUsage) => calls.push(usage) };
-    const shot = fixture.action.endsWith("_image") ? readFileSync(path.resolve("evals/screenshots", fixture.id + ".png")) : null;
+    const shot = fixture.action.endsWith("_image") ? readFileSync(path.resolve("evals/screenshots", (("screenshot" in fixture && fixture.screenshot) || fixture.id) + ".png")) : null;
     if (fixture.action === "extract_text" || fixture.action === "extract_image") {
       const result = shot
         ? await extractProjectFromImage({ dataUrl: "data:image/png;base64," + shot.toString("base64"), timeZone: corpus.timeZone }, provider)
@@ -204,6 +205,7 @@ test("explicit manual AI quality and cost evaluation", async () => {
         source: task.source,
       })), project ?? null)[0];
       return {
+        needsCheck: Boolean(project?.deadline_review_quote || project?.deadline_sources?.some(source => source.choices)),
         client: group?.clientName ?? null, title: group?.projectTitle ?? null,
         budget: budgetFrom(group?.amount, project?.currency_code), projectDeadline: dateFrom(group?.deadline),
         tasks: result.tasks.map(task => ({ title: task.task_title, due: task.deadline_text || null })),
@@ -264,10 +266,13 @@ test("explicit manual AI quality and cost evaluation", async () => {
         due: typeof item.newValue?.deadline_date === "string" ? item.newValue.deadline_date :
           typeof item.newValue?.deadline_text === "string" ? item.newValue.deadline_text : null,
       })),
+      reviewTitle: decisions.find(item => item.kind === "needs_review")?.title,
+      reviewCount: decisions.filter(item => item.kind === "needs_review").length,
+      identityCount: decisions.filter(item => item.targetField === "client_identity").length,
       mismatch: decisions.some(item => item.id === "client-mismatch"),
       needsCheck: decisions.some(item => item.kind === "needs_review"),
       senderWarning: decisions.find(item => item.id === "client-mismatch")?.description ?? undefined,
-      noPreselection: getDefaultSelectedItemIds(decisions.map(item => ({ id: item.id, type: item.itemType, target_field: item.targetField }))).length === 0,
+      noPreselection: getDefaultSelectedItemIds(decisions.map(item => ({ id: item.id, type: item.itemType, target_field: item.targetField, new_value: item.newValue }))).length === 0,
       budgetTitle: budgetItem?.title,
     };
   }

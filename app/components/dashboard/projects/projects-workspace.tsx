@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { Button, Card, EmptyState, Input, ProgressBar, Select, StatusPill } from "@/app/components/ui/primitives";
 import { ClientAvatar } from "@/app/components/ui/client-avatar";
 import { Dialog } from "@/app/components/ui/dialog";
@@ -12,6 +12,7 @@ import {
   formatProjectBudget, formatProjectBudgetTotals, getProjectBoardStatus, getProjectClientKey, getProjectDeadline, groupProjectsByDeadline,
   PROJECT_STATUSES, type ProjectStatus, type ProjectStatusValue,
 } from "./projects-model";
+import { useProjectBulkActions } from "./project-bulk-actions";
 import "./projects.css";
 
 type View = "list" | "board";
@@ -40,8 +41,7 @@ type WorkspaceProps = {
   priority: TaskPriorityFilter;
   client: string;
   sort: TaskSortOption;
-  selectedTaskIds: number[];
-  allSelected: boolean;
+  onRefresh: () => Promise<void> | void;
   busy: boolean;
   savingTaskIds: Record<number, boolean>;
   onScope: (scope: Scope) => void;
@@ -52,13 +52,10 @@ type WorkspaceProps = {
   onSort: (value: TaskSortOption) => void;
   onExport: () => void;
   onOpen: (project: TaskProjectGroup) => void;
-  onSelect: (project: TaskProjectGroup) => void;
-  onSelectAll: () => void;
   onArchive: (project: TaskProjectGroup) => void;
   onRestore: (project: TaskProjectGroup) => void;
   onDelete: (project: TaskProjectGroup) => void;
   onMove: (project: TaskProjectGroup, status: ProjectStatusValue) => void;
-  bulkActions?: ReactNode;
 };
 
 function getSavedView(key: string): View {
@@ -76,8 +73,11 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
   const [dropColumn, setDropColumn] = useState<ProjectStatus | null>(null);
   const boardRegion = useRef<HTMLDivElement>(null);
   const boardToggle = useRef<HTMLButtonElement>(null);
-  const { projects, allProjects, archived, selectedTaskIds, onOpen, onSelect } = props;
-  const selection = new Set(selectedTaskIds);
+  const { projects, allProjects, archived, onOpen } = props;
+  const selection = useProjectBulkActions({
+    projects, busy: props.busy, refresh: props.onRefresh,
+    scope: JSON.stringify([props.userId, archived, props.status, props.search, props.client, props.priority]),
+  });
   const today = todayDateOnly();
   const actionProject = projects.find((project) => project.key === actionKey);
   const scope: Scope = archived ? "archived" : props.status === "done" ? "done" : "active";
@@ -113,19 +113,17 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
   }
 
   function selectionControl(project: TaskProjectGroup) {
-    const selected = project.taskIds.filter((id) => selection.has(id)).length;
     return (
       <input type="checkbox" className="tt-focus tt-project-checkbox tt-surface-control"
         aria-label={`Select ${project.projectTitle}`}
-        checked={selected > 0 && selected === project.taskIds.length}
-        ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < project.taskIds.length; }}
-        disabled={props.busy || !project.taskIds.length} onChange={() => onSelect(project)}
+        checked={selection.checked(project.key)}
+        disabled={selection.disabled} onChange={() => selection.toggle(project.key)}
       />
     );
   }
 
   function move(project: TaskProjectGroup, destination: (typeof PROJECT_STATUSES)[number]) {
-    if (archived || props.busy || !project.project_id || props.savingTaskIds[project.primaryTask.id]) return;
+    if (archived || selection.disabled || !project.project_id || props.savingTaskIds[project.primaryTask.id]) return;
     if (getProjectBoardStatus(project.status) !== destination.id) props.onMove(project, destination.value);
   }
 
@@ -183,7 +181,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
         </div>
       </div>
 
-      {props.bulkActions}
+      {selection.bar(archived)}
       {!projects.length ? (
         <Card>
           <EmptyState
@@ -197,8 +195,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
         <>
           <Card className="tt-projects-list">
             <div className="tt-project-row tt-project-list-header">
-              <input type="checkbox" className="tt-focus tt-project-checkbox" aria-label="Select all visible projects"
-                checked={props.allSelected} disabled={props.busy} onChange={props.onSelectAll} />
+              {selection.selectAll}
               <span>Project</span><span>Status</span><span>Deadline</span><span>Progress</span><span>Budget</span>
             </div>
             {groupProjectsByDeadline(projects, today).map((group) => (
@@ -228,8 +225,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
       ) : (
         <>
           <div className="tt-project-board-select">
-            <label><input type="checkbox" className="tt-focus tt-project-checkbox" checked={props.allSelected}
-              disabled={props.busy} onChange={props.onSelectAll} /> Select all visible projects</label>
+            <label>{selection.selectAll} Select all visible projects</label>
           </div>
           <div ref={boardRegion} className="tt-project-board-scroll tt-focus" role="region" aria-label="Projects board" tabIndex={0}>
             <div className="tt-project-board">
@@ -258,7 +254,7 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
                     }}>
                     <h2><StatusPill status={destination.id} /><span>{column.length}</span></h2>
                     {column.map((project) => {
-                      const canDrag = !archived && !props.busy && Boolean(project.project_id) && !props.savingTaskIds[project.primaryTask.id];
+                      const canDrag = !archived && !selection.disabled && Boolean(project.project_id) && !props.savingTaskIds[project.primaryTask.id];
                       const deadline = parseStoredDeadline(getProjectDeadline(project));
                       return (
                         <Card key={project.key} className="tt-project-board-card" interactive
@@ -321,12 +317,12 @@ export default function ProjectsWorkspace(props: WorkspaceProps) {
             )}
             {actionProject.project_id && (
               <div className="tt-project-action-buttons">
-                <Button variant="secondary" disabled={props.busy} onClick={() => {
+                <Button variant="secondary" disabled={selection.disabled} onClick={() => {
                   setActionKey(null);
                   if (archived) props.onRestore(actionProject);
                   else props.onArchive(actionProject);
                 }}>{archived ? "Restore" : "Archive"}</Button>
-                <Button variant="danger" disabled={props.busy}
+                <Button variant="danger" disabled={selection.disabled}
                   onClick={() => { setActionKey(null); props.onDelete(actionProject); }}>Delete project</Button>
               </div>
             )}

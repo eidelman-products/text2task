@@ -14,8 +14,15 @@ const WEEKDAYS: Record<string, number> = {
 const MONTHS = "january february march april may june july august september october november december".split(" ");
 const NAMED_MONTH = MONTHS.map(month => month.length > 3 ? `${month.slice(0, 3)}(?:${month.slice(3)})?` : month).join("|");
 const END_OF_MONTH = new RegExp(`\\bend of (${NAMED_MONTH})(?:[ ,]+(\\d{4}))?\\b`, "iu");
-const MONTH_FIRST = new RegExp(`\\b(${NAMED_MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?[ ,]+(\\d{4})\\b`, "iu");
-const DAY_FIRST = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${NAMED_MONTH})[ ,]+(\\d{4})\\b`, "iu");
+const MONTH_FIRST = new RegExp(`\\b(${NAMED_MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:[ ,]+(\\d{4}))?\\b`, "iu");
+const DAY_FIRST = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${NAMED_MONTH})(?:[ ,]+(\\d{4}))?\\b`, "iu");
+
+const ISO_DAY = /\b\d{4}-\d{2}-\d{2}\b/u;
+
+export function hasCalendarDay(text: string) {
+  const translated = translateDeadline(text);
+  return ISO_DAY.test(translated) || MONTH_FIRST.test(translated) || DAY_FIRST.test(translated);
+}
 
 export type NormalizedProjectUpdateBudget = {
   amount: string;
@@ -177,22 +184,12 @@ export function resolveProjectUpdateDeadline(input: {
   timeZone?: string;
 }): NormalizedProjectUpdateDeadline {
   const deadlineText = input.deadlineText.trim();
-  const contextualDate = resolveFollowingWeekday({
-    deadlineText,
-    currentDeadlineDate: input.currentDeadlineDate,
-  });
-
-  if (contextualDate) {
-    return {
-      deadline_text: deadlineText,
-      deadline_date: contextualDate,
-    };
-  }
-
   const translated = translateDeadline(deadlineText);
   const now = referenceDateInZone(input.timeZone);
   const statedDate = resolveStatedCalendarDate(translated, now);
-  const deadlineDate = statedDate === undefined ? parseDeadline(translated, now).deadlineDate : statedDate;
+  const deadlineDate = statedDate === undefined
+    ? resolveFollowingWeekday(input) ?? parseDeadline(translated, now).deadlineDate
+    : statedDate;
 
   return {
     deadline_text: deadlineText,
@@ -201,18 +198,21 @@ export function resolveProjectUpdateDeadline(input: {
 }
 
 function resolveStatedCalendarDate(text: string, now: Date) {
-  const ending = text.match(END_OF_MONTH);
+  const iso = text.match(ISO_DAY);
+  if (iso) return normalizeDateOnly(iso[0]);
   const monthFirst = text.match(MONTH_FIRST);
   const dayFirst = text.match(DAY_FIRST);
+  const ending = monthFirst || dayFirst ? null : text.match(END_OF_MONTH);
   const namedMonth = ending?.[1] ?? monthFirst?.[1] ?? dayFirst?.[2];
   if (!namedMonth) return undefined;
 
   const monthIndex = MONTHS.findIndex(month => month.startsWith(namedMonth.toLowerCase()));
   const yearText = ending?.[2] ?? monthFirst?.[3] ?? dayFirst?.[3];
-  const year = yearText ? Number(yearText) : now.getFullYear() + Number(monthIndex < now.getMonth());
+  const day = Number(monthFirst?.[2] ?? dayFirst?.[1]);
+  const passed = monthIndex < now.getMonth() || (monthIndex === now.getMonth() && day < now.getDate());
+  const year = yearText ? Number(yearText) : now.getFullYear() + Number(passed);
   if (ending) return formatDateOnly(new Date(year, monthIndex + 1, 0, 12));
 
-  const day = Number(monthFirst?.[2] ?? dayFirst?.[1]);
   const date = new Date(year, monthIndex, day, 12);
   return date.getDate() === day && date.getMonth() === monthIndex ? formatDateOnly(date) : null;
 }

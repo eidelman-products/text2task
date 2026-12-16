@@ -1,5 +1,7 @@
 import { parseAmount } from "@/lib/tasks/parse-amount";
 import type { ExistingProjectUpdateContext } from "./project-update-types";
+import { dayNames } from "@/lib/tasks/date-mentions";
+import { hasCalendarDay } from "./project-update-field-normalizers";
 import { normalizeIdentity } from "./project-update-sender";
 
 export type BudgetOperation = {
@@ -9,10 +11,10 @@ export type BudgetOperation = {
   sourceQuote?: string;
 };
 
-const addition = /\b(?:add|extra|more|another|increase\s+(?:(?:the\s+)?(?:project\s+)?budget\s+)?by|on\s+top(?:\s+of)?|plus)\b|(?<!\p{L})(?:ו?להוסיף|ו?תוסיפו|ו?תוסיף|ו?עוד|ו?תוספת|ו?נוסף|ו?נוסיף)(?!\p{L})/giu;
+const addition = /\b(?:add|extra|more|another|increase\s+(?:(?:the\s+)?(?:agreed\s+)?(?:project\s+)?(?:budget|cap)\s+)?by|on\s+top(?:\s+of)?|plus)\b|(?<!\p{L})(?:ו?להוסיף|ו?תוסיפו|ו?תוסיף|ו?עוד|ו?תוספת|ו?נוסף|ו?נוסיף)(?!\p{L})/giu;
 const reduction = /\b(?:subtract|reduce(?:\s+by)?|decrease\s+by|cut\s+by|less|take\s+off)\b|(?<!\p{L})(?:ו?להפחית|ו?תפחיתו?|ו?להוריד|ו?תורידו?|ו?פחות)(?!\p{L})/giu;
 const absolute = /\b(?:budget\s*(?:is\b|of\b|to\b|at\b|should be\b|:)|(?:set|change|replace|update)\b[^.!?]{0,30}\bbudget\b|use\b[^.!?]{0,45}\bas\s+(?:the\s+)?(?:project\s+)?budget\b|(?:new|approved|revised|final|overall|total)\s+(?:project\s+)?budget\b)|(?:תקציב(?:\s+הפרויקט)?\s*(?:הוא|יהיה|נקבע|:)|(?:תקציב חדש|סכום סופי|סך התקציב))/iu;
-const budgetContext = /\b(?:budget|total|overall|price|cost)\b|תקציב|סכום/u;
+const budgetContext = /\b(?:budget|total|overall|price|cost|project\s+cap)\b|תקציב|סכום/u;
 const budgetUncertainty = /\b(?:don['’]t|do not|no changes? to|unchanged|maybe|what if|or|at (?:most|least)|up to|less than|more than)\b|אולי|אל ת|ללא שינוי|(?:עד|או)\s*[₪$€£]?\s*\d/iu;
 
 function clauses(raw: string) {
@@ -85,30 +87,35 @@ export function calculateBudgetChange(project: ExistingBudget, operation: Budget
   };
 }
 
-const wholeProject = /\b(?:(?:whole|entire|all(?: of the)?)\s+(?:package|job|project|work|deliverables|files|outputs)|everything|project[- ]wide|project\s+(?:deadline|due date|delivery|handoff)|(?:final|overall)\s+(?:project\s+)?(?:deadline|delivery|handoff|hand-off|date|files|submission)|(?:project|package)\s+(?:is\s+)?due|(?:complete|completed|full)\s+(?:project|commission|package|delivery))\b|כל\s+(?:הפרויקט|העבודה|התוצרים|הקבצים|החבילה)|(?:האתר|הפרויקט|החבילה|העבודה)\s+כול[וה]|תאריך סופי|מועד סופי|השלמת הפרויקט/iu;
+const wholeProject = /\b(?:(?:whole|entire|all(?: of the)?)\s+(?:package|job|project|work|commission|deliverables|files|outputs|pieces|items)|both\s+(?:finished\s+)?(?:items|deliverables|pieces|files|outputs)|finished\s+set|everything|project[- ]wide|project\s+(?:deadline|due date|delivery|handoff)|(?:final|overall)\s+(?:project\s+)?(?:deadline|delivery|handoff|hand-off|date|files|submission)|(?:project|package)\s+(?:is\s+)?due|(?:complete|completed|full)\s+(?:project|commission|package|delivery))\b|כל\s+(?:הפרויקט|העבודה|ההזמנה|התוצרים|הקבצים|החבילה)|(?:האתר|הפרויקט|החבילה|העבודה)\s+כול[וה]|תאריך סופי|מועד סופי|השלמת הפרויקט/iu;
 const unchanged = /\b(?:keep|unchanged|stay(?:s)?|same|leave|still open|not decided|still undecided|no changes?)\b|להשאיר|תשאירו|ללא שינוי/iu;
 const milestone = /\b(?:concepts?|mockups?|preview|milestone|draft|prototype|first pass)\b|סקיצות|טיוטה|אבני דרך/iu;
-export const deadlineReschedule = /\b(?:move|reschedule|postpone|bring forward|push back|delay)\b|תעבירו|תדחו|לדחות|להקדים|להזיז/iu;
+export const deadlineReschedule = /\b(?:move|reschedule|postpone|bring(?:\s+[^.!?;]{1,80})?\s+forward|push back|delay)\b|תעבירו|תדחו|לדחות|להקדים|להזיז/iu;
 const alternativeDate = /\b(?:or|either|tentative|possibly|maybe)\b|(?:^|\s)(?:או|אולי)(?:\s|$)/iu;
+
+const weekdayEnd = new RegExp("\\b(?:" + dayNames + ")$", "iu");
+const projectDeadline = /(?:^|[,\n]\s*)deadline\s*:|^by\s+|\b(?:move|change|push|postpone|reschedule|extend|shift)\s+(?:the\s+)?(?:deadline|due date)\s+(?:to|until|back to)\b/iu;
 
 type DatedQuote = { quote: string; date: string };
 
 export function deadlineEvidence(raw: string, resolveDate: (text: string) => string | null, singleDeliverable = false) {
   // Rejoin physical line wraps inside paragraphs before testing deadline scope.
-  const source = raw.replace(/(?<![.!?;\r\n])\r?\n(?!\s*[\r\n])/g, " ");
+  const source = raw.replace(/(?<![.!?;\r\n])\r?\n(?!\s*(?:[\r\n]|deadline\s*:))/giu, " ");
   const datedClauses = (quote: string): DatedQuote[] => {
     const date = resolveDate(quote);
     if (!date) return [];
     for (const boundary of quote.matchAll(/,(?!\s*\d{4}\b)|\s+(?:and|but|then|וגם|אבל)\s+/giu)) {
       const left = quote.slice(0, boundary.index).trim();
       const right = quote.slice(boundary.index + boundary[0].length).trim();
+      // A weekday followed by its calendar date is a single deadline.
+      if (boundary[0] === "," && weekdayEnd.test(left) && hasCalendarDay(right.split(/\s+/u, 2).join(" "))) continue;
       if (resolveDate(left) && resolveDate(right)) return [...datedClauses(left), ...datedClauses(right)];
     }
     return [{ quote, date }];
   };
   const candidates = clauses(source).flatMap(datedClauses).filter(item => !unchanged.test(item.quote));
   const certain = candidates.filter(item => !alternativeDate.test(item.quote));
-  const whole = certain.filter(item => wholeProject.test(item.quote) && !milestone.test(item.quote));
+  const whole = certain.filter(item => (wholeProject.test(item.quote) || projectDeadline.test(item.quote)) && !milestone.test(item.quote));
   const single = candidates.length === 1 && certain[0] && singleDeliverable &&
     !milestone.test(certain[0].quote) && !deadlineReschedule.test(certain[0].quote) ? certain[0] : null;
   const project = whole.length === 1 ? whole[0] : whole.length === 0 ? single : null;
@@ -120,12 +127,14 @@ export function deadlineEvidence(raw: string, resolveDate: (text: string) => str
 }
 
 function deadlineTitleTokens(value: string) {
-  return normalizeIdentity(value).split(" ").filter(word => word.length > 1 &&
+  const normalized = normalizeIdentity(value);
+  if (/^(?:the )?(?:first|initial) draft$/u.test(normalized)) return normalized.split(" ").slice(-2);
+  return normalized.split(" ").filter(word => word.length > 1 &&
     !/^(?:the|of|and|for|to|please|create|design|prepare|make|build|supply|deliver|update|draft|first|one|להכין|לעצב|ליצור|את|של|עבור)$/u.test(word));
 }
 
 export function matchDatedTask<T>(tasks: readonly T[], title: (task: T) => string, quote: string, allowPartial = false): T | undefined {
-  const words = new Set(deadlineTitleTokens(quote));
+  const words = new Set(normalizeIdentity(quote).split(" "));
   const hasWord = (word: string) => words.has(word) || (/^[a-z]{4,}$/u.test(word) &&
     (words.has(`${word}s`) || (word.endsWith("s") && words.has(word.slice(0, -1))))) ||
     (/^\p{Script=Hebrew}{3,}$/u.test(word) && ["ה", "ל", "ב", "ו", "לכ"].some(prefix => words.has(prefix + word)));

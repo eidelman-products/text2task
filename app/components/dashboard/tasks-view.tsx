@@ -220,9 +220,7 @@ export default function TasksView({
   const {
     selectedTaskIds,
     hasSelection,
-    allVisibleSelected,
     toggleSelect,
-    toggleSelectAllVisible,
     clearSelection,
   } = useTaskSelection({
     visibleTasks: flatTasks,
@@ -667,8 +665,7 @@ export default function TasksView({
               priority={priorityFilter}
               client={clientFilter}
               sort={sortOption}
-              selectedTaskIds={selectedTaskIds}
-              allSelected={allVisibleSelected}
+              onRefresh={onRefreshTasks}
               busy={Boolean(pendingBulkAction || pendingProjectAction)}
               savingTaskIds={savingTaskIds}
               onScope={(scope) => {
@@ -683,8 +680,6 @@ export default function TasksView({
               onSort={onSortOptionChange}
               onExport={onExportCsv}
               onOpen={openProjectDetails}
-              onSelect={toggleProjectSelection}
-              onSelectAll={toggleSelectAllVisible}
               onArchive={archiveProject}
               onRestore={restoreProject}
               onDelete={requestProjectDelete}
@@ -692,7 +687,6 @@ export default function TasksView({
                 const id = getResolvedProjectId(project);
                 if (id) void onMoveProjectStatus(id, status);
               }}
-              bulkActions={detailProject ? null : bulkActions}
             />
           )}
         </div>
