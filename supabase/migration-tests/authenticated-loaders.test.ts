@@ -127,6 +127,110 @@ beforeAll(async () => {
 afterAll(async () => { await db.close(); });
 
 describe("homepage demo claims with service_role", () => {
+  it("binds image tasks and continuation to a single claim, including duplicate override", async () => {
+    await asService(async tx => {
+      await tx.exec(`
+        savepoint text_fixture;
+        update public.homepage_demo_trials set input_type='image';
+        update public.homepage_demo_drafts set engine_version='image-extraction-v1';
+        update public.homepage_demo_claims set auth_continuation_token_hash=null,
+          auth_continuation_started_at=null, auth_continuation_expires_at=null;
+      `);
+      expect((await tx.query(`select * from public.prepare_homepage_demo_claim_auth_continuation(
+        repeat('a',64), null, repeat('d',64), 3600)`)).rows)
+        .toMatchObject([{ outcome: "continuation_prepared", set_cookie: true }]);
+      expect((await tx.query(demoClaimCall)).rows).toMatchObject([{ outcome: "draft_unavailable" }]);
+      await tx.exec(`
+        update public.homepage_demo_drafts
+          set normalized_result=replace(normalized_result::text, '"source": "text"', '"source": "image"')::jsonb;
+        savepoint pending_image;
+      `);
+      const continuationOnly = demoClaimCall.replace("repeat('a',64)", "null");
+      await tx.exec(`update public.homepage_demo_claims
+        set auth_continuation_started_at=now()-interval '2 hours',
+            auth_continuation_expires_at=now()-interval '1 hour'`);
+      expect((await tx.query(continuationOnly)).rows).toMatchObject([{ outcome: "expired" }]);
+      await tx.exec("rollback to savepoint pending_image");
+      const legacyPrepare = prepareDuplicate.replace("_v2(", "(").replace("null, repeat('d',64)", "repeat('a',64)");
+      const legacySave = saveDuplicate.replace("_v2(", "(").replace("null, repeat('d',64)", "repeat('a',64)");
+      expect((await tx.query(legacyPrepare)).rows).toMatchObject([{ outcome: "authority_prepared" }]);
+      expect((await tx.query(legacySave)).rows).toMatchObject([{ outcome: "saved" }]);
+      await tx.exec("rollback to savepoint pending_image");
+      expect((await tx.query(continuationOnly.replace("repeat('d',64)", "repeat('9',64)"))).rows)
+        .toMatchObject([{ outcome: "invalid_claim" }]);
+      expect((await tx.query(saveDuplicate)).rows).toMatchObject([{ outcome: "duplicate_authority_unavailable" }]);
+      expect((await tx.query(prepareDuplicate)).rows).toMatchObject([{ outcome: "authority_prepared" }]);
+      expect((await tx.query(saveDuplicate)).rows).toMatchObject([{ outcome: "saved" }]);
+      await tx.exec("rollback to savepoint pending_image");
+      expect((await tx.query(continuationOnly)).rows).toMatchObject([{ outcome: "saved", created: true }]);
+      expect((await tx.query(continuationOnly)).rows).toMatchObject([{ outcome: "already_claimed", created: false }]);
+      expect((await tx.query(legacyClaimCall, [otherOwner])).rows).toMatchObject([{ outcome: "invalid_claim" }]);
+      expect((await tx.query(`select status, auth_continuation_consumed_at is not null as consumed
+        from public.homepage_demo_claims`)).rows).toEqual([{ status: "claimed", consumed: true }]);
+      await tx.exec("rollback to savepoint text_fixture");
+    });
+  });
+
+  it("reserves in-flight IP slots, releases failures and counts only rolling cross-input successes", async () => {
+    await asService(async tx => {
+      await tx.exec(`savepoint demo;
+        insert into public.homepage_demo_admission_config
+          (admission_enabled,text_enabled,image_enabled,image_concurrency_limit,ip_30_day_success_limit)
+        values (true,true,true,1,1)`);
+      const admit = async (key: string, input = "text", ip = "9") =>
+        (await tx.query<{ decision: string; attempt_id: string }>(`select * from public.admit_homepage_demo_trial(
+          repeat($1,64),repeat($1,64),repeat($1,64),'v1:'||repeat($3,64),repeat($1,64),repeat($1,64),$2)`,
+          [key, input, ip])).rows[0];
+      const first = await admit("1");
+      expect(first.decision).toBe("admitted");
+      expect((await admit("2","image")).decision).toBe("trial_already_used");
+      await tx.query("select * from public.fail_homepage_demo_processing($1,repeat('1',64),'fixture_failure')", [first.attempt_id]);
+      const image = await admit("3","image");
+      expect(image.decision).toBe("admitted");
+      await tx.query("select * from public.start_homepage_demo_processing($1,repeat('3',64))", [image.attempt_id]);
+      expect((await admit("4")).decision).toBe("trial_already_used");
+      await tx.query(`insert into public.homepage_demo_provider_usage
+        (attempt_id,input_type,model,input_tokens,cached_input_tokens,output_tokens)
+        values ($1,'image','gpt-6.1-terra',1000,200,100)`, [image.attempt_id]);
+      await tx.query(`select * from public.complete_homepage_demo_processing($1,repeat('3',64),
+        '{"tasks":[]}', 'homepage-demo-draft-v1','image-extraction-v1')`, [image.attempt_id]);
+      expect((await admit("3","image")).decision).toBe("review_ready");
+      await tx.query(`update public.homepage_demo_admission_attempts set
+        created_at=now()-interval '31 days', retention_expires_at=now()-interval '28 days',
+        provider_call_started_at=now()-interval '30 days', provider_call_completed_at=now()-interval '30 days',
+        review_ready_at=now()-interval '719 hours' where id=$1`, [image.attempt_id]);
+      await tx.query("select * from public.purge_homepage_demo_retention()");
+      expect((await admit("5")).decision).toBe("trial_already_used");
+      await tx.exec("savepoint higher_limit; update public.homepage_demo_admission_config set ip_30_day_success_limit=50");
+      expect((await admit("6")).decision).toBe("admitted");
+      await tx.exec("rollback to savepoint higher_limit");
+      await tx.query("update public.homepage_demo_admission_attempts set review_ready_at=now()-interval '720 hours' where id=$1", [image.attempt_id]);
+      expect((await admit("6")).decision).toBe("admitted");
+      await tx.exec("reset role");
+      expect((await tx.query("select estimated_cost_usd::text as cost from public.homepage_demo_provider_usage")).rows)
+        .toEqual([{ cost: "0.00131000" }]);
+      await tx.exec("rollback to savepoint demo");
+    });
+  });
+
+  it("blocks a solved challenge after five failures and scopes it to the IP and hour", async () => {
+    await asService(async tx => {
+      await tx.exec(`savepoint failure_limit;
+        insert into public.homepage_demo_admission_config (admission_enabled,text_enabled,ip_30_day_success_limit)
+        values (true,true,50)`);
+      const admit = (key: string) => tx.query(`select decision from public.admit_homepage_demo_trial(
+        repeat($1,64),repeat($1,64),repeat($1,64),'v1:'||repeat('a',64),repeat($1,64),repeat($1,64),'text')`, [key]);
+      for (let i = 1; i <= 5; i++) {
+        expect((await tx.query("select blocked from public.record_homepage_demo_challenge_failure('v1:'||repeat('a',64))")).rows)
+          .toEqual([{ blocked: i === 5 }]);
+      }
+      expect((await admit("7")).rows).toEqual([{ decision: "rate_limited" }]);
+      await tx.exec("update public.homepage_demo_rate_limit_buckets set window_start=window_start-interval '1 hour' where action='challenge_failure'");
+      expect((await admit("8")).rows).toEqual([{ decision: "admitted" }]);
+      await tx.exec("rollback to savepoint failure_limit");
+    });
+  });
+
   it("saves the same pre-migration claim once and consumes its continuation", async () => {
     // Exercise each alternative on the exact same pending claim without
     // consuming it before the normal save below.

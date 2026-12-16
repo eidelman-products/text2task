@@ -315,7 +315,7 @@ describe("POST /api/homepage-demo/extract - admission rejection", () => {
     expect(body).toEqual({ code: "not_found" });
   });
 
-  it("returns temporarily_unavailable (503) when capacity/budget is exhausted", async () => {
+  it("returns demo_busy (503) when capacity/budget is exhausted", async () => {
     orchestrateMock.mockResolvedValueOnce({
       outcome: "not_admitted",
       admission: { decision: "capacity_unavailable" },
@@ -325,7 +325,7 @@ describe("POST /api/homepage-demo/extract - admission rejection", () => {
     const body = await response.json();
 
     expect(response.status).toBe(503);
-    expect(body).toEqual({ code: "temporarily_unavailable" });
+    expect(body).toEqual({ code: "demo_busy" });
   });
 });
 

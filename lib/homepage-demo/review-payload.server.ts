@@ -14,11 +14,11 @@ import { datePattern } from "@/lib/tasks/date-mentions";
 import { parseDateOnly } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
 
-type TextExtractionResult = z.infer<typeof TextExtractedTasksResponseSchema>;
+type DemoExtractionResult = z.infer<typeof TextExtractedTasksResponseSchema> | z.infer<typeof ImageExtractedTasksResponseSchema>;
 type TextExtractedProjectMetadata = NonNullable<
-  TextExtractionResult["project"]
+  DemoExtractionResult["project"]
 >;
-type TextExtractedTask = TextExtractionResult["tasks"][number];
+type DemoTask = DemoExtractionResult["tasks"][number];
 
 export type HomepageDemoPublicReviewPriority =
   | "Low"
@@ -94,7 +94,7 @@ const PublicReviewPayloadSchema = z
 export function createHomepageDemoPublicReviewPayload(
   repositoryDraft: HomepageDemoReviewDraft
 ): HomepageDemoPublicReviewPayload {
-  const parsedDraft = parseDraftForInputType(repositoryDraft);
+  const parsedDraft = parseDemoDraft(repositoryDraft.inputType, getEffectiveDraftResult(repositoryDraft));
 
   if (parsedDraft === null || parsedDraft.tasks.length === 0) {
     throw new HomepageDemoRepositoryError("repository_response_invalid");
@@ -141,37 +141,11 @@ export function createHomepageDemoPublicReviewPayload(
   return parsedPayload.data;
 }
 
-function parseDraftForInputType(
-  repositoryDraft: HomepageDemoReviewDraft
-): TextExtractionResult | null {
-  const value = getEffectiveDraftResult(repositoryDraft);
-
-  if (repositoryDraft.inputType === "text") {
-    const parsed = TextExtractedTasksResponseSchema.safeParse(value);
-
-    return parsed.success ? parsed.data : null;
-  }
-
-  if (repositoryDraft.inputType === "image") {
-    const parsed = ImageExtractedTasksResponseSchema.safeParse(value);
-
-    if (!parsed.success) {
-      return null;
-    }
-
-    // Screenshot drafts share every task field with text drafts except the
-    // `source` label, which the public payload never exposes.
-    const tasks = parsed.data.tasks.map((task) => ({
-      ...task,
-      source: "text" as const,
-    }));
-
-    return parsed.data.project === undefined
-      ? { tasks }
-      : { project: parsed.data.project, tasks };
-  }
-
-  return null;
+export function parseDemoDraft(inputType: string, value: unknown): DemoExtractionResult | null {
+  if (inputType !== "image" && inputType !== "text") return null;
+  const schema = inputType === "image" ? ImageExtractedTasksResponseSchema : TextExtractedTasksResponseSchema;
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 function getEffectiveDraftResult(
@@ -181,7 +155,7 @@ function getEffectiveDraftResult(
 }
 
 function createPublicReviewSubtask(
-  task: TextExtractedTask,
+  task: DemoTask,
   index: number,
   project: TextExtractedProjectMetadata | undefined
 ): HomepageDemoPublicReviewSubtask {
@@ -230,7 +204,7 @@ function getPayloadAmount({
   tasks,
 }: {
   project: TextExtractedProjectMetadata | undefined;
-  tasks: readonly TextExtractedTask[];
+  tasks: readonly DemoTask[];
 }): Pick<
   HomepageDemoPublicReviewPayload,
   "amountText" | "amountValue" | "currencyCode"
@@ -270,7 +244,7 @@ function getPayloadAmount({
 }
 
 export function getDemoTaskDeadline(
-  task: TextExtractedTask,
+  task: DemoTask,
   index: number,
   project: TextExtractedProjectMetadata | undefined
 ) {
@@ -282,7 +256,7 @@ export function getDemoProjectDeadline({
   tasks,
 }: {
   project: TextExtractedProjectMetadata | undefined;
-  tasks: readonly TextExtractedTask[];
+  tasks: readonly DemoTask[];
 }): Pick<HomepageDemoPublicReviewPayload, "deadlineText" | "deadlineDate"> {
   const deadlineText =
     project !== undefined
@@ -322,7 +296,7 @@ function getPayloadPriority({
   tasks,
 }: {
   project: TextExtractedProjectMetadata | undefined;
-  tasks: readonly TextExtractedTask[];
+  tasks: readonly DemoTask[];
 }): HomepageDemoPublicReviewPriority | null {
   if (project !== undefined) {
     return toPublicPriority(project.priority);
@@ -331,7 +305,7 @@ function getPayloadPriority({
   return getGroupPriority(tasks);
 }
 
-function inferPayloadTitle(tasks: readonly TextExtractedTask[]): string {
+function inferPayloadTitle(tasks: readonly DemoTask[]): string {
   if (tasks.length === 1) {
     return cleanTitle(toRequiredText(tasks[0].task_title));
   }
@@ -378,7 +352,7 @@ function inferPayloadTitle(tasks: readonly TextExtractedTask[]): string {
 }
 
 function buildPayloadSummary(
-  tasks: readonly TextExtractedTask[]
+  tasks: readonly DemoTask[]
 ): string | null {
   if (tasks.length === 1) {
     return null;
@@ -394,9 +368,9 @@ function buildPayloadSummary(
 }
 
 function firstOptionalText(
-  tasks: readonly TextExtractedTask[],
+  tasks: readonly DemoTask[],
   field: keyof Pick<
-    TextExtractedTask,
+    DemoTask,
     | "amount"
     | "client_email"
     | "client_name"
@@ -418,7 +392,7 @@ function firstOptionalText(
 }
 
 function getGroupPriority(
-  tasks: readonly TextExtractedTask[]
+  tasks: readonly DemoTask[]
 ): HomepageDemoPublicReviewPriority | null {
   const priorities = tasks.map((task) => task.priority);
 
@@ -440,7 +414,7 @@ function getGroupPriority(
 function toPublicPriority(
   value:
     | TextExtractedProjectMetadata["priority"]
-    | TextExtractedTask["priority"]
+    | DemoTask["priority"]
 ): HomepageDemoPublicReviewPriority | null {
   switch (value) {
     case "high":

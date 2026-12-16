@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { AiProviderUsage } from "@/lib/ai/provider-usage.server";
+
 import { z, type ZodType } from "zod";
 
 import {
@@ -17,6 +19,27 @@ import {
   type HomepageDemoProcessingStartResult,
 } from "@/lib/homepage-demo/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export async function recordDemoUsage(attemptId: string, inputType: "image" | "text", usage: AiProviderUsage) {
+  // A lost acknowledgement can be retried safely against the unique attempt.
+  // Never leak request data or turn a successful extraction into a failed trial.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { error } = await supabaseAdmin.from("homepage_demo_provider_usage").insert({
+        attempt_id: attemptId,
+        input_type: inputType,
+        model: usage.model,
+        input_tokens: usage.input_tokens,
+        cached_input_tokens: usage.cached_input_tokens,
+        output_tokens: usage.output_tokens,
+      }).abortSignal(AbortSignal.timeout(3000));
+      if (!error || error.code === "23505") return;
+    } catch {
+      // Transport failure. Only a fixed diagnostic may leave this function.
+    }
+  }
+  console.error("homepage_demo_usage_write_failed");
+}
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

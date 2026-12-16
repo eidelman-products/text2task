@@ -29,6 +29,7 @@ export class TextExtractionError extends Error {
 export type ExtractProjectFromTextInput = {
   input: string;
   timeZone?: string;
+  homepageDemo?: true;
 };
 
 function tryParseJson(text: string): unknown | null {
@@ -53,7 +54,7 @@ function isOpenAiTimeoutOrAbort(error: unknown) {
   );
 }
 
-function buildTextExtractionPrompt(input: string, model: string) {
+function buildTextExtractionPrompt(input: string, model: string, homepageDemo = false) {
   return `
 You are an expert AI extraction engine for Text2Task, a SaaS CRM that turns messy client messages into clean client projects with grouped subtasks.
 
@@ -105,7 +106,7 @@ STRICT OUTPUT RULES:
 - No comments.
 - No extra text before or after the JSON.
 - "source" must always be "text".
-- "raw_input" must always be the exact original user input.
+- ${homepageDemo ? 'Set each task "raw_input" to "". The server attaches the original input.' : '"raw_input" must always be the exact original user input.'}
 - Every task object must include all fields exactly as shown.
 - The top-level "project" object is the source of truth for project-level metadata.
 - If a project string field is missing or unknown, return an empty string "".
@@ -798,6 +799,7 @@ ${input}
 export async function extractProjectFromText({
   input,
   timeZone,
+  homepageDemo,
 }: ExtractProjectFromTextInput, provider?: AiProviderContext, progress?: (step: "tasks" | "details") => void): Promise<TextExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new TextExtractionError(
@@ -807,7 +809,7 @@ export async function extractProjectFromText({
   }
 
   const model = AI_MODELS.extract_text;
-  const prompt = buildTextExtractionPrompt(input, model);
+  const prompt = buildTextExtractionPrompt(input, model, homepageDemo);
   const signal = openAiCallSignal(provider);
 
   try {
@@ -816,6 +818,7 @@ export async function extractProjectFromText({
     const response = await openai.responses.create(
       {
         ...extractionModelOptions("extract_text", model),
+        ...(homepageDemo ? { max_output_tokens: 8192 } : {}),
         input: prompt,
       },
       {
@@ -846,7 +849,10 @@ export async function extractProjectFromText({
     }
 
     progress?.("details");
-    return normalizeProjectExtraction(input, parsedTasks.data.project, parsedTasks.data.tasks, timeZone);
+    const tasks = homepageDemo
+      ? parsedTasks.data.tasks.map(task => ({ ...task, raw_input: input }))
+      : parsedTasks.data.tasks;
+    return normalizeProjectExtraction(input, parsedTasks.data.project, tasks, timeZone, homepageDemo);
   } catch (error) {
     if (error instanceof TextExtractionError) {
       throw error;

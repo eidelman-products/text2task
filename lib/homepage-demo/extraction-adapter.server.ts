@@ -1,5 +1,9 @@
 import "server-only";
 
+import type { AiProviderContext } from "@/lib/ai/provider-usage.server";
+
+import { DEMO_DRAFT_SCHEMA, DEMO_ENGINES } from "./draft-version";
+
 import {
   extractProjectFromText,
   TextExtractionError,
@@ -21,13 +25,10 @@ import {
 } from "@/lib/homepage-demo/json-validation";
 import type { HomepageDemoTextExtractionArtifact } from "@/lib/homepage-demo/types";
 
-const HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION = "homepage-demo-draft-v1";
-const HOMEPAGE_DEMO_TEXT_ENGINE_VERSION = "text-extraction-v1";
-const HOMEPAGE_DEMO_IMAGE_ENGINE_VERSION = "image-extraction-v1";
-
 export async function extractHomepageDemoText(
   input: unknown,
-  timeZone?: string
+  timeZone?: string,
+  provider?: AiProviderContext
 ): Promise<HomepageDemoTextExtractionArtifact> {
   const validatedText = validateHomepageDemoTextInput(input);
 
@@ -36,21 +37,22 @@ export async function extractHomepageDemoText(
   try {
     // The Review draft stores the existing extraction schema directly; any
     // task.raw_input values come from the validated, trimmed input here.
-    extractionResult = await extractProjectFromText({ input: validatedText, timeZone });
+    extractionResult = await extractProjectFromText({ input: validatedText, timeZone, homepageDemo: true }, provider);
   } catch (error) {
     throw mapTextExtractionError(error);
   }
 
   return {
     normalizedResult: validateNormalizedResult(extractionResult),
-    schemaVersion: HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION,
-    engineVersion: HOMEPAGE_DEMO_TEXT_ENGINE_VERSION,
+    schemaVersion: DEMO_DRAFT_SCHEMA,
+    engineVersion: DEMO_ENGINES.text,
   };
 }
 
 export async function extractHomepageDemoImage(
   image: HomepageDemoValidatedImage,
-  timeZone?: string
+  timeZone?: string,
+  provider?: AiProviderContext
 ): Promise<HomepageDemoTextExtractionArtifact> {
   let extractionResult: unknown;
 
@@ -60,15 +62,16 @@ export async function extractHomepageDemoImage(
     extractionResult = await extractProjectFromImage({
       dataUrl: toHomepageDemoImageDataUrl(image),
       timeZone,
-    });
+      homepageDemo: true,
+    }, provider);
   } catch (error) {
     throw mapImageExtractionError(error);
   }
 
   return {
     normalizedResult: validateNormalizedResult(extractionResult),
-    schemaVersion: HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION,
-    engineVersion: HOMEPAGE_DEMO_IMAGE_ENGINE_VERSION,
+    schemaVersion: DEMO_DRAFT_SCHEMA,
+    engineVersion: DEMO_ENGINES.image,
   };
 }
 

@@ -14,6 +14,7 @@ const IPV6_GLOBAL_UNICAST_BASE = ipaddr.IPv6.parse("2000::");
 export type HomepageDemoTrustedClientIpIdentity = Readonly<{
   family: "ipv4" | "ipv6";
   normalizedIdentity: string;
+  remoteIp: string;
 }>;
 
 export type HomepageDemoHeadersLike =
@@ -169,6 +170,7 @@ function normalizePublicIpv4(
 
   return {
     family: "ipv4",
+    remoteIp: address.toString(),
     normalizedIdentity: `ipv4:${address.toString()}`,
   };
 }
@@ -187,6 +189,7 @@ function normalizePublicIpv6(
 
   return {
     family: "ipv6",
+    remoteIp: address.toString(),
     normalizedIdentity: `ipv6:${formatIpv6Hextets(
       getIpv6Network64Parts(address)
     )}/64`,

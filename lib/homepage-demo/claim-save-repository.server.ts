@@ -1,14 +1,16 @@
 import "server-only";
 
+import { matchesDemoDraft } from "./draft-version";
+
 import { z } from "zod";
 
 import {
-  TextExtractedTasksResponseSchema,
+  type ImageExtractionResult,
   type TextExtractedProjectMetadata,
   type TextExtractionResult,
 } from "@/lib/extraction/schemas";
 import { HomepageDemoRepositoryError } from "@/lib/homepage-demo/errors";
-import { getDemoProjectDeadline, getDemoTaskDeadline } from "@/lib/homepage-demo/review-payload.server";
+import { getDemoProjectDeadline, getDemoTaskDeadline, parseDemoDraft } from "@/lib/homepage-demo/review-payload.server";
 import type {
   ProjectImportJsonRecord,
   ProjectImportPersistenceOptions,
@@ -17,8 +19,6 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { parseAmount } from "@/lib/tasks/parse-amount";
 
 const SHA_256_HASH_PATTERN = /^[0-9a-f]{64}$/;
-const HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION = "homepage-demo-draft-v1";
-const HOMEPAGE_DEMO_TEXT_ENGINE_VERSION = "text-extraction-v1";
 
 export const HOMEPAGE_DEMO_CLAIM_IMPORT_PERSISTENCE_OPTIONS: ProjectImportPersistenceOptions =
   {
@@ -277,18 +277,19 @@ export async function loadHomepageDemoClaimSaveSource({
     return { kind: "claim_unavailable" };
   }
 
-  const parsedDraft = TextExtractedTasksResponseSchema.safeParse(
+  const parsedDraft = parseDemoDraft(
+    trial.input_type,
     draft.edited_result ?? draft.normalized_result
   );
 
-  if (!parsedDraft.success || parsedDraft.data.tasks.length === 0) {
+  if (!parsedDraft || parsedDraft.tasks.length === 0) {
     return { kind: "claim_unavailable" };
   }
 
   return {
     kind: "pending",
     claimId: claim.id,
-    projectGroup: buildProjectImportGroup(parsedDraft.data),
+    projectGroup: buildProjectImportGroup(parsedDraft),
   };
 }
 
@@ -430,21 +431,19 @@ function isPendingClaimDraftEligible({
     trial.public_token_hash === claim.public_token_hash &&
     trial.session_token_hash === claim.session_token_hash &&
     draft.trial_id === trial.id &&
-    trial.input_type === "text" &&
     trial.status === "review_ready" &&
     trial.risk_state === "allowed" &&
     trial.claimed_by_user_id === null &&
     trial.claimed_at === null &&
     draft.status === "ready" &&
-    draft.schema_version === HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION &&
-    draft.engine_version === HOMEPAGE_DEMO_TEXT_ENGINE_VERSION &&
+    matchesDemoDraft(trial.input_type, draft.schema_version, draft.engine_version) &&
     draft.claimed_by_user_id === null &&
     draft.claimed_at === null &&
     draft.normalized_result !== null
   );
 }
 
-function buildProjectImportGroup(result: TextExtractionResult): ProjectImportJsonRecord {
+function buildProjectImportGroup(result: TextExtractionResult | ImageExtractionResult): ProjectImportJsonRecord {
   const { project, tasks } = result;
   const firstTask = tasks[0];
   const projectPriority = normalizeExtractedProjectPriority(project?.priority);

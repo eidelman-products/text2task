@@ -29,6 +29,7 @@ export class ImageExtractionError extends Error {
 export type ExtractProjectFromImageInput = {
   dataUrl: string;
   timeZone?: string;
+  homepageDemo?: true;
 };
 
 function tryParseJson(text: string): unknown | null {
@@ -51,7 +52,7 @@ function isOpenAiTimeoutOrAbort(error: unknown) {
   );
 }
 
-function buildImageExtractionPrompt() {
+function buildImageExtractionPrompt(homepageDemo = false) {
   return `
 You are an expert AI extraction engine for Text2Task, a SaaS CRM that turns messy client messages, screenshots, notes, emails, chats, WhatsApp messages, and image-based work briefs into clean client projects with grouped subtasks.
 
@@ -106,7 +107,7 @@ STRICT OUTPUT RULES:
 - The top-level "raw_input" must contain the full visible text from the uploaded image, not a summary.
 - Preserve important visible lines when possible, especially Client, Email, Phone, Project, Budget, Deadline, Priority, and Notes.
 - "source" must always be "image".
-- Each task object's "raw_input" may match the top-level "raw_input".
+- ${homepageDemo ? 'Set each task "raw_input" to "". Transcribe once at the top level.' : 'Each task object may repeat the top-level "raw_input".'}
 - Every task object must include all fields exactly as shown.
 - If a field is missing or unknown, return an empty string "".
 - If there are no clearly actionable work items, return:
@@ -147,6 +148,19 @@ Good:
 - "Rachel from Bloom Café" -> client_name: "Bloom Café", contact_name: "Rachel"
 
 Only use the person's name as client_name if there is no company, brand, or business name.
+
+First-person business phrases count as identifiable business context:
+- "my bookkeeping studio" -> client_name: "bookkeeping studio"
+- "my bakery" -> client_name: "bakery"
+- "my agency" -> client_name: "agency"
+- "my design studio" -> client_name: "design studio"
+- "our dog grooming salon" -> client_name: "dog grooming salon"
+- "for Bright Pixel Co" -> client_name: "Bright Pixel Co"
+- "for my client Sarah" -> client_name: "Sarah"
+
+Do not return "Unknown client" when a clear first-person business or client
+context is present.
+Use the same client_name on the project and each task.
 
 Remove helper words like:
 - "from"
@@ -617,6 +631,7 @@ Before returning JSON, verify:
 export async function extractProjectFromImage({
   dataUrl,
   timeZone,
+  homepageDemo,
 }: ExtractProjectFromImageInput, provider?: AiProviderContext, progress?: (step: "tasks" | "details") => void): Promise<ImageExtractionResult> {
   if (!process.env.OPENAI_API_KEY?.trim()) {
     throw new ImageExtractionError(
@@ -626,7 +641,7 @@ export async function extractProjectFromImage({
   }
 
   const model = AI_MODELS.extract_image;
-  const prompt = buildImageExtractionPrompt() + "\n\n" + extractionScopeInstructions(model);
+  const prompt = buildImageExtractionPrompt(homepageDemo) + "\n\n" + extractionScopeInstructions(model);
   const signal = openAiCallSignal(provider);
 
   try {
@@ -635,6 +650,7 @@ export async function extractProjectFromImage({
     const response = await openai.responses.create(
       {
         ...extractionModelOptions("extract_image", model),
+        ...(homepageDemo ? { max_output_tokens: 8192 } : {}),
         input: [
           {
             role: "user",
@@ -685,7 +701,7 @@ export async function extractProjectFromImage({
     }));
 
     return {
-      ...normalizeProjectExtraction(imageRawInput, parsedTasks.data.project, tasks, timeZone),
+      ...normalizeProjectExtraction(imageRawInput, parsedTasks.data.project, tasks, timeZone, true),
       raw_input: imageRawInput,
     };
   } catch (error) {

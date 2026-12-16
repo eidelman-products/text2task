@@ -307,8 +307,8 @@ describe("POST /api/homepage-demo/extract (screenshot) - admission outcomes", ()
     [{ outcome: "challenge_failed", blocked: true }, 429, "rate_limited"],
     [{ outcome: "not_admitted", admission: { decision: "trial_already_used" } }, 409, "trial_already_used"],
     [{ outcome: "not_admitted", admission: { decision: "rate_limited" } }, 429, "rate_limited"],
-    [{ outcome: "not_admitted", admission: { decision: "budget_unavailable" } }, 503, "temporarily_unavailable"],
-    [{ outcome: "not_admitted", admission: { decision: "capacity_unavailable" } }, 503, "temporarily_unavailable"],
+    [{ outcome: "not_admitted", admission: { decision: "budget_unavailable" } }, 503, "demo_busy"],
+    [{ outcome: "not_admitted", admission: { decision: "capacity_unavailable" } }, 503, "demo_busy"],
     [{ outcome: "not_admitted", admission: { decision: "workload_disabled" } }, 404, "not_found"],
   ])("maps %j to %i %s, like the text path", async (result, status, code) => {
     imageOrchestrateMock.mockResolvedValueOnce(result);
