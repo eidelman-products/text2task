@@ -86,7 +86,7 @@
 .page dd { margin-top: 4px; }
 .fields > div:first-child dd { display: flex; align-items: center; gap: 8px; }
 .fields :global(.tt-client-avatar) { inline-size: 22px; block-size: 22px; font-size: 10px; }
-.fields .check { background: #fffbf3; border-color: #f3d19c; }
+.fields .check { background: var(--tt-warning-soft); border-color: var(--tt-warning); }
 .check dt { color: var(--tt-warning-on-soft); }
 .tasks h2 span, .missing, .taskDate { color: var(--tt-text-3); font-weight: 400; }
 .columns .contacts { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 16px; }

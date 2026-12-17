@@ -25,7 +25,7 @@ it.each([
   params = new URLSearchParams({ error, intent: "homepage-demo-claim" });
   render(await CheckEmail());
   expect(screen.getByText(message, { exact: false })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Already confirmed on another device? Sign in here to save your project." }))
+  expect(screen.getByRole("link", { name: "Already confirmed on another device? Log in here to save your project." }))
     .toHaveAttribute("href", "/login?intent=homepage-demo-claim");
   expect(screen.queryByText("Confirmation link expired")).toBeNull();
 });
@@ -39,7 +39,7 @@ it("preserves the demo intent on login and offers a new recovery request", async
   expect(container.querySelector('a[href="/forgot-password?intent=homepage-demo-claim"]')).toBeTruthy();
   const forgot = render(await ForgotPassword({ searchParams: Promise.resolve({ intent: "homepage-demo-claim" }) }));
   expect(forgot.container.querySelector('input[name="intent"]')).toHaveValue("homepage-demo-claim");
-  expect(screen.getByRole("link", { name: "Back to login" })).toHaveAttribute("href", "/login?intent=homepage-demo-claim");
+  expect(screen.getByRole("link", { name: "Back to log in" })).toHaveAttribute("href", "/login?intent=homepage-demo-claim");
 });
 
 it.each(["", "homepage-demo-claim"])("keeps signup and resend addresses out of URLs (intent %s)", async intent => {
@@ -68,4 +68,19 @@ it("ignores old email query parameters and permits manual resend after cookie ex
   render(await CheckEmail());
   expect(screen.getByRole("textbox")).toHaveValue("");
   expect(screen.queryByText("stale@example.test")).toBeNull();
+});
+
+it.each([
+  ["homepage-demo-claim", true],
+  ["", false],
+])("shows the demo save note on login and signup only for the demo (intent %j)", async (intent, shown) => {
+  params = new URLSearchParams({ intent });
+  const login = render(await Login({ searchParams: Promise.resolve({ intent }) }));
+  expect(screen.getByRole("heading", { level: 1, name: "Log in to Text2Task" })).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Log in" })).toHaveLength(1);
+  expect(Boolean(screen.queryByText("Your project will be saved"))).toBe(shown);
+  login.unmount();
+  render(<Signup />);
+  expect(screen.getByRole("button", { name: "Sign up" })).toHaveAttribute("data-variant", "primary");
+  expect(Boolean(screen.queryByText("Your project will be saved"))).toBe(shown);
 });

@@ -355,6 +355,13 @@
   line-height: 1.5;
 }
 
+.errorCode {
+  margin: 0;
+  color: var(--tt-text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .errorLink {
   align-self: flex-start;
   margin-top: 4px;

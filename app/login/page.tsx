@@ -1,9 +1,8 @@
-import Image from "next/image";
+import { AuthCard, AuthDivider, AuthFrame, AuthNotice, SupportLine } from "../components/auth/auth-shell";
 import { confirmationEmail } from "@/lib/auth/confirmation-email.server";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { GoogleAuthButton } from "../components/auth/google-auth-button";
-import type React from "react";
 import {
   HOMEPAGE_DEMO_CLAIM_AUTH_INTENT,
   parseHomepageDemoClaimAuthIntent,
@@ -35,13 +34,13 @@ type PageProps = {
 function getErrorMessage(error?: string) {
   switch (error) {
     case "invalid_credentials":
-      return "Invalid login credentials.";
+      return "The email or password is incorrect.";
     case "email_not_confirmed":
       return "Please confirm your email before logging in. We sent you a confirmation link.";
     case "invalid_confirmation_link":
       return "This link is incomplete. Open the full link in your latest email.";
     case "confirmation_failed":
-      return "We couldn’t finish signing you in. Try signing in again or contact support@text2task.com.";
+      return "We couldn’t finish logging you in. Try logging in again or contact support@text2task.com.";
     case "recovery_verifier":
       return "Request a fresh reset link and open it in the same browser where you requested it.";
     case "recovery_rejected":
@@ -49,11 +48,11 @@ function getErrorMessage(error?: string) {
     case "recovery_failed":
       return "We couldn’t finish your password reset. Request a new link or contact support@text2task.com.";
     case "oauth_start_failed":
-      return "Could not start Google sign-in. Please try again.";
+      return "We couldn’t start logging in with Google. Please try again.";
     case "oauth_cancelled":
-      return "Google sign-in was cancelled.";
+      return "Logging in with Google was cancelled.";
     case "oauth_callback_failed":
-      return "Google sign-in could not be completed. Please try again.";
+      return "We couldn’t finish logging in with Google. Please try again.";
     case "oauth_missing_email":
       return "Google did not return an email address. Please use another account.";
     case "account_link_conflict":
@@ -98,48 +97,48 @@ export default async function LoginPage({ searchParams }: PageProps) {
   const showCheckEmailLink = params.error === "email_not_confirmed";
 
   return (
-    <main className="login-page" style={pageStyle}>
-      <style>{responsiveCss}</style>
-
-      <section className="login-card" style={cardStyle}>
-        <Link href="/" style={brandStyle} aria-label="Back to Text2Task home">
-          <Image
-            src="/text2task-logo.png"
-            alt="Text2Task"
-            width={164}
-            height={44}
-            priority
-            style={logoStyle}
-          />
-        </Link>
-
-        <div style={headerStyle}>
-          <p style={kickerStyle}>Welcome back</p>
-
-          <h1 style={titleStyle}>Log in to Text2Task</h1>
-
-          <p style={subtitleStyle}>
-            Continue managing your client requests, projects, deadlines, and
-            follow-ups from your workspace.
+    <AuthFrame
+      footer={
+        <>
+          <p>
+            Don&apos;t have an account?{" "}
+            <Link href={signupHref} className="tt-auth-link">
+              Sign up
+            </Link>
           </p>
-        </div>
-
+          <Link href="/" className="tt-auth-muted-link">
+            Back to home
+          </Link>
+          <SupportLine />
+        </>
+      }
+    >
+      <AuthCard
+        title="Log in to Text2Task"
+        lead="Continue managing your client requests, projects, deadlines, and follow-ups from your workspace."
+        demo={homepageDemoClaimIntent !== null}
+      >
         {confirmed ? (
-          <div style={successStyle}>
+          <AuthNotice tone="success">
             Email confirmed successfully. You can log in now.
-          </div>
+          </AuthNotice>
         ) : null}
 
         {reset ? (
-          <div style={successStyle}>
+          <AuthNotice tone="success">
             Password updated successfully. Log in with your new password.
-          </div>
+          </AuthNotice>
         ) : null}
 
-        {errorMessage ? <div style={errorStyle}>{errorMessage}</div> : null}
+        {errorMessage ? <AuthNotice tone="error">{errorMessage}</AuthNotice> : null}
 
         {showCheckEmailLink ? (
-          <Link href={checkEmailHref} style={confirmationLinkStyle}>
+          <Link
+            href={checkEmailHref}
+            className="tt-button tt-focus"
+            data-variant="secondary"
+            data-size="lg"
+          >
             Open confirmation instructions
           </Link>
         ) : null}
@@ -150,17 +149,13 @@ export default async function LoginPage({ searchParams }: PageProps) {
           homepageDemoClaimIntent={homepageDemoClaimIntent}
         />
 
-        <div style={dividerStyle}>
-          <span style={dividerLineStyle} />
-          <span style={dividerTextStyle}>or log in with email</span>
-          <span style={dividerLineStyle} />
-        </div>
+        <AuthDivider label="or log in with email" />
 
         <form
           id="login-form"
           action="/api/auth/login"
           method="post"
-          style={formStyle}
+          className="tt-auth-form"
         >
           {homepageDemoClaimIntent !== null ? (
             <input
@@ -170,11 +165,8 @@ export default async function LoginPage({ searchParams }: PageProps) {
             />
           ) : null}
 
-          <div style={fieldGroupStyle}>
-            <label htmlFor="email" style={labelStyle}>
-              Email address
-            </label>
-
+          <div className="tt-field">
+            <label htmlFor="email">Email address</label>
             <input
               id="email"
               name="email"
@@ -183,21 +175,17 @@ export default async function LoginPage({ searchParams }: PageProps) {
               autoComplete="email"
               placeholder="you@example.com"
               defaultValue={email}
-              style={inputStyle}
+              className="tt-control tt-focus"
             />
           </div>
 
-          <div style={fieldGroupStyle}>
-            <div style={passwordLabelRowStyle}>
-              <label htmlFor="password" style={labelStyle}>
-                Password
-              </label>
-
-              <Link href={getAuthPathWithHomepageDemoClaimIntent("/forgot-password", homepageDemoClaimIntent)} style={forgotLinkStyle}>
+          <div className="tt-field">
+            <div className="tt-auth-label-row">
+              <label htmlFor="password">Password</label>
+              <Link href={getAuthPathWithHomepageDemoClaimIntent("/forgot-password", homepageDemoClaimIntent)} className="tt-auth-link">
                 Forgot password?
               </Link>
             </div>
-
             <input
               id="password"
               name="password"
@@ -205,11 +193,17 @@ export default async function LoginPage({ searchParams }: PageProps) {
               required
               autoComplete="current-password"
               placeholder="Your password"
-              style={inputStyle}
+              className="tt-control tt-focus"
             />
           </div>
 
-          <button id="login-submit" type="submit" style={buttonStyle}>
+          <button
+            id="login-submit"
+            type="submit"
+            className="tt-button tt-focus"
+            data-variant="primary"
+            data-size="lg"
+          >
             Log in
           </button>
         </form>
@@ -239,343 +233,7 @@ export default async function LoginPage({ searchParams }: PageProps) {
             `,
           }}
         />
-
-        <div style={noteBoxStyle}>
-          <div style={noteIconStyle} aria-hidden="true">
-            ✓
-          </div>
-          <p style={noteTextStyle}>
-            Access your saved projects, client updates, resources, and organized
-            task workspace.
-          </p>
-        </div>
-
-        <div style={footerStyle}>
-          <p style={bottomTextStyle}>
-            Don&apos;t have an account?{" "}
-            <Link href={signupHref} style={bottomLinkStyle}>
-              Sign up
-            </Link>
-          </p>
-
-          <Link href="/" style={backLinkStyle}>
-            Back to home
-          </Link>
-        </div>
-
-        <p style={supportTextStyle}>
-          Need help?{" "}
-          <a href="mailto:support@text2task.com" style={supportLinkStyle}>
-            support@text2task.com
-          </a>
-        </p>
-      </section>
-    </main>
+      </AuthCard>
+    </AuthFrame>
   );
 }
-
-const responsiveCss = `
-  html,
-  body,
-  main {
-    overflow-x: hidden;
-  }
-
-  .login-card button,
-  .login-card a {
-    transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease, border-color 160ms ease, color 160ms ease;
-  }
-
-  .login-card button:hover {
-    transform: translateY(-1px);
-  }
-
-  .login-card button:disabled {
-    cursor: not-allowed !important;
-    opacity: 0.72;
-    transform: none !important;
-  }
-
-  .login-card input:focus {
-    border-color: #93c5fd !important;
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.10);
-  }
-
-  .login-card button:focus-visible,
-  .login-card a:focus-visible,
-  .login-card input:focus-visible {
-    outline: 3px solid rgba(37, 99, 235, 0.25);
-    outline-offset: 3px;
-  }
-
-  @media (max-width: 640px) {
-    .login-page {
-      padding: 16px !important;
-      align-items: center !important;
-    }
-
-    .login-card {
-      border-radius: 24px !important;
-      padding: 28px 22px !important;
-      gap: 18px !important;
-    }
-  }
-`;
-
-const pageStyle: React.CSSProperties = {
-  minHeight: "100svh",
-  padding: 24,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background:
-    "radial-gradient(circle at 50% 0%, rgba(219, 234, 254, 0.92) 0, rgba(219, 234, 254, 0) 36%), radial-gradient(circle at 12% 18%, rgba(226, 232, 240, 0.72) 0, rgba(226, 232, 240, 0) 28%), linear-gradient(135deg, #f8fbff 0%, #eef5ff 48%, #ffffff 100%)",
-  color: "#0f172a",
-};
-
-const cardStyle: React.CSSProperties = {
-  width: "100%",
-  maxWidth: 444,
-  borderRadius: 28,
-  background: "rgba(255, 255, 255, 0.95)",
-  border: "1px solid rgba(203, 213, 225, 0.82)",
-  boxShadow: "0 28px 90px rgba(15, 23, 42, 0.13)",
-  padding: "34px 30px",
-  display: "grid",
-  gap: 20,
-};
-
-const brandStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  justifySelf: "center",
-  textDecoration: "none",
-  marginBottom: 2,
-};
-
-const logoStyle: React.CSSProperties = {
-  width: 164,
-  height: "auto",
-  objectFit: "contain",
-  display: "block",
-};
-
-const headerStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 10,
-  textAlign: "center",
-};
-
-const kickerStyle: React.CSSProperties = {
-  margin: 0,
-  color: "#2563eb",
-  fontSize: 12,
-  fontWeight: 850,
-  letterSpacing: "0.12em",
-  textTransform: "uppercase",
-};
-
-const titleStyle: React.CSSProperties = {
-  margin: 0,
-  color: "#0f172a",
-  fontSize: "clamp(28px, 4.8vw, 34px)",
-  lineHeight: 1.06,
-  letterSpacing: "-0.04em",
-  fontWeight: 850,
-};
-
-const subtitleStyle: React.CSSProperties = {
-  margin: 0,
-  color: "#475569",
-  fontSize: 15,
-  lineHeight: 1.65,
-};
-
-const successStyle: React.CSSProperties = {
-  padding: "12px 14px",
-  borderRadius: 16,
-  border: "1px solid #bbf7d0",
-  background: "#f0fdf4",
-  color: "#166534",
-  fontSize: 14,
-  fontWeight: 800,
-  lineHeight: 1.5,
-  textAlign: "center",
-};
-
-const errorStyle: React.CSSProperties = {
-  padding: "12px 14px",
-  borderRadius: 16,
-  border: "1px solid #fecaca",
-  background: "#fff1f2",
-  color: "#b91c1c",
-  fontSize: 14,
-  fontWeight: 800,
-  lineHeight: 1.5,
-  textAlign: "center",
-};
-
-const confirmationLinkStyle: React.CSSProperties = {
-  width: "100%",
-  minHeight: 48,
-  borderRadius: 14,
-  border: "1px solid #bfdbfe",
-  background: "#eff6ff",
-  color: "#1d4ed8",
-  fontSize: 14,
-  fontWeight: 850,
-  textDecoration: "none",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: "0 14px",
-  boxSizing: "border-box",
-};
-
-const dividerStyle: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "1fr auto 1fr",
-  alignItems: "center",
-  gap: 12,
-};
-
-const dividerLineStyle: React.CSSProperties = {
-  height: 1,
-  background: "#e2e8f0",
-};
-
-const dividerTextStyle: React.CSSProperties = {
-  color: "#64748b",
-  fontSize: 12,
-  fontWeight: 800,
-};
-
-const formStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 16,
-};
-
-const fieldGroupStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 8,
-};
-
-const passwordLabelRowStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: 12,
-};
-
-const labelStyle: React.CSSProperties = {
-  color: "#0f172a",
-  fontSize: 13,
-  fontWeight: 850,
-};
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  height: 52,
-  padding: "0 15px",
-  borderRadius: 14,
-  border: "1px solid #cbd5e1",
-  background: "#ffffff",
-  color: "#0f172a",
-  outline: "none",
-  fontSize: 15,
-  boxSizing: "border-box",
-};
-
-const forgotLinkStyle: React.CSSProperties = {
-  color: "#2563eb",
-  textDecoration: "none",
-  fontSize: 13,
-  fontWeight: 850,
-  whiteSpace: "nowrap",
-};
-
-const buttonStyle: React.CSSProperties = {
-  width: "100%",
-  height: 52,
-  border: "none",
-  borderRadius: 14,
-  background: "#0f172a",
-  color: "#ffffff",
-  fontSize: 15,
-  fontWeight: 850,
-  cursor: "pointer",
-  boxShadow: "0 18px 38px rgba(15, 23, 42, 0.22)",
-};
-
-const noteBoxStyle: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "28px 1fr",
-  gap: 10,
-  alignItems: "start",
-  padding: "13px 14px",
-  borderRadius: 18,
-  border: "1px solid #dbeafe",
-  background: "#f8fbff",
-};
-
-const noteIconStyle: React.CSSProperties = {
-  width: 28,
-  height: 28,
-  borderRadius: 999,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "#eff6ff",
-  color: "#2563eb",
-  fontSize: 14,
-  fontWeight: 900,
-  lineHeight: 1,
-};
-
-const noteTextStyle: React.CSSProperties = {
-  margin: 0,
-  color: "#475569",
-  fontSize: 13,
-  lineHeight: 1.6,
-};
-
-const footerStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 8,
-  textAlign: "center",
-  paddingTop: 4,
-};
-
-const bottomTextStyle: React.CSSProperties = {
-  margin: 0,
-  color: "#64748b",
-  fontSize: 14,
-};
-
-const bottomLinkStyle: React.CSSProperties = {
-  color: "#2563eb",
-  textDecoration: "none",
-  fontWeight: 850,
-};
-
-const backLinkStyle: React.CSSProperties = {
-  color: "#475569",
-  fontSize: 14,
-  fontWeight: 800,
-  textDecoration: "none",
-};
-
-const supportTextStyle: React.CSSProperties = {
-  margin: "0",
-  color: "#64748b",
-  fontSize: 13,
-  lineHeight: 1.6,
-  textAlign: "center",
-};
-
-const supportLinkStyle: React.CSSProperties = {
-  color: "#2563eb",
-  fontWeight: 850,
-  textDecoration: "none",
-};

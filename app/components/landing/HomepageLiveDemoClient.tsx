@@ -32,6 +32,7 @@ import {
   type HomepageDemoTurnstileAdapter,
 } from "./homepage-demo-turnstile.client";
 import styles from "./homepage-live-demo.module.css";
+import { useSignedInHint, WORKSPACE_LABEL, WORKSPACE_PATH } from "./signed-in-hint";
 import {
   trackLiveDemoExampleClick,
   trackLiveDemoSubmit,
@@ -168,6 +169,7 @@ export default function HomepageLiveDemoClient({
   const [dragging, setDragging] = useState(false);
   const [state, setState] = useState<LiveDemoState>({ status: "idle" });
   const [claimState, setClaimState] = useState<ClaimState>("idle");
+  const signedIn = useSignedInHint();
   const activeControllerRef = useRef<AbortController | null>(null);
   const adapterPromiseRef = useRef<Promise<HomepageDemoTurnstileAdapter> | null>(
     null
@@ -859,12 +861,12 @@ export default function HomepageLiveDemoClient({
                 tabIndex={-1}
               >
                 <p className={styles.errorTitle}>{errorCopy.title}</p>
-                <p className={styles.errorText}>
-                  {errorCopy.body}
-                  {state.status === "error" && state.cloudflareCode
-                    ? ` (Cloudflare error ${state.cloudflareCode})`
-                    : null}
-                </p>
+                <p className={styles.errorText}>{errorCopy.body}</p>
+                {state.status === "error" && state.cloudflareCode ? (
+                  <p className={styles.errorCode}>
+                    Error code {state.cloudflareCode}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
@@ -903,12 +905,25 @@ export default function HomepageLiveDemoClient({
 
             {state.status === "signup" ? (
               <div className={styles.resultMessage} role="status" ref={alertRef} tabIndex={-1}>
-                <p>{state.busy
-                  ? "The demo is busy right now. Create a free account to continue"
-                  : "You've used the free demo. Create a free account to get 30 AI actions."}</p>
-                <a className={styles.primaryButton} href={SIGNUP_PATH}>
-                  Create free workspace
-                </a>
+                {signedIn ? (
+                  <>
+                    <p>{state.busy
+                      ? "The demo is busy right now. Continue in your workspace."
+                      : "You've used the free demo. Continue in your workspace."}</p>
+                    <a className={styles.primaryButton} href={WORKSPACE_PATH}>
+                      {WORKSPACE_LABEL}
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    <p>{state.busy
+                      ? "The demo is busy right now. Create a free account to continue"
+                      : "You've used the free demo. Create a free account to get 30 AI actions."}</p>
+                    <a className={styles.primaryButton} href={SIGNUP_PATH}>
+                      Create free workspace
+                    </a>
+                  </>
+                )}
               </div>
             ) : state.status === "draft_ready" ? (
               <DraftResult

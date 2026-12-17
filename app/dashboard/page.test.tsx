@@ -57,9 +57,9 @@ it.each(["t2t_homepage_demo_claim_dev", "t2t_homepage_demo_claim_continuation_de
     render(await DashboardPage({ searchParams: buildSearchParams({}) }));
     const banner = screen.getByRole("complementary", { name: "Unsaved demo project" });
     expect(screen.getByTestId("dashboard-client")).toContainElement(banner);
-    expect(banner).toHaveTextContent("You have an unsaved project from the demo: Save it to this workspace");
+    expect(banner).toHaveTextContent("You have an unsaved project from the demo.");
     expect(banner).toHaveTextContent("person@example.com");
-    expect(screen.getByRole("link", { name: "Save it to this workspace" })).toHaveAttribute("href", "/homepage-demo/claim/continue");
+    expect(screen.getByRole("link", { name: "Save to my workspace" })).toHaveAttribute("href", "/homepage-demo/claim/continue");
   }
 );
 
@@ -68,7 +68,7 @@ describe("/dashboard - initial workspace view resolution", () => {
     demoCookies.set("t2t_homepage_demo_claim_dev", { value: "malformed" });
     demoCookies.set("t2t_homepage_demo_claim_continuation_dev", { value: "malformed" });
     render(await DashboardPage({ searchParams: buildSearchParams({}) }));
-    expect(screen.queryByRole("link", { name: "Save it to this workspace" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Save to my workspace" })).toBeNull();
   });
   it("uses Projects for an authenticated project or task deep link", async () => {
     const projectId = "22222222-2222-4222-8222-222222222222";

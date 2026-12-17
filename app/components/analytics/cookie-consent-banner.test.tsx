@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 const usePathnameMock = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -22,6 +23,7 @@ const { CookieConsentBanner } = await import("./cookie-consent-banner");
 beforeEach(() => {
   window.localStorage.clear();
   document.cookie = "text2task:analytics_consent=; Max-Age=0; Path=/";
+  document.cookie = "t2t_analytics_consent=; Max-Age=0; Path=/";
 });
 
 afterEach(() => {
@@ -64,5 +66,59 @@ describe("CookieConsentBanner - /share/** exclusion (real browser defect #4)", (
     usePathnameMock.mockReturnValue("/shareholder-info");
     render(<CookieConsentBanner />);
     expect(screen.getByText(/analytics cookies/i)).toBeInTheDocument();
+  });
+});
+
+/*
+  The consent module keeps an in-memory choice, so each design test loads a
+  fresh copy of the banner and the consent module.
+*/
+async function loadFreshBanner() {
+  vi.resetModules();
+  const banner = await import("./cookie-consent-banner");
+  const consent = await import("@/lib/analytics/analytics-consent");
+  return { ...banner, ...consent };
+}
+
+describe("CookieConsentBanner - design (S02)", () => {
+  it("shows Reject and Accept with the same size and the same non-primary style", async () => {
+    const { CookieConsentBanner: FreshBanner } = await loadFreshBanner();
+    usePathnameMock.mockReturnValue("/login");
+    render(<FreshBanner />);
+    const region = screen.getByRole("region", { name: /cookie notice/i });
+    const reject = within(region).getByRole("button", { name: "Reject" });
+    const accept = within(region).getByRole("button", { name: "Accept" });
+
+    for (const button of [reject, accept]) {
+      expect(button).toHaveAttribute("type", "button");
+      expect(button).toHaveAttribute("data-variant", "secondary");
+      expect(button).toHaveAttribute("data-size", "lg");
+    }
+    expect(reject.className).toBe(accept.className);
+    expect(within(region).getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
+  });
+
+  it("reserves page space while it shows and releases it after a choice", async () => {
+    const { CookieConsentBanner: FreshBanner, CONSENT_SPACE_PROPERTY } = await loadFreshBanner();
+    usePathnameMock.mockReturnValue("/login");
+    const user = userEvent.setup();
+    render(<FreshBanner />);
+    expect(document.documentElement.style.getPropertyValue(CONSENT_SPACE_PROPERTY)).toMatch(/^\d+px$/);
+
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+
+    expect(screen.queryByRole("region", { name: /cookie notice/i })).not.toBeInTheDocument();
+    expect(document.documentElement.style.getPropertyValue(CONSENT_SPACE_PROPERTY)).toBe("");
+  });
+
+  it("records the visitor's choice through the existing consent writer", async () => {
+    const { CookieConsentBanner: FreshBanner, readAnalyticsConsentChoice } = await loadFreshBanner();
+    usePathnameMock.mockReturnValue("/login");
+    const user = userEvent.setup();
+    render(<FreshBanner />);
+
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+
+    expect(readAnalyticsConsentChoice()).toBe("accepted");
   });
 });

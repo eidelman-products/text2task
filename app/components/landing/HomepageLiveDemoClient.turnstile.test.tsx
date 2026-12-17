@@ -139,8 +139,8 @@ it("keeps the interactive challenge in view for a pasted screenshot on a narrow 
 });
 
 it.each([
-  [600010, "Cloudflare error 600010"],
-  ["300030", "Cloudflare error 300030"],
+  [600010, "Error code 600010"],
+  ["300030", "Error code 300030"],
   ["12345", null],
   ["1234567", null],
   ["110200 secret-token", null],
@@ -154,7 +154,7 @@ it.each([
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Challenge verification failed");
   if (expected) expect(alert).toHaveTextContent(expected);
-  else expect(alert).not.toHaveTextContent("Cloudflare error");
+  else expect(alert).not.toHaveTextContent("Error code");
   expect(document.body).not.toHaveTextContent("secret-token");
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -166,7 +166,7 @@ it("preserves a widget error raised during render without executing", async () =
     return "failed-widget";
   });
   await user.click(screen.getByRole("button", { name: "Preview my project" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Cloudflare error 200500");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error code 200500");
   expect(execute).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -178,7 +178,7 @@ it("keeps an error delivered between render and execution", async () => {
     return "failed-widget";
   });
   await user.click(screen.getByRole("button", { name: "Preview my project" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Cloudflare error 110110");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error code 110110");
   expect(execute).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -196,7 +196,7 @@ it("keeps the new widget's error if rendering fails on retry", async () => {
   });
   await submit();
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("Cloudflare error 200500");
+  expect(alert).toHaveTextContent("Error code 200500");
   expect(alert).not.toHaveTextContent("600010");
   expect(execute).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledTimes(1);
