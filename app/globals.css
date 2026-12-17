@@ -1,28 +1,12 @@
 @import "tailwindcss";
 @import "./components/ui/design.css";
 
-:root {
-  --bg: #f5f7fb;
-  --panel: #ffffff;
-  --panel-soft: #f8fafc;
-  --border: #dbe3f0;
-  --text: #0f172a;
-  --muted: #64748b;
-
-  --blue: #2563eb;
-  --blue-soft: #dbeafe;
-
-  --green: #16a34a;
-  --green-soft: #ecfdf5;
-
-  --amber: #d97706;
-  --amber-soft: #fff7ed;
-
-  --red: #dc2626;
-  --red-soft: #fef2f2;
-
-  --shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
-}
+/*
+ * Root typography and colors come from the design tokens in
+ * components/ui/design.css. Inter (--font-body) is the body font and
+ * DM Sans (--font-heading) is the heading font; both are loaded by
+ * next/font in app/fonts.ts.
+ */
 
 * {
   box-sizing: border-box;
@@ -30,13 +14,22 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--tt-bg);
+  color: var(--tt-ink);
+  font-family: var(--font-body), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:where(h1, h2, h3) {
+  font-family: var(--font-heading), var(--font-body), system-ui, sans-serif;
 }
 
 a {
@@ -52,60 +45,6 @@ select {
 }
 
 ::selection {
-  background: #dbeafe;
-  color: #0f172a;
-}
-
-.homepage-heading {
-  font-family: var(--font-heading), Arial, Helvetica, sans-serif;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  text-wrap: balance;
-}
-
-.project-update-primary-button {
-  will-change: transform, box-shadow, filter;
-}
-
-.project-update-primary-button:not(:disabled):hover {
-  transform: translateY(-2px) scale(1.015);
-  box-shadow:
-    0 24px 48px rgba(79, 70, 229, 0.42),
-    0 10px 20px rgba(79, 70, 229, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
-  filter: saturate(1.08) brightness(1.03);
-}
-
-.project-update-primary-button:not(:disabled):active {
-  transform: translateY(0) scale(0.99);
-  box-shadow:
-    0 12px 26px rgba(79, 70, 229, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-
-.project-update-primary-button:focus-visible {
-  outline: 3px solid rgba(129, 140, 248, 0.42);
-  outline-offset: 3px;
-}
-
-.project-update-secondary-button {
-  will-change: transform, box-shadow, background-color;
-}
-
-.project-update-secondary-button:not(:disabled):hover {
-  transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow:
-    0 16px 34px rgba(15, 23, 42, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
-}
-
-.project-update-secondary-button:not(:disabled):active {
-  transform: translateY(0) scale(0.99);
-}
-
-.project-update-secondary-button:focus-visible {
-  outline: 3px solid rgba(148, 163, 184, 0.34);
-  outline-offset: 3px;
+  background: var(--tt-brand-soft);
+  color: var(--tt-ink);
 }

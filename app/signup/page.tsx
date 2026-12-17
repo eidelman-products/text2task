@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { GoogleAuthButton } from "../components/auth/google-auth-button";
 import { AuthCard, AuthDivider, AuthFrame, AuthNotice, SupportLine } from "../components/auth/auth-shell";
 import { Button } from "../components/ui/primitives";
+import { LoadingState } from "../components/ui/loading-state";
 import type React from "react";
 import {
   HOMEPAGE_DEMO_CLAIM_AUTH_INTENT,
@@ -246,7 +247,15 @@ function SignupPageContent() {
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={<AuthFrame><section className="tt-auth-card" aria-busy="true" /></AuthFrame>}>
+    <Suspense
+      fallback={
+        <AuthFrame>
+          <section className="tt-auth-card" aria-busy="true">
+            <LoadingState />
+          </section>
+        </AuthFrame>
+      }
+    >
       <SignupPageContent />
     </Suspense>
   );

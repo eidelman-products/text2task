@@ -1,7 +1,8 @@
 import "./globals.css";
 import type { Metadata } from "next";
-import { DM_Sans, Inter } from "next/font/google";
+import type { CSSProperties } from "react";
 import { Toaster } from "sonner";
+import { fontClassName } from "./fonts";
 import { AnalyticsErrorBoundary } from "./components/analytics/analytics-error-boundary";
 import { AttributionCapture } from "./components/analytics/attribution-capture";
 import { ConsentAwareVercelAnalytics } from "./components/analytics/consent-aware-vercel-analytics";
@@ -15,18 +16,18 @@ import {
   SITE_ORIGIN,
 } from "./lib/site-config";
 
-const inter = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-body",
-});
-
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  display: "swap",
-  variable: "--font-heading",
-});
+// Sonner reads these variables; the values come from the design tokens in design.css.
+const TOASTER_TOKENS: CSSProperties & Record<`--${string}`, string> = {
+  "--normal-bg": "var(--tt-surface)",
+  "--normal-border": "var(--tt-border)",
+  "--normal-text": "var(--tt-ink)",
+  "--border-radius": "var(--tt-radius-card)",
+  "--gray1": "var(--tt-surface)",
+  "--gray2": "var(--tt-bg)",
+  "--gray4": "var(--tt-border)",
+  "--gray5": "var(--tt-control-border)",
+  "--gray12": "var(--tt-ink)",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
@@ -109,7 +110,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${inter.className} ${inter.variable} ${dmSans.variable}`}>
+      <body className={fontClassName}>
         <GoogleAdsTag />
         <AnalyticsErrorBoundary>
           <MicrosoftClarity />
@@ -120,7 +121,12 @@ export default function RootLayout({
 
         <CookieConsentBanner />
 
-        <Toaster position="top-right" richColors closeButton />
+        <Toaster
+          position="top-right"
+          closeButton
+          style={TOASTER_TOKENS}
+          toastOptions={{ className: "tt-toast" }}
+        />
 
         <ConsentAwareVercelAnalytics />
       </body>

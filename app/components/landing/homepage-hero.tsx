@@ -1,6 +1,7 @@
 import Link from "next/link";
 import HomepageCtaLink from "./homepage-cta-link.client";
 import HomepageHeroShowcase from "./homepage-hero-showcase";
+import HomepageSignupCta from "./homepage-signup-cta.client";
 import { ArrowRightIcon, CheckIcon, SparkleIcon } from "./marketing-icons";
 
 type HomepageHeroProps = Readonly<{
@@ -49,24 +50,18 @@ export default function HomepageHero({
                   Try the live demo
                   <ArrowRightIcon />
                 </HomepageCtaLink>
-                <HomepageCtaLink
-                  href="/signup"
+                <HomepageSignupCta
                   trackingEvent="hero_create_workspace_click"
                   className="mk-btn mk-btn-secondary"
-                >
-                  Create free workspace
-                </HomepageCtaLink>
+                />
               </>
             ) : (
               <>
-                <HomepageCtaLink
-                  href="/signup"
+                <HomepageSignupCta
                   trackingEvent="hero_create_workspace_click"
                   className="mk-btn mk-btn-primary"
-                >
-                  Create free workspace
-                  <ArrowRightIcon />
-                </HomepageCtaLink>
+                  trailing={<ArrowRightIcon />}
+                />
                 <Link href="#how-it-works" className="mk-btn mk-btn-secondary">
                   See how it works
                 </Link>

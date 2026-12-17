@@ -1,5 +1,6 @@
 import Link from "next/link";
 import HomepageCtaLink from "./homepage-cta-link.client";
+import HomepageSignupCta from "./homepage-signup-cta.client";
 
 type HomepageFinalCtaSectionProps = Readonly<{
   liveDemoEnabled?: boolean;
@@ -19,13 +20,10 @@ export default function HomepageFinalCtaSection({
         <p>Start free with {freeActions} AI actions. No credit card.</p>
 
         <div className="mk-cta-row">
-          <HomepageCtaLink
-            href="/signup"
+          <HomepageSignupCta
             trackingEvent="final_create_workspace_click"
             className="mk-btn mk-btn-primary"
-          >
-            Create free workspace
-          </HomepageCtaLink>
+          />
 
           {liveDemoEnabled ? (
             <HomepageCtaLink

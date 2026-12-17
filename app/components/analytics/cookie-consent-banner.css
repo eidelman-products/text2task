@@ -1,0 +1,97 @@
+/*
+ * Analytics cookie notice (S02). A design-system card fixed to the bottom of
+ * the viewport. "Reject" and "Accept" share one style, size and weight; the
+ * notice offers no primary action of its own.
+ */
+
+.tt-consent {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 80;
+  transform: translateX(-50%);
+  width: min(760px, calc(100% - 32px));
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--tt-border);
+  border-radius: var(--tt-radius-card);
+  background: var(--tt-surface);
+  box-shadow: var(--tt-dialog-shadow);
+  color: var(--tt-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+.tt-consent-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tt-consent-copy p {
+  margin: 0;
+  color: var(--tt-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tt-consent-copy .tt-consent-title {
+  margin-bottom: 2px;
+  color: var(--tt-ink);
+  font-family: var(--font-heading), var(--font-body), system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.tt-consent-link {
+  color: var(--tt-brand-on-soft);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tt-consent-link:hover {
+  color: var(--tt-brand-hover);
+  text-decoration-thickness: 2px;
+}
+
+.tt-consent-link:focus-visible {
+  outline: 2px solid var(--tt-brand-on-soft);
+  outline-offset: 2px;
+}
+
+.tt-consent-actions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+/*
+ * Keep page content clear of the notice: while it is on screen the body gets
+ * bottom padding equal to the notice's measured height plus its offset.
+ */
+body:has(.tt-consent) {
+  padding-bottom: calc(var(--tt-consent-space, 0px) + 24px);
+}
+
+@media (max-width: 600px) {
+  .tt-consent {
+    bottom: 8px;
+    width: calc(100% - 16px);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .tt-consent-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  body:has(.tt-consent) {
+    padding-bottom: calc(var(--tt-consent-space, 0px) + 16px);
+  }
+}

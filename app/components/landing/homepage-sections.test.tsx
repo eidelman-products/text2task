@@ -2,7 +2,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getMarketingPricing } from "@/lib/billing/marketing-pricing.server";
 
@@ -289,6 +289,50 @@ describe("Testimonials", () => {
     storiesMock.mockRejectedValueOnce(new Error("offline"));
     expect(await HomepageCustomerStoriesSection()).toBeNull();
     consoleError.mockRestore();
+  });
+});
+
+describe("Signed-in visitors", () => {
+  const SESSION_COOKIE = "sb-testproject-auth-token";
+
+  afterEach(() => {
+    document.cookie = `${SESSION_COOKIE}=; Max-Age=0; Path=/`;
+  });
+
+  it("swap the hero and closing signup CTAs for the workspace link", () => {
+    document.cookie = `${SESSION_COOKIE}=present; Path=/`;
+    render(
+      <>
+        <HomepageHero liveDemoEnabled freeActions={pricing.freeActions} />
+        <HomepageFinalCtaSection liveDemoEnabled freeActions={30} />
+      </>
+    );
+
+    const workspaceLinks = screen.getAllByRole("link", { name: "Go to your workspace" });
+    expect(workspaceLinks).toHaveLength(2);
+    for (const link of workspaceLinks) {
+      expect(link).toHaveAttribute("href", "/dashboard");
+    }
+    expect(screen.queryByRole("link", { name: "Create free workspace" })).toBeNull();
+    // The hero keeps one primary action (the demo); the workspace link stays secondary there.
+    expect(workspaceLinks[0]).toHaveClass("mk-btn-secondary");
+    expect(workspaceLinks[1]).toHaveClass("mk-btn-primary");
+  });
+
+  it("keeps the hero's primary workspace link when the live demo is off", () => {
+    document.cookie = `${SESSION_COOKIE}=present; Path=/`;
+    render(<HomepageHero freeActions={pricing.freeActions} />);
+
+    const link = screen.getByRole("link", { name: "Go to your workspace" });
+    expect(link).toHaveAttribute("href", "/dashboard");
+    expect(link).toHaveClass("mk-btn-primary");
+    expect(link.querySelector("svg")).not.toBeNull();
+  });
+
+  it("shows Create free workspace to signed-out visitors", () => {
+    render(<HomepageFinalCtaSection freeActions={30} />);
+    expect(screen.getByRole("link", { name: "Create free workspace" })).toHaveAttribute("href", "/signup");
+    expect(screen.queryByRole("link", { name: "Go to your workspace" })).toBeNull();
   });
 });
 
