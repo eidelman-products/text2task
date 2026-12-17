@@ -30,6 +30,7 @@ export const HOMEPAGE_DEMO_EXTRACT_PUBLIC_RESPONSE_CODES = [
   "review_ready",
   "challenge_failed",
   "rate_limited",
+  "demo_busy",
   "not_found",
   "trial_already_used",
   "temporarily_unavailable",

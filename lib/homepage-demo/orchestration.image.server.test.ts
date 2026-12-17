@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   verifyHomepageDemoChallenge: vi.fn(),
+  recordDemoUsage: vi.fn(),
   recordHomepageDemoChallengeFailure: vi.fn(),
   admitHomepageDemoTrial: vi.fn(),
   startHomepageDemoProcessing: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("@/lib/homepage-demo/admission-repository.server", () => ({
 
 vi.mock("@/lib/homepage-demo/processing-repository.server", () => ({
   startHomepageDemoProcessing: mocks.startHomepageDemoProcessing,
+  recordDemoUsage: mocks.recordDemoUsage,
   completeHomepageDemoProcessing: mocks.completeHomepageDemoProcessing,
   failHomepageDemoProcessing: mocks.failHomepageDemoProcessing,
 }));
@@ -150,6 +152,17 @@ describe("orchestrateHomepageDemoImageTrial", () => {
       mocks.completeHomepageDemoProcessing,
     ].map((mock) => mock.mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a! - b!));
+  });
+
+  it("records a provider receipt even on invalid output", async () => {
+    const usage = { model: "gpt-6.1-terra", input_tokens: 420, cached_input_tokens: 0, output_tokens: 8192 };
+    mocks.extractHomepageDemoImage.mockImplementationOnce((_image, _zone, provider) => {
+      provider.recordUsage(usage);
+      throw new HomepageDemoExtractionError("text_extraction_invalid_result");
+    });
+    await expect(run()).rejects.toBeInstanceOf(HomepageDemoExtractionError);
+    expect(mocks.recordDemoUsage).toHaveBeenCalledExactlyOnceWith("attempt-1", "image", usage);
+    expect(mocks.failHomepageDemoProcessing).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an invalid image before the challenge, admission or any AI call", async () => {

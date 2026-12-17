@@ -85,17 +85,19 @@ type LiveDemoStep =
 
 type LiveDemoInputType = "text" | "image";
 
+type DemoFailure = Exclude<LiveDemoErrorCode, "rate_limited" | "trial_already_used" | "demo_busy">;
+
 type LiveDemoState =
   | Readonly<{ status: "idle" }>
+  | Readonly<{ status: "signup"; busy: boolean }>
   | Readonly<{ status: "working"; step: LiveDemoStep }>
   | Readonly<{
       status: "draft_ready";
       draft: HomepageDemoPublicReviewDraft;
       publicToken: string;
-      inputType: LiveDemoInputType;
     }>
   | Readonly<{ status: "review_link"; publicToken: string }>
-  | Readonly<{ status: "error"; code: LiveDemoErrorCode }>;
+  | Readonly<{ status: "error"; code: DemoFailure; cloudflareCode?: string }>;
 
 type ClaimState = "idle" | "preparing" | "failed";
 
@@ -109,6 +111,7 @@ type LiveDemoErrorCode =
   | "processing_conflict"
   | "processing_failed"
   | "processing_cleanup_unavailable"
+  | "demo_busy"
   | "rate_limited"
   | "request_conflict"
   | "request_too_large"
@@ -202,7 +205,7 @@ export default function HomepageLiveDemoClient({
   }, []);
 
   useEffect(() => {
-    if (state.status !== "error") {
+    if (state.status !== "error" && state.status !== "signup") {
       return;
     }
 
@@ -215,7 +218,7 @@ export default function HomepageLiveDemoClient({
   }, [isTextError, state.status]);
 
   function clearErrorState(): void {
-    if (state.status === "error") {
+    if (state.status === "error" || state.status === "signup") {
       setState({ status: "idle" });
     }
   }
@@ -396,7 +399,6 @@ export default function HomepageLiveDemoClient({
               status: "draft_ready",
               draft,
               publicToken: bootstrap.publicToken,
-              inputType: runInput.kind,
             }
       );
     } catch (error) {
@@ -405,10 +407,18 @@ export default function HomepageLiveDemoClient({
       }
 
       if (mountedRef.current && runIdRef.current === runId) {
-        setState({
-          status: "error",
-          code: toLiveDemoErrorCode(error, runInput.kind),
-        });
+        const code = toLiveDemoErrorCode(error, runInput.kind);
+        if (code === "rate_limited" || code === "trial_already_used" || code === "demo_busy") {
+          setState({ status: "signup", busy: code === "demo_busy" });
+        } else {
+          setState({
+            status: "error",
+            code,
+            cloudflareCode: error instanceof HomepageDemoTurnstileClientError
+              ? error.cloudflareCode
+              : undefined,
+          });
+        }
       }
     } finally {
       if (runIdRef.current === runId) {
@@ -701,9 +711,6 @@ export default function HomepageLiveDemoClient({
 
   const statusCopy = state.status === "working" ? getWorkingCopy(state.step) : null;
   const errorCopy = state.status === "error" ? getErrorCopy(state.code) : null;
-  const showSignupInError =
-    state.status === "error" &&
-    (state.code === "trial_already_used" || state.code === "rate_limited");
 
   return (
     <section
@@ -852,12 +859,12 @@ export default function HomepageLiveDemoClient({
                 tabIndex={-1}
               >
                 <p className={styles.errorTitle}>{errorCopy.title}</p>
-                <p className={styles.errorText}>{errorCopy.body}</p>
-                {showSignupInError ? (
-                  <a className={styles.errorLink} href={SIGNUP_PATH}>
-                    Create free workspace
-                  </a>
-                ) : null}
+                <p className={styles.errorText}>
+                  {errorCopy.body}
+                  {state.status === "error" && state.cloudflareCode
+                    ? ` (Cloudflare error ${state.cloudflareCode})`
+                    : null}
+                </p>
               </div>
             ) : null}
 
@@ -894,10 +901,18 @@ export default function HomepageLiveDemoClient({
               2. Your project draft
             </h3>
 
-            {state.status === "draft_ready" ? (
+            {state.status === "signup" ? (
+              <div className={styles.resultMessage} role="status" ref={alertRef} tabIndex={-1}>
+                <p>{state.busy
+                  ? "The demo is busy right now. Create a free account to continue"
+                  : "You've used the free demo. Create a free account to get 30 AI actions."}</p>
+                <a className={styles.primaryButton} href={SIGNUP_PATH}>
+                  Create free workspace
+                </a>
+              </div>
+            ) : state.status === "draft_ready" ? (
               <DraftResult
                 draft={state.draft}
-                inputType={state.inputType}
                 claimState={claimState}
                 onCreateWorkspace={() =>
                   void handleCreateWorkspace(state.publicToken)
@@ -948,13 +963,11 @@ export default function HomepageLiveDemoClient({
 
 function DraftResult({
   draft,
-  inputType,
   claimState,
   onCreateWorkspace,
   onOpenReview,
 }: Readonly<{
   draft: HomepageDemoPublicReviewDraft;
-  inputType: LiveDemoInputType;
   claimState: ClaimState;
   onCreateWorkspace: () => void;
   onOpenReview: () => void;
@@ -964,9 +977,6 @@ function DraftResult({
   const hiddenTaskCount = tasks.length - shownTasks.length;
   const budget = formatBudget(draft);
   const deadline = draftDeadline(draft);
-  // Screenshot previews cannot be imported into a new workspace yet: the
-  // existing claim flow only accepts text trials.
-  const canClaim = inputType === "text";
 
   return (
     <div className={styles.draft}>
@@ -1019,43 +1029,29 @@ function DraftResult({
         ) : null}
       </ul>
       <div className={styles.draftFoot}>
-        {canClaim ? (
-          <>
-            <span className={styles.draftFootText}>
-              Like it? Save it to your own workspace.
-            </span>
-            <span className={styles.draftActions}>
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={onOpenReview}
-              >
-                Review and edit
-              </button>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                data-size="small"
-                disabled={claimState === "preparing"}
-                onClick={onCreateWorkspace}
-              >
-                {claimState === "preparing"
-                  ? "Opening sign up…"
-                  : "Create free workspace"}
-              </button>
-            </span>
-          </>
-        ) : (
-          <>
-            <span className={styles.draftFootText}>
-              Create a free workspace, then upload the screenshot again in New
-              request to save it.
-            </span>
-            <a className={styles.primaryButton} data-size="small" href={SIGNUP_PATH}>
-              Create free workspace
-            </a>
-          </>
-        )}
+        <span className={styles.draftFootText}>
+          Like it? Save it to your own workspace.
+        </span>
+        <span className={styles.draftActions}>
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={onOpenReview}
+          >
+            Review and edit
+          </button>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            data-size="small"
+            disabled={claimState === "preparing"}
+            onClick={onCreateWorkspace}
+          >
+            {claimState === "preparing"
+              ? "Opening sign up…"
+              : "Create free workspace"}
+          </button>
+        </span>
       </div>
       {claimState === "failed" ? (
         <p className={styles.draftError} role="alert">
@@ -1124,7 +1120,10 @@ function disposeTurnstileAdapter(
 function resetTurnstileAdapter(adapter: HomepageDemoTurnstileAdapter): void {
   try {
     adapter.reset();
-  } catch {
+  } catch (error) {
+    if (error instanceof HomepageDemoTurnstileClientError) {
+      throw error;
+    }
     throw new HomepageLiveDemoFlowError("temporarily_unavailable");
   }
 }
@@ -1212,8 +1211,9 @@ function mapPublicResponseCode(
     case "processing_cleanup_unavailable":
       return "processing_cleanup_unavailable";
 
+    case "demo_busy":
     case "rate_limited":
-      return "rate_limited";
+      return code;
 
     case "request_body_too_large":
     case "request_too_large":
@@ -1264,7 +1264,7 @@ function getWorkingCopy(step: LiveDemoStep): Readonly<{
   }
 }
 
-function getErrorCopy(code: LiveDemoErrorCode): Readonly<{
+function getErrorCopy(code: DemoFailure): Readonly<{
   body: string;
   title: string;
 }> {
@@ -1293,12 +1293,6 @@ function getErrorCopy(code: LiveDemoErrorCode): Readonly<{
       return {
         title: "Challenge verification failed",
         body: "Please try again to confirm this browser session.",
-      };
-    case "rate_limited":
-    case "trial_already_used":
-      return {
-        title: "Demo limit reached",
-        body: "Create a free account to keep going.",
       };
     case "expired":
       return {

@@ -353,16 +353,19 @@ describe("HomepageLiveDemoClient: text run", () => {
     expect(assignMock).not.toHaveBeenCalled();
   });
 
-  it.each(["trial_already_used", "rate_limited"] as const)(
+  it.each(["trial_already_used", "rate_limited", "demo_busy"] as const)(
     "shows the demo limit with a signup link on %s",
     async (code) => {
       routes["/api/homepage-demo/extract"] = () => jsonResponse({ code }, 429);
 
       await runDemo();
 
-      const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent("Demo limit reached");
-      expect(within(alert).getByRole("link", { name: "Create free workspace" })).toHaveAttribute(
+      const message = code === "demo_busy"
+        ? "The demo is busy right now. Create a free account to continue"
+        : "You've used the free demo. Create a free account to get 30 AI actions.";
+      await screen.findByText(message);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(within(screen.getByRole("status")).getByRole("link", { name: "Create free workspace" })).toHaveAttribute(
         "href",
         "/signup"
       );
@@ -451,19 +454,21 @@ describe("HomepageLiveDemoClient: screenshot input", () => {
     expect(turnstileMocks.adapter.execute).toHaveBeenCalledTimes(1);
   });
 
-  it("offers plain signup, not the text claim flow, after a screenshot run", async () => {
+  it("offers review and prepares the same claim after a screenshot run", async () => {
     const { user } = renderDemo({ imageUploadEnabled: true });
 
     await user.upload(screen.getByLabelText("Upload screenshot"), pngFile());
     await user.click(screen.getByRole("button", { name: "Preview my project" }));
     await screen.findByText(DRAFT.title);
 
-    expect(screen.getByRole("link", { name: "Create free workspace" })).toHaveAttribute(
-      "href",
-      "/signup"
-    );
-    expect(screen.queryByRole("button", { name: "Review and edit" })).toBeNull();
-    expect(getFetchCalls("/api/homepage-demo/claim/prepare")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Review and edit" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Create free workspace" }));
+    await waitFor(() => expect(assignMock).toHaveBeenCalledTimes(1));
+    expect(getFetchCalls("/api/homepage-demo/claim/prepare")).toHaveLength(1);
+    expect(JSON.parse(String(getRequestBody("/api/homepage-demo/claim/prepare")))).toEqual({
+      publicToken: VALID_PUBLIC_TOKEN,
+    });
+    expect(String(assignMock.mock.calls[0][0])).not.toContain(VALID_PUBLIC_TOKEN);
   });
 
   it("rejects unsupported file types before any request", async () => {

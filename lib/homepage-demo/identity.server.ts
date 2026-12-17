@@ -3,8 +3,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 
 import {
-  getHomepageDemoTrustedClientIpIdentity,
-  type HomepageDemoHeadersLike,
+  type HomepageDemoTrustedClientIpIdentity,
 } from "@/lib/homepage-demo/client-ip.server";
 import { HomepageDemoIdentityError } from "@/lib/homepage-demo/errors";
 import {
@@ -83,9 +82,8 @@ export function createHomepageDemoAnonymousIdentityTokens(): HomepageDemoAnonymo
 }
 
 export function createHomepageDemoIpIdentityDigest(
-  headers: HomepageDemoHeadersLike
+  clientIpIdentity: HomepageDemoTrustedClientIpIdentity
 ): HomepageDemoIpIdentityDigest {
-  const clientIpIdentity = getHomepageDemoTrustedClientIpIdentity(headers);
   const secret = getHomepageDemoIdentityHmacSecret();
   const digest = createHmac(IP_IDENTITY_HMAC_ALGORITHM, secret)
     .update(IP_IDENTITY_HMAC_DOMAIN)

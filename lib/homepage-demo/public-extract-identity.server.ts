@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getHomepageDemoTrustedClientIpIdentity } from "./client-ip.server";
+
 import {
   createHomepageDemoIpIdentityDigest,
   getHomepageDemoDeviceCookiePolicy,
@@ -52,7 +54,7 @@ export type HomepageDemoPublicExtractIdentityInput = Readonly<{
 
 export type HomepageDemoPublicExtractIdentityResult = Readonly<{
   identity: HomepageDemoTextTrialIdentity;
-  remoteIp: null;
+  remoteIp: string;
 }>;
 
 type BootstrapCookieTokenInput = Readonly<{
@@ -110,7 +112,8 @@ export function resolveHomepageDemoPublicExtractIdentity({
     const validatedSessionCookie = validateIdentityToken(sessionCookie);
     const validatedDeviceCookie = validateIdentityToken(deviceCookie);
     const validatedIdempotencyToken = validateIdentityToken(idempotencyToken);
-    const ipIdentityDigest = createHomepageDemoIpIdentityDigest(headers);
+    const clientIp = getHomepageDemoTrustedClientIpIdentity(headers);
+    const ipIdentityDigest = createHomepageDemoIpIdentityDigest(clientIp);
 
     return {
       identity: {
@@ -132,9 +135,8 @@ export function resolveHomepageDemoPublicExtractIdentity({
           "homepage-demo-idempotency"
         ),
       },
-      // Turnstile remoteip is optional. Raw IP forwarding is deferred until a
-      // separate exact raw-address contract exists beside the IP digest helper.
-      remoteIp: null,
+      // Only Siteverify gets the validated address. Admission uses the digest.
+      remoteIp: clientIp.remoteIp,
     };
   } catch (error) {
     throw toSanitizedIdentityError(error);

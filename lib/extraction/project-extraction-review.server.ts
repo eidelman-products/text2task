@@ -82,10 +82,14 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
   project: TextExtractedProjectMetadata | undefined,
   tasks: T[],
   timeZone?: string,
+  useBusinessDescription = false,
 ) {
   if (!tasks.length) return { tasks, project: undefined };
   const dateOf = (deadlineText: string) => resolveProjectUpdateDeadline({ deadlineText, timeZone }).deadline_date;
-  const client = clientDisplay(project?.client_name ?? "") || tasks.map(task => clientDisplay(task.client_name)).find(Boolean) || "";
+  const display = (name: string) => useBusinessDescription && /^unassigned$/i.test(name.trim()) ? "" : clientDisplay(name);
+  const business = source.match(businessType)?.[0];
+  const description = useBusinessDescription && business ? capitalize(business) : "";
+  const client = display(project?.client_name ?? "") || tasks.map(task => display(task.client_name)).find(Boolean) || description;
   const primary = cleanTitle(project?.primary_deliverable);
   const sourceKey = significant(source);
   const primaryKey = significant(primary ?? "");
@@ -93,7 +97,6 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     (" " + sourceKey + " ").includes(" " + primaryKey + " ") ||
     tasks.some(task => (" " + significant(task.task_title) + " ").includes(" " + primaryKey + " "))
   );
-  const business = source.match(businessType)?.[0];
   const generic = business && (!client || client.toLowerCase() === business.toLowerCase()) &&
     business === business.toLowerCase();
   const deliverable = grounded && primary ? primary : cleanTitle(project?.title) || cleanTitle(tasks[0].task_title) || "Project";
@@ -147,7 +150,7 @@ export function normalizeProjectExtraction<T extends { client_name: string; task
     if (evidence.length) sources.push({ task_index, quotes: quotesOf(evidence),
       ...(ambiguous ? { choices: choicesOf(evidence) } : {}) });
     if (taskDates.size > 1) reviewQuotes.push(...entries.map(({ quote }) => quote));
-    return { ...task, client_name: clientDisplay(task.client_name), deadline_text: taskDates.size === 1 ? entries[0].date : "" };
+    return { ...task, client_name: display(task.client_name) || (useBusinessDescription ? client : ""), deadline_text: taskDates.size === 1 ? entries[0].date : "" };
   });
   const projectEntries = dates.project ? [dates.project] : projectQuestions;
   const confirmProject = !dates.project || relativeReview(dates.project.quote);

@@ -1,8 +1,9 @@
 "use client";
 
+import { HOMEPAGE_DEMO_CHALLENGE_ACTION } from "@/lib/homepage-demo/challenge";
+
 const TURNSTILE_SCRIPT_URL =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-const HOMEPAGE_DEMO_TURNSTILE_ACTION = "homepage_demo_extract";
 const DEFAULT_SCRIPT_LOAD_TIMEOUT_MS = 10_000;
 const DEFAULT_EXECUTION_TIMEOUT_MS = 120_000;
 
@@ -23,11 +24,17 @@ export type HomepageDemoTurnstileClientErrorCode =
 
 export class HomepageDemoTurnstileClientError extends Error {
   readonly code: HomepageDemoTurnstileClientErrorCode;
+  readonly cloudflareCode?: string;
 
-  constructor(code: HomepageDemoTurnstileClientErrorCode) {
+  constructor(code: HomepageDemoTurnstileClientErrorCode, providerCode?: unknown) {
     super("Homepage Demo challenge is unavailable.");
     this.name = "HomepageDemoTurnstileClientError";
     this.code = code;
+    // Only expose six-digit widget errors, never arbitrary callback data.
+    const value = typeof providerCode === "number" ? String(providerCode) : providerCode;
+    if (typeof value === "string" && /^[0-9]{6}$/.test(value)) {
+      this.cloudflareCode = value;
+    }
   }
 }
 
@@ -48,9 +55,11 @@ type TurnstileWidgetId = string;
 
 type TurnstileRenderOptions = Readonly<{
   sitekey: string;
-  action: typeof HOMEPAGE_DEMO_TURNSTILE_ACTION;
+  action: typeof HOMEPAGE_DEMO_CHALLENGE_ACTION;
   execution: "execute";
-  appearance: "interaction-only";
+  appearance: "always";
+  size: "flexible" | "compact";
+  "before-interactive-callback": () => void;
   "response-field": false;
   retry: "never";
   "refresh-expired": "never";
@@ -88,7 +97,7 @@ type WidgetGenerationContext = {
   currentExecutionId: number | null;
   executionConsumed: boolean;
   pendingExecution: PendingExecution | null;
-  renderFailure: HomepageDemoTurnstileClientErrorCode | null;
+  renderFailure: HomepageDemoTurnstileClientError | null;
   status: WidgetGenerationStatus;
   widgetId: TurnstileWidgetId | null;
 };
@@ -232,7 +241,9 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
     }
 
     if (context.executionConsumed) {
-      return Promise.reject(new HomepageDemoTurnstileClientError("execution_failed"));
+      return Promise.reject(
+        context.renderFailure ?? new HomepageDemoTurnstileClientError("execution_failed")
+      );
     }
 
     if (!this.#isReadyContext(context)) {
@@ -352,38 +363,42 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
     try {
       widgetId = api.render(this.container, {
         sitekey: this.siteKey,
-        action: HOMEPAGE_DEMO_TURNSTILE_ACTION,
+        action: HOMEPAGE_DEMO_CHALLENGE_ACTION,
         execution: "execute",
-        appearance: "interaction-only",
+        appearance: "always",
+        // Flexible Turnstile widgets need at least 300px of usable form width.
+        size: this.container.clientWidth < 300 ? "compact" : "flexible",
+        "before-interactive-callback": () => {
+          if (this.#getExactPendingExecution(context) !== null) {
+            this.container.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        },
         "response-field": false,
         retry: "never",
         "refresh-expired": "never",
         "refresh-timeout": "never",
         callback: (token) => this.#handleSuccess(context, token),
-        "error-callback": (_errorCode?: unknown) => {
-          void _errorCode;
-          return this.#handleError(context);
-        },
+        "error-callback": (code) => this.#handleError(context, code),
         "expired-callback": () => this.#handleExpiry(context),
         "timeout-callback": () => this.#handleTimeout(context),
       });
     } catch {
       this.#clearActiveContext(context);
       context.status = "removed";
-      throw new HomepageDemoTurnstileClientError("render_failed");
+      throw context.renderFailure ?? new HomepageDemoTurnstileClientError("render_failed");
     }
 
     if (!isValidWidgetId(widgetId)) {
       this.#clearActiveContext(context);
       context.status = "removed";
-      throw new HomepageDemoTurnstileClientError("render_failed");
+      throw context.renderFailure ?? new HomepageDemoTurnstileClientError("render_failed");
     }
 
     context.widgetId = widgetId;
 
     if (context.renderFailure !== null) {
       this.#removeContextWidget(context);
-      throw new HomepageDemoTurnstileClientError(context.renderFailure);
+      throw context.renderFailure;
     }
 
     context.status = "ready";
@@ -417,8 +432,8 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
     this.#resolveExactPendingExecution(context, pendingExecution, token);
   }
 
-  #handleError(context: WidgetGenerationContext): true {
-    if (this.#recordRenderCallbackFailure(context)) {
+  #handleError(context: WidgetGenerationContext, code: unknown): true {
+    if (this.#recordRenderCallbackFailure(context, code)) {
       return true;
     }
 
@@ -428,9 +443,14 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
       this.#rejectExactPendingExecution(
         context,
         pendingExecution,
-        "challenge_error"
+        "challenge_error",
+        code
       );
     } else {
+      // A render callback can run before the caller resumes to execute().
+      if (this.activeContext === context && context.status === "ready") {
+        context.renderFailure = new HomepageDemoTurnstileClientError("challenge_error", code);
+      }
       this.#markCallbackOnlyTerminal(context);
     }
 
@@ -571,7 +591,8 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
   #rejectExactPendingExecution(
     context: WidgetGenerationContext,
     pendingExecution: PendingExecution,
-    code: HomepageDemoTurnstileClientErrorCode
+    code: HomepageDemoTurnstileClientErrorCode,
+    providerCode?: unknown
   ): void {
     if (!this.#isCurrentPendingExecution(context, pendingExecution)) {
       return;
@@ -580,7 +601,7 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
     const reject = pendingExecution.reject;
 
     this.#markContextTerminal(context, pendingExecution);
-    reject(new HomepageDemoTurnstileClientError(code));
+    reject(new HomepageDemoTurnstileClientError(code, providerCode));
   }
 
   #rejectOwnedPendingExecution(
@@ -642,14 +663,17 @@ class BrowserHomepageDemoTurnstileAdapter implements HomepageDemoTurnstileAdapte
     context.status = "terminal";
   }
 
-  #recordRenderCallbackFailure(context: WidgetGenerationContext): boolean {
+  #recordRenderCallbackFailure(
+    context: WidgetGenerationContext,
+    providerCode?: unknown
+  ): boolean {
     if (this.activeContext !== context || context.status !== "rendering") {
       return false;
     }
 
     context.callbackDuringRender = true;
     context.executionConsumed = true;
-    context.renderFailure = "render_failed";
+    context.renderFailure ??= new HomepageDemoTurnstileClientError("render_failed", providerCode);
 
     return true;
   }

@@ -105,6 +105,7 @@ type NotAdmittedDecision = Extract<
 type ExtractResponseCode =
   | "review_ready"
   | "challenge_failed"
+  | "demo_busy"
   | "rate_limited"
   | "not_found"
   | "trial_already_used"
@@ -445,7 +446,7 @@ function mapAdmissionDecision(
 
     case "capacity_unavailable":
     case "budget_unavailable":
-      return createJsonResponse({ code: "temporarily_unavailable" }, 503);
+      return createJsonResponse({ code: "demo_busy" }, 503);
 
     case "processing_failed":
       return createJsonResponse({ code: "processing_failed" }, 409);

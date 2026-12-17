@@ -319,11 +319,13 @@
 }
 
 .challengeMount {
-  min-height: 0;
+  width: 100%;
+  min-width: 0;
 }
 
+/* Keep the mount measurable before Turnstile inserts its first child. */
 .challengeMount:empty {
-  display: none;
+  margin-bottom: -14px;
 }
 
 .error {

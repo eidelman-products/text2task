@@ -1,5 +1,7 @@
 import "server-only";
 
+import { matchesDemoDraft } from "./draft-version";
+
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -10,8 +12,6 @@ import { isHomepageDemoJsonObject } from "@/lib/homepage-demo/json-validation";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const SHA_256_HASH_PATTERN = /^[0-9a-f]{64}$/;
-const HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION = "homepage-demo-draft-v1";
-const HOMEPAGE_DEMO_TEXT_ENGINE_VERSION = "text-extraction-v1";
 
 export type HomepageDemoClaimPreparationCode =
   | "claim_prepared"
@@ -782,15 +782,13 @@ function isEligibleReviewDraft({
   return (
     trial.public_token_hash.length === 64 &&
     trial.session_token_hash.length === 64 &&
-    trial.input_type === "text" &&
     trial.status === "review_ready" &&
     trial.risk_state === "allowed" &&
     trial.claimed_by_user_id === null &&
     trial.claimed_at === null &&
     draft.trial_id === trial.id &&
     draft.status === "ready" &&
-    draft.schema_version === HOMEPAGE_DEMO_TEXT_SCHEMA_VERSION &&
-    draft.engine_version === HOMEPAGE_DEMO_TEXT_ENGINE_VERSION &&
+    matchesDemoDraft(trial.input_type, draft.schema_version, draft.engine_version) &&
     draft.claimed_by_user_id === null &&
     draft.claimed_at === null &&
     isHomepageDemoJsonObject(draft.normalized_result)

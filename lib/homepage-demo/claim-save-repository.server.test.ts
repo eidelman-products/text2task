@@ -153,6 +153,26 @@ beforeEach(() => {
 });
 
 describe("loadHomepageDemoClaimSaveSource - pending-auth continuation", () => {
+  it.each([
+    ["image", "image-extraction-v1", "image", "pending"],
+    ["image", "text-extraction-v1", "image", "claim_unavailable"],
+    ["image", "image-extraction-v1", "text", "claim_unavailable"],
+    ["text", "text-extraction-v1", "image", "claim_unavailable"],
+    ["other", "image-extraction-v1", "image", "claim_unavailable"],
+  ])("binds %s to its engine %s and task source %s", async (input_type, engine_version, source, kind) => {
+    const task = { ...buildDraft().normalized_result.tasks[0], source, task_title: "Edited" };
+    mockTables({
+      claim: buildClaim(),
+      trial: buildTrial({ input_type }),
+      draft: buildDraft({ engine_version, edited_result: { tasks: [task] } }),
+    });
+    const result = await loadHomepageDemoClaimSaveSource({ claimTokenHash: CLAIM_TOKEN_HASH });
+    expect(result.kind).toBe(kind);
+    if (kind === "pending") expect(result).toMatchObject({ projectGroup: {
+      title: "Edited", tasks: [{ task_title: "Edited", source: "Homepage Demo" }],
+    } });
+  });
+
   it("loads the draft when only a valid continuation token remains after original expiries", async () => {
     mockTables({
       claim: buildClaim({

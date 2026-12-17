@@ -1,3 +1,5 @@
+import { extractProjectFromText } from "@/lib/extraction/text-extraction.server";
+import { extractProjectFromImage } from "@/lib/extraction/image-extraction.server";
 import { createHomepageDemoPublicReviewPayload } from "./review-payload.server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -171,4 +173,42 @@ it("keeps a Friday suggestion when the date has no matching task", async () => {
   const draft = await extractReview("Please finish by Friday. Add photos and update prices.", ["Add photos", "Update prices"]);
   expect(draft).toMatchObject({ deadlineText: "by Friday", deadlineDate: "2026-12-18" });
   expect(JSON.stringify(draft)).not.toContain("Please finish");
+});
+
+it("caps both demo inputs only and forwards the provider receipt before validation", async () => {
+  const recordUsage = vi.fn();
+  const provider = { signal: new AbortController().signal, recordUsage };
+  createResponse.mockResolvedValue({
+    output_text: "truncated", model: "gpt-6.1-terra",
+    usage: { input_tokens: 500, input_tokens_details: { cached_tokens: 100 }, output_tokens: 8192 },
+  });
+  await expect(extractHomepageDemoText(REQUEST, undefined, provider)).rejects.toThrow();
+  await expect(extractHomepageDemoImage(IMAGE, undefined, provider)).rejects.toThrow();
+  expect(recordUsage).toHaveBeenCalledTimes(2);
+  expect(recordUsage).toHaveBeenCalledWith({
+    model: "gpt-6.1-terra", input_tokens: 500, cached_input_tokens: 100, output_tokens: 8192,
+  });
+  createResponse.mockResolvedValue({ output_text: '{"tasks":[]}' });
+  await extractProjectFromText({ input: REQUEST });
+  await extractProjectFromImage({ dataUrl: "data:image/png;base64,AA==" });
+  expect(createResponse.mock.calls.map(([options]) => options.max_output_tokens))
+    .toEqual([8192, 8192, undefined, undefined]);
+});
+
+it("uses the same descriptive client and title for an unnamed business in text and screenshot", async () => {
+  const input = "Please make a website for my pizzeria.";
+  for (const source of ["image", "text"]) {
+    const client_name = source === "image" ? "Unassigned" : "pizzeria";
+    createResponse.mockResolvedValue({ output_text: JSON.stringify({
+      project: { primary_deliverable: "Website", client_name },
+      tasks: [{ ...TASK, raw_input: "", client_name, source, task_title: "Build a website" }],
+      ...(source === "image" ? { raw_input: input } : {}),
+    }) });
+    const { normalizedResult } = source === "image"
+      ? await extractHomepageDemoImage(IMAGE) : await extractHomepageDemoText(input);
+    expect(normalizedResult).toMatchObject({
+      project: { client_name: "Pizzeria", title: "Pizzeria website" },
+      tasks: [{ client_name: "Pizzeria", raw_input: input }],
+    });
+  }
 });

@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { AiProviderContext, AiProviderUsage } from "@/lib/ai/provider-usage.server";
+
 import {
   admitHomepageDemoTrial,
   recordHomepageDemoChallengeFailure,
@@ -27,6 +29,7 @@ import {
   completeHomepageDemoProcessing,
   failHomepageDemoProcessing,
   startHomepageDemoProcessing,
+  recordDemoUsage,
 } from "@/lib/homepage-demo/processing-repository.server";
 import { createHomepageDemoCapacityLeaseToken } from "@/lib/homepage-demo/tokens.server";
 import type {
@@ -118,7 +121,7 @@ export type HomepageDemoTextTrialOrchestrationResult =
 
 type HomepageDemoTrialWorkload = Readonly<{
   inputType: HomepageDemoTrialInputType;
-  extract: () => Promise<HomepageDemoTextExtractionArtifact>;
+  extract: (provider: AiProviderContext) => Promise<HomepageDemoTextExtractionArtifact>;
 }>;
 
 type TrialOrchestrationInput = Readonly<{
@@ -148,7 +151,7 @@ export async function orchestrateHomepageDemoTextTrial(
 
     return await orchestrateHomepageDemoTrialInternal(input, {
       inputType: "text",
-      extract: () => extractHomepageDemoText(validatedText, input.timeZone),
+      extract: (provider) => extractHomepageDemoText(validatedText, input.timeZone, provider),
     });
   } catch (error) {
     throw toSanitizedOrchestrationError(error);
@@ -171,7 +174,7 @@ export async function orchestrateHomepageDemoImageTrial(
 
     return await orchestrateHomepageDemoTrialInternal(input, {
       inputType: "image",
-      extract: () => extractHomepageDemoImage(validatedImage, input.timeZone),
+      extract: (provider) => extractHomepageDemoImage(validatedImage, input.timeZone, provider),
     });
   } catch (error) {
     throw toSanitizedOrchestrationError(error);
@@ -255,7 +258,16 @@ async function processAdmittedTrial({
   let extractionArtifact: HomepageDemoTextExtractionArtifact;
 
   try {
-    extractionArtifact = await workload.extract();
+    let receipt: AiProviderUsage | undefined;
+    try {
+      extractionArtifact = await workload.extract({
+        signal: new AbortController().signal,
+        recordUsage: (usage) => { receipt = usage; },
+      });
+    } finally {
+      // Billable responses include invalid JSON and truncated outputs.
+      if (receipt) await recordDemoUsage(attemptId, workload.inputType, receipt);
+    }
   } catch (error) {
     await failAdmittedAttemptOrThrowCleanupError({
       attemptId,
