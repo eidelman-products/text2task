@@ -97,7 +97,7 @@ type LiveDemoState =
       publicToken: string;
     }>
   | Readonly<{ status: "review_link"; publicToken: string }>
-  | Readonly<{ status: "error"; code: DemoFailure }>;
+  | Readonly<{ status: "error"; code: DemoFailure; cloudflareCode?: string }>;
 
 type ClaimState = "idle" | "preparing" | "failed";
 
@@ -411,7 +411,13 @@ export default function HomepageLiveDemoClient({
         if (code === "rate_limited" || code === "trial_already_used" || code === "demo_busy") {
           setState({ status: "signup", busy: code === "demo_busy" });
         } else {
-          setState({ status: "error", code });
+          setState({
+            status: "error",
+            code,
+            cloudflareCode: error instanceof HomepageDemoTurnstileClientError
+              ? error.cloudflareCode
+              : undefined,
+          });
         }
       }
     } finally {
@@ -853,7 +859,12 @@ export default function HomepageLiveDemoClient({
                 tabIndex={-1}
               >
                 <p className={styles.errorTitle}>{errorCopy.title}</p>
-                <p className={styles.errorText}>{errorCopy.body}</p>
+                <p className={styles.errorText}>
+                  {errorCopy.body}
+                  {state.status === "error" && state.cloudflareCode
+                    ? ` (Cloudflare error ${state.cloudflareCode})`
+                    : null}
+                </p>
               </div>
             ) : null}
 
@@ -1109,7 +1120,10 @@ function disposeTurnstileAdapter(
 function resetTurnstileAdapter(adapter: HomepageDemoTurnstileAdapter): void {
   try {
     adapter.reset();
-  } catch {
+  } catch (error) {
+    if (error instanceof HomepageDemoTurnstileClientError) {
+      throw error;
+    }
     throw new HomepageLiveDemoFlowError("temporarily_unavailable");
   }
 }
