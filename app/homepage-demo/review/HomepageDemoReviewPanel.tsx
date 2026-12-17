@@ -96,7 +96,7 @@ export default function HomepageDemoReviewPanel({ draft, minutes, actions }: Pro
             ].map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd dir="auto">{value ?? <span className={styles.missing}>Not in the message</span>}</dd>
+                <dd dir="auto">{value ?? missing}</dd>
               </div>
             ))}
             {draft.clientNotes && <div className={styles.notes}><dt>Notes</dt><dd dir="auto">{draft.clientNotes}</dd></div>}

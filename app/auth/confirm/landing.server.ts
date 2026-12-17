@@ -30,21 +30,23 @@ function page(content: string, script = "") {
   ${script}
 })();</script>
 <style nonce="${nonce}">
-*{box-sizing:border-box}
-body{margin:0;min-height:100svh;padding:24px;display:grid;place-items:center;color:#041835;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
-  background:radial-gradient(circle at 50% 0%,rgba(219,234,254,.92),transparent 36%),radial-gradient(circle at 12% 18%,rgba(226,232,240,.72),transparent 28%),linear-gradient(135deg,#f8fbff,#eef5ff 48%,white)}
-main{display:grid;gap:20px;width:100%;max-width:444px;padding:34px 30px;border:1px solid rgba(203,213,225,.82);border-radius:28px;
-  background:rgba(255,255,255,.95);box-shadow:0 28px 90px rgba(15,23,42,.13);text-align:center;overflow-wrap:anywhere}
-img{width:164px;max-width:100%;height:auto;justify-self:center}
-.account{display:block;margin-top:12px;font-size:16px;line-height:1.4;letter-spacing:normal;font-weight:600;overflow-wrap:anywhere}
-h1,p{margin:0}h1{font-size:clamp(28px,4.8vw,34px);font-weight:850;line-height:1.06;letter-spacing:-.04em}
-p{color:#5F6C84;font-size:15px;line-height:1.65}h1+p{margin-top:10px}
-a{color:#006DF5;font-size:14px;font-weight:650;text-underline-offset:3px}
-button{appearance:none;width:100%;min-height:52px;padding:12px;border:0;border-radius:14px;background:#006DF5;color:white;
-  font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 8px 20px rgba(0,109,245,.18)}
-button:disabled{opacity:.72;cursor:wait;box-shadow:none}
-button:focus-visible,a:focus-visible{outline:3px solid #041835;outline-offset:3px}
-@media(max-width:640px){body{padding:16px}main{border-radius:24px;padding:28px 22px;gap:18px}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100svh;padding:48px 24px 40px;display:grid;justify-items:center;align-content:start;background:#F7F8FB;color:#041835;
+  font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{display:grid;gap:18px;width:100%;max-width:420px;padding:28px;border:1px solid #E4E8F0;border-radius:10px;background:#fff;
+  text-align:center;overflow-wrap:anywhere}
+img{width:140px;max-width:100%;height:auto;justify-self:center}
+.account{display:block;margin-top:8px;font:600 15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+h1,p{margin:0}h1{font:700 24px/1.25 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+p{color:#3B4A63;font-size:14px}h1+p{margin-top:6px}
+form,#choices{display:grid}
+button,#choices a,main>a{appearance:none;display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:8px 14px;
+  border:1px solid transparent;border-radius:8px;font:600 14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+button{background:#006DF5;color:#fff}button:not(:disabled):hover{background:#005FE0}
+button:disabled{background:#EEF1F6;color:#5F6C84;cursor:wait}
+#choices a,main>a{border-color:#7D889B;background:#fff;color:#041835;text-decoration:none}:is(#choices,main)>a:hover{background:#F7F8FB}
+button:focus-visible,a:focus-visible{outline:2px solid #0059D1;outline-offset:2px}
+@media(max-width:480px){body{padding:24px 16px 32px}main{padding:20px;gap:16px}h1{font-size:22px}}
 </style></head><body><main><img src="/text2task-logo.png" width="164" alt="Text2Task">${content}</main></body></html>`, {
     headers: { "Content-Type": "text/html; charset=utf-8" },
   }), nonce);

@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
+
+import { AuthCard, AuthNotice } from "@/app/components/auth/auth-shell";
+import { Dialog } from "@/app/components/ui/dialog";
+import { Button } from "@/app/components/ui/primitives";
 
 import { HOMEPAGE_DEMO_CLAIM_LOGIN_PATH } from "@/lib/auth/homepage-demo-auth-intent";
 import { readHomepageDemoClientJsonResponse } from "@/lib/homepage-demo/client-response-reader";
@@ -12,6 +16,7 @@ const CLAIM_SAVE_ANYWAY_ENDPOINT =
   "/api/homepage-demo/claim/save-anyway" as const;
 const DASHBOARD_DESTINATION = "/dashboard" as const;
 const CLAIM_RESPONSE_MAX_BYTES = 16 * 1024;
+const HEADING_ID = "homepage-demo-claim-continuation-heading";
 
 type DuplicateNotice = "default" | "confirm_again" | "save_failed";
 type FailedClaimOperation = "normal_save" | "save_anyway";
@@ -255,6 +260,14 @@ export default function HomepageDemoClaimContinuationClient({
     setState({ status: "duplicate_detected", notice: "save_failed" });
   }, []);
 
+  const returnToReview = useCallback(() => {
+    if (requestInFlightRef.current) {
+      return;
+    }
+
+    setState({ status: "review" });
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -264,39 +277,112 @@ export default function HomepageDemoClaimContinuationClient({
     };
   }, []);
 
-  if (state.status === "review") {
+  if (state.status === "review" || state.status === "duplicate_detected") {
     return (
-      <section style={cardStyle}>
-        <div style={contentStyle}>
-          <h1 style={titleStyle}>You&apos;re signed in as</h1>
-          <bdi style={{ fontSize: 16, fontWeight: 600, overflowWrap: "anywhere", maxWidth: "100%" }}>{email}</bdi>
-          {hasDraft ? (
-            <>
-              <p style={bodyStyle}>Save the project from this browser to this account? If this is the wrong account, sign out from the dashboard first.</p>
-              <button type="button" style={primaryButtonStyle} onClick={attemptClaimSave}>Save my project</button>
-            </>
-          ) : (
-            <p style={bodyStyle}>Email confirmed. Your project hasn&apos;t been saved here. Go back to the window where you created it and sign in there to finish saving.</p>
-          )}
-          <Link href="/dashboard" style={primaryLinkStyle}>Go to dashboard</Link>
-        </div>
-      </section>
+      <>
+        <ClaimReview email={email} hasDraft={hasDraft} onSave={attemptClaimSave} />
+        {state.status === "duplicate_detected" && (
+          <Dialog
+            open
+            onClose={returnToReview}
+            closeLabel="Close duplicate warning"
+            title="A similar project was found"
+            description="Text2Task found a potentially similar project in your account. You can return to your dashboard or save another copy."
+            footer={
+              <>
+                <Button variant="secondary" onClick={goToDashboard}>
+                  Go to dashboard
+                </Button>
+                <Button onClick={attemptSaveAnyway}>Save anyway</Button>
+              </>
+            }
+          >
+            {renderDuplicateNotice(state.notice)}
+          </Dialog>
+        )}
+      </>
     );
   }
 
   return (
-    <section
-      style={cardStyle}
-      aria-labelledby="homepage-demo-claim-continuation-heading"
+    <ClaimContinuationStatus
+      state={state}
+      onRetry={attemptClaimSave}
+      onBackToConfirmation={returnToDuplicateConfirmation}
+      retryDisabled={state.status === "claiming" || state.status === "saving_anyway"}
+    />
+  );
+}
+
+function ClaimReview({
+  email,
+  hasDraft,
+  onSave,
+}: {
+  email: string;
+  hasDraft: boolean;
+  onSave: () => void;
+}) {
+  const account = (
+    <div>
+      <p className="tt-auth-small">Signed in as</p>
+      <bdi className="tt-auth-account" style={{ overflowWrap: "anywhere" }}>{email}</bdi>
+    </div>
+  );
+
+  if (!hasDraft) {
+    return (
+      <AuthCard
+        title="Email confirmed"
+        lead="Your project hasn't been saved here. Go back to the window where you created it and log in there to finish saving."
+      >
+        {account}
+        <Link href="/dashboard" className="tt-button tt-focus" data-variant="primary" data-size="lg">
+          Go to dashboard
+        </Link>
+      </AuthCard>
+    );
+  }
+
+  return (
+    <AuthCard
+      title="Save your demo project"
+      lead="Save the project from this browser to this account."
     >
-      <ClaimContinuationStatus
-        state={state}
-        onRetry={attemptClaimSave}
-        onSaveAnyway={attemptSaveAnyway}
-        onBackToConfirmation={returnToDuplicateConfirmation}
-        onGoToDashboard={goToDashboard}
-        retryDisabled={state.status === "claiming" || state.status === "saving_anyway"}
-      />
+      <div className="tt-auth-actions">
+        {account}
+        <Button size="lg" onClick={onSave}>Save to my workspace</Button>
+        <Link href="/dashboard" className="tt-button tt-focus" data-variant="text" data-size="lg">
+          Go to dashboard
+        </Link>
+      </div>
+      <p className="tt-auth-small">
+        Wrong account? Go to the dashboard and sign out first.
+      </p>
+    </AuthCard>
+  );
+}
+
+function ClaimProgress({ title, body }: { title: string; body: string }) {
+  return (
+    <section className="tt-auth-card" aria-labelledby={HEADING_ID}>
+      <div role="status" aria-live="polite" className="tt-auth-header">
+        <span className="tt-spinner" aria-hidden="true" style={{ color: "var(--tt-brand)", fontSize: 20 }} />
+        <h1 id={HEADING_ID} className="tt-heading">{title}</h1>
+        <p>{body}</p>
+      </div>
+    </section>
+  );
+}
+
+function ClaimProblem({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+  return (
+    <section className="tt-auth-card" aria-labelledby={HEADING_ID}>
+      <div role="alert" className="tt-auth-header">
+        <h1 id={HEADING_ID} className="tt-heading">{title}</h1>
+        <p>{body}</p>
+      </div>
+      <div className="tt-auth-actions">{children}</div>
     </section>
   );
 }
@@ -304,163 +390,69 @@ export default function HomepageDemoClaimContinuationClient({
 function ClaimContinuationStatus({
   state,
   onRetry,
-  onSaveAnyway,
   onBackToConfirmation,
-  onGoToDashboard,
   retryDisabled,
 }: {
-  state: ClaimContinuationState;
+  state: Exclude<ClaimContinuationState, Readonly<{ status: "review" | "duplicate_detected" }>>;
   onRetry: () => void;
-  onSaveAnyway: () => void;
   onBackToConfirmation: () => void;
-  onGoToDashboard: () => void;
   retryDisabled: boolean;
 }) {
   switch (state.status) {
     case "claiming":
       return (
-        <div role="status" aria-live="polite" style={contentStyle}>
-          <p style={kickerStyle}>Text2Task</p>
-          <h1
-            id="homepage-demo-claim-continuation-heading"
-            style={titleStyle}
-          >
-            Saving your project...
-          </h1>
-          <p style={bodyStyle}>
-            We are saving your prepared project to your workspace.
-          </p>
-        </div>
+        <ClaimProgress
+          title="Saving your project..."
+          body="We are saving your prepared project to your workspace."
+        />
       );
     case "saving_anyway":
       return (
-        <div role="status" aria-live="polite" style={contentStyle}>
-          <p style={kickerStyle}>Text2Task</p>
-          <h1
-            id="homepage-demo-claim-continuation-heading"
-            style={titleStyle}
-          >
-            Saving another copy...
-          </h1>
-          <p style={bodyStyle}>
-            We are saving this prepared project to your workspace.
-          </p>
-        </div>
-      );
-    case "duplicate_detected":
-      return (
-        <div role="alert" style={contentStyle}>
-          <p style={kickerStyle}>Review needed</p>
-          <h1
-            id="homepage-demo-claim-continuation-heading"
-            style={titleStyle}
-          >
-            A similar project was found
-          </h1>
-          <p style={bodyStyle}>
-            Text2Task found a potentially similar project in your account.
-            You can return to your dashboard or save another copy.
-          </p>
-          {renderDuplicateNotice(state.notice)}
-          <div style={actionsStyle}>
-            <button
-              type="button"
-              onClick={onSaveAnyway}
-              disabled={retryDisabled}
-              style={primaryButtonStyle}
-            >
-              Save anyway
-            </button>
-            <button
-              type="button"
-              onClick={onGoToDashboard}
-              disabled={retryDisabled}
-              style={secondaryButtonStyle}
-            >
-              Go to dashboard
-            </button>
-          </div>
-        </div>
+        <ClaimProgress
+          title="Saving another copy..."
+          body="We are saving this prepared project to your workspace."
+        />
       );
     case "expired":
-      return (
-        <div role="alert" style={contentStyle}>
-          <p style={kickerStyle}>Preview expired</p>
-          <h1
-            id="homepage-demo-claim-continuation-heading"
-            style={titleStyle}
-          >
-            This project preview has expired.
-          </h1>
-          <p style={bodyStyle}>
-            Check your dashboard for a previous save. If it isn’t there, return to the homepage to create a new preview.
-          </p>
-          <Link href="/" style={primaryLinkStyle}>
-            Return to homepage
-          </Link>
-        </div>
-      );
     case "claim_unavailable":
       return (
-        <div role="alert" style={contentStyle}>
-          <p style={kickerStyle}>Preview unavailable</p>
-          <h1
-            id="homepage-demo-claim-continuation-heading"
-            style={titleStyle}
-          >
-            This project preview is no longer available.
-          </h1>
-          <p style={bodyStyle}>
-            Check your dashboard for a previous save. If it isn’t there, return to the homepage to create a new preview.
-          </p>
-          <Link href="/" style={primaryLinkStyle}>
+        <ClaimProblem
+          title={state.status === "expired"
+            ? "This project preview has expired."
+            : "This project preview is no longer available."}
+          body="Check your dashboard for a previous save. If it isn’t there, return to the homepage to create a new preview."
+        >
+          <Link href="/" className="tt-button tt-focus" data-variant="primary" data-size="lg">
             Return to homepage
           </Link>
-        </div>
+          <Link href="/dashboard" className="tt-button tt-focus" data-variant="text" data-size="lg">
+            Go to dashboard
+          </Link>
+        </ClaimProblem>
       );
     case "temporarily_unavailable":
       if (state.failedOperation === "save_anyway") {
         return (
-          <div role="alert" style={contentStyle}>
-            <p style={kickerStyle}>Try again</p>
-            <h1
-              id="homepage-demo-claim-continuation-heading"
-              style={titleStyle}
-            >
-              We couldn&apos;t save another copy right now.
-            </h1>
-            <p style={bodyStyle}>Please try again.</p>
-            <button
-              type="button"
-              onClick={onBackToConfirmation}
-              disabled={retryDisabled}
-              style={primaryButtonStyle}
-            >
+          <ClaimProblem
+            title="We couldn't save another copy right now."
+            body="Please try again."
+          >
+            <Button size="lg" onClick={onBackToConfirmation} disabled={retryDisabled}>
               Back to confirmation
-            </button>
-          </div>
+            </Button>
+          </ClaimProblem>
         );
       }
 
       return (
-        <div role="alert" style={contentStyle}>
-          <p style={kickerStyle}>Try again</p>
-          <h1
-            id="homepage-demo-claim-continuation-heading"
-            style={titleStyle}
-          >
-            We couldn&apos;t save your project right now.
-          </h1>
-          <p style={bodyStyle}>Please try again.</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            disabled={retryDisabled}
-            style={primaryButtonStyle}
-          >
+        <ClaimProblem
+          title="We couldn't save your project right now."
+          body="Please try again."
+        >
+          <Button size="lg" onClick={onRetry} disabled={retryDisabled}>
             Try again
-          </button>
-        </div>
+          </Button>
+        </ClaimProblem>
       );
   }
 }
@@ -681,15 +673,15 @@ function renderDuplicateNotice(notice: DuplicateNotice) {
       return null;
     case "confirm_again":
       return (
-        <p style={noticeStyle}>
+        <AuthNotice tone="warning">
           Please confirm again before saving another copy.
-        </p>
+        </AuthNotice>
       );
     case "save_failed":
       return (
-        <p style={noticeStyle}>
+        <AuthNotice tone="error">
           We couldn&apos;t save another copy. Please try again.
-        </p>
+        </AuthNotice>
       );
   }
 }
@@ -755,103 +747,3 @@ function isEnumerableDataDescriptor(
     descriptor.set === undefined
   );
 }
-
-const cardStyle: CSSProperties = {
-  minWidth: 0,
-  boxSizing: "border-box",
-  width: "100%",
-  maxWidth: 460,
-  borderRadius: 28,
-  background: "rgba(255, 255, 255, 0.95)",
-  border: "1px solid rgba(203, 213, 225, 0.82)",
-  boxShadow: "0 28px 90px rgba(15, 23, 42, 0.13)",
-  padding: "34px 30px",
-};
-
-const contentStyle: CSSProperties = {
-  gridTemplateColumns: "minmax(0, 1fr)",
-  display: "grid",
-  justifyItems: "center",
-  gap: 14,
-  textAlign: "center",
-};
-
-const actionsStyle: CSSProperties = {
-  display: "flex",
-  justifyContent: "center",
-  flexWrap: "wrap",
-  gap: 10,
-};
-
-const kickerStyle: CSSProperties = {
-  margin: 0,
-  color: "#2563eb",
-  fontSize: 12,
-  fontWeight: 850,
-  letterSpacing: "0.12em",
-  textTransform: "uppercase",
-};
-
-const titleStyle: CSSProperties = {
-  margin: 0,
-  color: "#0f172a",
-  fontSize: "clamp(28px, 5vw, 34px)",
-  lineHeight: 1.08,
-  letterSpacing: "-0.035em",
-  fontWeight: 850,
-};
-
-const bodyStyle: CSSProperties = {
-  margin: 0,
-  color: "#475569",
-  fontSize: 15,
-  lineHeight: 1.65,
-};
-
-const noticeStyle: CSSProperties = {
-  margin: 0,
-  color: "#1d4ed8",
-  fontSize: 14,
-  fontWeight: 800,
-  lineHeight: 1.5,
-};
-
-const primaryButtonStyle: CSSProperties = {
-  minHeight: 48,
-  border: "none",
-  borderRadius: 14,
-  background: "#0f172a",
-  color: "#ffffff",
-  padding: "0 18px",
-  fontSize: 14,
-  fontWeight: 850,
-  cursor: "pointer",
-  boxShadow: "0 18px 38px rgba(15, 23, 42, 0.22)",
-};
-
-const primaryLinkStyle: CSSProperties = {
-  minHeight: 48,
-  borderRadius: 14,
-  background: "#0f172a",
-  color: "#ffffff",
-  padding: "0 18px",
-  fontSize: 14,
-  fontWeight: 850,
-  textDecoration: "none",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  boxShadow: "0 18px 38px rgba(15, 23, 42, 0.22)",
-};
-
-const secondaryButtonStyle: CSSProperties = {
-  minHeight: 46,
-  borderRadius: 14,
-  border: "1px solid #cbd5e1",
-  background: "#ffffff",
-  color: "#0f172a",
-  padding: "0 18px",
-  fontSize: 14,
-  fontWeight: 850,
-  cursor: "pointer",
-};

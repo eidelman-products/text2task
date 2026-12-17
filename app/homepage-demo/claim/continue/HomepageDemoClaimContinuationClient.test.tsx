@@ -85,10 +85,13 @@ afterEach(() => {
 
 function reviewAndSave() {
   render(<HomepageDemoClaimContinuationClient email="me@example.test" accountId="me" hasDraft />);
-  expect(screen.getByRole("heading", { name: "You're signed in as" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Save your demo project" })).toBeInTheDocument();
+  const save = screen.getByRole("button", { name: "Save to my workspace" });
+  expect(screen.getByText("Signed in as")).toBeInTheDocument();
+  expect(screen.getByText("me@example.test").compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText("me@example.test")).toHaveStyle({ overflowWrap: "anywhere" });
   expect(fetchMock).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Save my project" }));
+  fireEvent.click(save);
 }
 
 it("shows guidance without saving on another device", () => {
@@ -189,6 +192,24 @@ describe("HomepageDemoClaimContinuationClient", () => {
     expect(replaceMock).toHaveBeenCalledWith(DASHBOARD_DESTINATION);
     expect(getFetchCalls(CLAIM_SAVE_ENDPOINT)).toHaveLength(1);
     expect(getFetchCalls(CLAIM_SAVE_ANYWAY_ENDPOINT)).toHaveLength(1);
+  });
+
+  it("closes the duplicate dialog back to the account review without saving", async () => {
+    mockSaveResult({ code: "duplicate_detected" }, 409);
+
+    const user = userEvent.setup();
+    reviewAndSave();
+
+    const dialog = await screen.findByRole("dialog", { name: "A similar project was found" });
+    expect(dialog).toContainElement(screen.getByRole("button", { name: "Save anyway" }));
+
+    await user.click(screen.getByRole("button", { name: "Close duplicate warning" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save to my workspace" })).toBeEnabled();
+    expect(getFetchCalls(CLAIM_SAVE_ENDPOINT)).toHaveLength(1);
+    expect(getFetchCalls(CLAIM_SAVE_ANYWAY_ENDPOINT)).toHaveLength(0);
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 
   it("prevents duplicate save-anyway submissions while the override request is in flight", async () => {

@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { hasLocalDemoClaim } from "@/lib/homepage-demo/local-claim.server";
 import { redirect } from "next/navigation";
@@ -7,6 +6,7 @@ import {
   HOMEPAGE_DEMO_CLAIM_LOGIN_PATH,
 } from "@/lib/auth/homepage-demo-auth-intent";
 import { createClient } from "@/lib/supabase/server";
+import { AuthFrame } from "@/app/components/auth/auth-shell";
 
 import HomepageDemoClaimContinuationClient from "./HomepageDemoClaimContinuationClient";
 
@@ -39,19 +39,8 @@ export default async function HomepageDemoClaimContinuationPage() {
   const hasDraft = await hasLocalDemoClaim();
 
   return (
-    <main style={pageStyle}>
+    <AuthFrame>
       <HomepageDemoClaimContinuationClient email={user.email} accountId={user.id} hasDraft={hasDraft} />
-    </main>
+    </AuthFrame>
   );
 }
-
-const pageStyle: CSSProperties = {
-  minHeight: "100svh",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: 24,
-  background:
-    "radial-gradient(circle at 50% 0%, rgba(219, 234, 254, 0.9) 0, rgba(219, 234, 254, 0) 34%), linear-gradient(135deg, #f8fbff 0%, #eef5ff 48%, #ffffff 100%)",
-  color: "#0f172a",
-};

@@ -1,7 +1,5 @@
 "use client";
 
-import type React from "react";
-
 import {
   HOMEPAGE_DEMO_CLAIM_AUTH_INTENT,
   parseHomepageDemoClaimAuthIntent,
@@ -43,8 +41,14 @@ export function GoogleAuthButton({
         )}`;
 
   return (
-    <a href={href} style={buttonStyle} aria-label={label}>
-      <span style={iconStyle} aria-hidden="true">
+    <a
+      href={href}
+      className="tt-button tt-focus tt-auth-google"
+      data-variant="secondary"
+      data-size="lg"
+      aria-label={label}
+    >
+      <span aria-hidden="true" style={{ display: "inline-flex" }}>
         <svg width="18" height="18" viewBox="0 0 48 48" focusable="false">
           <path
             fill="#FFC107"
@@ -69,29 +73,3 @@ export function GoogleAuthButton({
     </a>
   );
 }
-
-const buttonStyle: React.CSSProperties = {
-  width: "100%",
-  height: 52,
-  borderRadius: 14,
-  border: "1px solid #cbd5e1",
-  background: "#ffffff",
-  color: "#0f172a",
-  fontSize: 15,
-  fontWeight: 850,
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 10,
-  textDecoration: "none",
-  boxShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
-};
-
-const iconStyle: React.CSSProperties = {
-  width: 24,
-  height: 24,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-};

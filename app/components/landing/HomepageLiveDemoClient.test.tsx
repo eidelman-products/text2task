@@ -372,6 +372,28 @@ describe("HomepageLiveDemoClient: text run", () => {
     }
   );
 
+  it.each(["trial_already_used", "demo_busy"] as const)(
+    "sends a signed-in visitor to the workspace instead of signup on %s",
+    async (code) => {
+      document.cookie = "sb-fixture-auth-token.0=present; path=/";
+      try {
+        routes["/api/homepage-demo/extract"] = () => jsonResponse({ code }, 429);
+
+        await runDemo();
+
+        await screen.findByText(code === "demo_busy"
+          ? "The demo is busy right now. Continue in your workspace."
+          : "You've used the free demo. Continue in your workspace.");
+        const status = screen.getByRole("status");
+        expect(within(status).getByRole("link", { name: "Go to your workspace" })).toHaveAttribute("href", "/dashboard");
+        expect(within(status).queryByRole("link", { name: "Create free workspace" })).toBeNull();
+        expect(screen.queryByText(/Create a free account/)).toBeNull();
+      } finally {
+        document.cookie = "sb-fixture-auth-token.0=; path=/; max-age=0";
+      }
+    }
+  );
+
   it("shows a task deadline for review alongside the priority", async () => {
     routes["/api/homepage-demo/review"] = () => jsonResponse({
       code: "review_ready",

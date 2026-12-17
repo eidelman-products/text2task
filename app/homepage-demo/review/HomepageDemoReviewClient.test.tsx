@@ -184,8 +184,8 @@ describe("HomepageDemoReviewClient - demo_account_cta_clicked (Phase 1B)", () =>
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your project draft is ready");
     expect(screen.getByText("← Back to the demo")).toHaveAttribute("href", "/#homepage-live-demo");
-    expect(screen.getAllByText("Not mentioned")).toHaveLength(4);
-    expect(screen.getAllByText("Not in the message")).toHaveLength(3);
+    expect(screen.getAllByText("Not mentioned")).toHaveLength(7);
+    expect(screen.queryByText("Not in the message")).not.toBeInTheDocument();
     expect(screen.queryByText("Original message")).not.toBeInTheDocument();
     expect(screen.getByText("Website refresh")).toBeInTheDocument();
     expect(screen.getByText("Draft homepage sections")).toBeInTheDocument();

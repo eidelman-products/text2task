@@ -158,7 +158,7 @@ export default function HomePage() {
 
   return (
     <div className="mk min-h-screen">
-      <LandingHeader sticky />
+      <LandingHeader sticky workspaceAware />
 
       <main>
         <JsonLd id="homepage-entity-graph-jsonld" data={structuredData} />

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import LandingHeaderActions from "./landing-header-actions";
 import "./marketing.css";
 
 const navigation = [
@@ -13,9 +14,11 @@ type LandingHeaderProps = Readonly<{
   /** Marks the matching nav link with aria-current="page". */
   current?: (typeof navigation)[number]["id"];
   sticky?: boolean;
+  /** Shows one "Go to your workspace" link to visitors who look signed in. */
+  workspaceAware?: boolean;
 }>;
 
-export default function LandingHeader({ current, sticky = false }: LandingHeaderProps) {
+export default function LandingHeader({ current, sticky = false, workspaceAware = false }: LandingHeaderProps) {
   return (
     <header className="mk mk-header" data-sticky={sticky ? "true" : undefined}>
       <div className="mk-container mk-header-row">
@@ -41,17 +44,21 @@ export default function LandingHeader({ current, sticky = false }: LandingHeader
           ))}
         </nav>
 
-        <div className="mk-header-actions">
-          <Link href="/login" className="mk-header-login">
-            Log in
-          </Link>
-          <Link
-            href="/signup"
-            className="mk-btn mk-btn-primary mk-btn-sm"
-          >
-            Start for free
-          </Link>
-        </div>
+        {workspaceAware ? (
+          <LandingHeaderActions />
+        ) : (
+          <div className="mk-header-actions">
+            <Link href="/login" className="mk-header-login">
+              Log in
+            </Link>
+            <Link
+              href="/signup"
+              className="mk-btn mk-btn-primary mk-btn-sm"
+            >
+              Start for free
+            </Link>
+          </div>
+        )}
       </div>
     </header>
   );
