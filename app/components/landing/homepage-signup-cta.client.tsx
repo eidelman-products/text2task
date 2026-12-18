@@ -18,7 +18,7 @@ export default function HomepageSignupCta({
   className,
   trailing,
 }: Readonly<{
-  trackingEvent: Extract<HomepageCtaTrackingEvent, "hero_create_workspace_click" | "final_create_workspace_click">;
+  trackingEvent: Extract<HomepageCtaTrackingEvent, "hero_create_workspace_click" | "final_create_workspace_click" | "homepage_free_plan_click">;
   className: string;
   trailing?: ReactNode;
 }>) {
@@ -34,9 +34,21 @@ export default function HomepageSignupCta({
   }
 
   return (
-    <HomepageCtaLink href="/signup" trackingEvent={trackingEvent} className={className}>
+    <HomepageCtaLink href="/signup" prefetch={trackingEvent === "homepage_free_plan_click" ? false : undefined} trackingEvent={trackingEvent} className={className}>
       {SIGNUP_CTA_LABEL}
       {trailing}
     </HomepageCtaLink>
   );
+}
+
+export function HomepageClosingLine({ freeActions }: { freeActions: number }) {
+  return <p>{useSignedInHint()
+    ? "Open your workspace to start a new request or pick up a project."
+    : `Start free with ${freeActions} AI actions. No credit card.`}</p>;
+}
+
+export function HomepageFooterAccess({ children }: { children: ReactNode }) {
+  return useSignedInHint()
+    ? <li><Link href={WORKSPACE_PATH} prefetch={false}>{WORKSPACE_LABEL}</Link></li>
+    : children;
 }

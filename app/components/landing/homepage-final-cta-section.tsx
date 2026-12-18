@@ -1,6 +1,6 @@
 import Link from "next/link";
 import HomepageCtaLink from "./homepage-cta-link.client";
-import HomepageSignupCta from "./homepage-signup-cta.client";
+import HomepageSignupCta, { HomepageClosingLine } from "./homepage-signup-cta.client";
 
 type HomepageFinalCtaSectionProps = Readonly<{
   liveDemoEnabled?: boolean;
@@ -17,7 +17,7 @@ export default function HomepageFinalCtaSection({
         <h2 id="homepage-final-cta-heading" className="mk-h2">
           Turn your next client message into a project
         </h2>
-        <p>Start free with {freeActions} AI actions. No credit card.</p>
+        <HomepageClosingLine freeActions={freeActions} />
 
         <div className="mk-cta-row">
           <HomepageSignupCta

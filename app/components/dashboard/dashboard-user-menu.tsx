@@ -35,7 +35,7 @@ export default function DashboardUserMenu({ email }: { email?: string }) {
       window.location.href = "/login";
     } catch {
       setIsLoggingOut(false);
-      setLogoutError("Logout failed. Please try again.");
+      setLogoutError("Could not sign out. Please try again.");
     }
   }
 
@@ -63,9 +63,9 @@ export default function DashboardUserMenu({ email }: { email?: string }) {
         <a href={getDashboardRoutedHref("billing")} className="tt-button tt-focus" data-variant="text">Plan &amp; billing</a>
         <a href={getDashboardRoutedHref("support")} className="tt-button tt-focus" data-variant="text">Support &amp; feedback</a>
         <Button variant="text" onClick={handleLogout} loading={isLoggingOut}>
-          {isLoggingOut ? "Logging out…" : "Logout"}
+          {isLoggingOut ? "Signing out…" : "Sign out"}
         </Button>
-        {logoutError && <p role="alert">{logoutError}</p>}
+        {logoutError && <p role="alert" className="tt-field-error">{logoutError}</p>}
       </div>
     </div>
   );

@@ -338,5 +338,9 @@ describe("DateField", () => {
     expect(screen.getByRole("button", { name: "Go to the Next Month" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Choose the Month" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Choose the Year" })).toBeInTheDocument();
+    for (const select of screen.getAllByRole("combobox")) {
+      expect(select).toBeVisible();
+      expect(select.nextElementSibling).not.toBeVisible();
+    }
   });
 });

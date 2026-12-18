@@ -721,16 +721,6 @@ export const emptyText: CSSProperties = {
   maxWidth: 310,
 };
 
-export const loadingSpinner: CSSProperties = {
-  display: "inline-block",
-  width: 16,
-  height: 16,
-  borderRadius: "50%",
-  border: "2px solid rgba(67, 56, 202, 0.22)",
-  borderTopColor: indigoDark,
-  animation: "spin 0.7s linear infinite",
-};
-
 export const reviewContent: CSSProperties = {
   display: "grid",
   gap: 12,
@@ -887,14 +877,6 @@ export const includeControl: CSSProperties = {
   userSelect: "none",
 };
 
-export const checkbox: CSSProperties = {
-  width: 15,
-  height: 15,
-  margin: 0,
-  accentColor: indigoDark,
-  cursor: "pointer",
-};
-
 export const itemTitle: CSSProperties = {
   margin: 0,
   color: slate900,
@@ -1047,24 +1029,19 @@ export const successButton: CSSProperties = {
 };
 
 export const errorBox: CSSProperties = {
-  padding: 13,
-  borderRadius: 16,
-  border: "1px solid rgba(248, 113, 113, 0.38)",
-  background: "rgba(254, 242, 242, 0.74)",
-  color: "#991b1b",
-  fontSize: 12,
+  padding: 12,
+  borderRadius: "var(--tt-radius-button)",
+  background: "var(--tt-danger-soft)",
+  color: "var(--tt-danger-on-soft)",
+  fontSize: 13,
   lineHeight: 1.5,
-  fontWeight: 760,
+  fontWeight: 500,
 };
 
 export const successBox: CSSProperties = {
-  padding: 13,
-  borderRadius: 16,
-  border: "1px solid rgba(187, 247, 208, 0.78)",
-  background: "rgba(240, 253, 244, 0.76)",
-  color: "#166534",
-  fontSize: 12,
-  fontWeight: 900,
+  ...errorBox,
+  background: "var(--tt-success-soft)",
+  color: "var(--tt-success-on-soft)",
 };
 
 export const tone = {

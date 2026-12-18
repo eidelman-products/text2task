@@ -9,7 +9,7 @@ import { notifyPaymentChanged } from "./dashboard/checkout-payment-status";
 
 
 
-export default function CreditPackButtons({ bestValue = false, cards = false }: { bestValue?: boolean; cards?: boolean } = {}) {
+export default function CreditPackButtons({ bestValue = false, cards = false, primaryPack }: { bestValue?: boolean; cards?: boolean; primaryPack?: CreditPack } = {}) {
   const router = useRouter();
   const [buying, setBuying] = useState<CreditPack | null>(null);
   const [error, setError] = useState("");
@@ -55,7 +55,7 @@ export default function CreditPackButtons({ bestValue = false, cards = false }: 
           const featured = bestValue && pack === "credits_300";
           const label = `Buy ${CREDIT_PACKS[pack].actions} actions · ${CREDIT_PACKS[pack].price}`;
           const button = <Button
-            variant={cards && featured ? "primary" : "secondary"}
+            variant={(cards && featured) || primaryPack === pack ? "primary" : "secondary"}
             loading={buying === pack}
             disabled={buying !== null}
             onClick={() => void buy(pack)}

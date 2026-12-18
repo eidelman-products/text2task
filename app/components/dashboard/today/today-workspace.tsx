@@ -111,10 +111,10 @@ export function TodayWorkspace({
       if (projectId && siblings.length === row.total - 1 &&
         siblings.every((task) => normalizeCanonicalTaskStatus(task.status) === "done") &&
         getProjectBoardStatus(row.project.status) !== "done") {
-        showToast("All tasks done — mark project as Done?", "info", {
-          action: { label: "Mark Done", onClick: () => {
+        showToast("All tasks are done. Mark the project as done?", "info", {
+          action: { label: "Mark done", onClick: () => {
             void onMarkProjectDone(projectId).then(
-              () => { retry(); showToast("Project marked Done", "success"); },
+              () => { retry(); showToast("Project marked done", "success"); },
               () => showToast("Could not update the project", "error"),
             );
           } },

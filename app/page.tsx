@@ -187,7 +187,7 @@ export default function HomePage() {
         />
       </main>
 
-      <LandingFooter />
+      <LandingFooter workspaceAware />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { showToast } from "@/app/components/ui/toast";
 import { buildPreviewProjectGroups, type PreviewProjectGroup, type PreviewProjectPriority } from "./editable-preview-list";
 import DuplicateProjectModal from "./duplicate-project-modal";
 import { getAiQuotaNotice, type AiQuotaNotice } from "@/lib/ai/usage-summary";
@@ -693,8 +693,8 @@ export default function ExtractWorkspace({
       setPreviewProjectMetadata(metadata);
       setReviewSource({ text: image && sourceText === "Extracted from uploaded image" ? "" : sourceText,
         imageName: image?.name, items });
-    } catch (error) {
-      if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : "Analysis failed");
+    } catch {
+      if (!controller.signal.aborted) showToast("Could not analyze the request. Please try again.", "error");
     } finally {
       if (extraction.current === controller) {
         extraction.current = null;
@@ -908,9 +908,7 @@ export default function ExtractWorkspace({
         resetPreviewState();
       } catch (error) {
         console.error("Project import navigation error:", error);
-        toast.warning(
-          "Projects were saved, but Tasks could not open automatically."
-        );
+        showToast("Saved. Open Projects to see your changes.", "info");
       }
     }, 500);
   }
@@ -924,16 +922,14 @@ export default function ExtractWorkspace({
       finishSuccessfulSaveFlow();
     } catch (error) {
       console.error("Project import local synchronization error:", error);
-      toast.warning(
-        "Projects were saved, but the dashboard could not refresh. Please open Tasks to view them."
-      );
+      showToast("Saved. Refresh Projects to see your changes.", "info");
     }
   }
 
   async function savePreviewToTasks() {
     if (isSavingAll || saveSuccess) return;
     if (!selectedTaskCount || !validProjects) {
-      toast.error(selectedTaskCount ? "Check the names of the project, client, and selected tasks." : "Select at least one task to save.");
+      showToast(selectedTaskCount ? "Check the names of the project, client, and selected tasks." : "Select at least one task to save.", "error");
       return;
     }
 
@@ -969,9 +965,7 @@ export default function ExtractWorkspace({
       synchronizeCommittedImport(result.savedRows);
     } catch (error) {
       console.error(error);
-      toast.error(
-        (error instanceof Error && error.message) || "Failed to save project"
-      );
+      showToast("Could not save the project. Please try again.", "error");
     } finally {
       setIsSavingAll(false);
     }
@@ -1022,9 +1016,7 @@ export default function ExtractWorkspace({
       synchronizeCommittedImport(result.savedRows);
     } catch (error) {
       console.error(error);
-      toast.error(
-        (error instanceof Error && error.message) || "Failed to save project"
-      );
+      showToast("Could not save the project. Please try again.", "error");
     } finally {
       setIsSavingDuplicateAnyway(false);
       setIsSavingAll(false);

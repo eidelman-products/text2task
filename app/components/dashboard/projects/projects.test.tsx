@@ -191,13 +191,13 @@ describe("Projects workspace", () => {
     rerender(<ProjectsWorkspace {...props} status="done" />);
     expect(all()).not.toBeChecked();
     await user.click(all());
-    await user.click(screen.getByRole("button", { name: "Move to Archive" }));
+    await user.click(screen.getByRole("button", { name: "Archive selected" }));
     expect(request).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Archive projects" }));
     rerender(<ProjectsWorkspace {...props} archived />);
     expect(all()).not.toBeChecked();
     await user.click(all());
-    expect(screen.queryByText("Mark Done")).toBeNull();
+    expect(screen.queryByText("Mark done")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Restore selected" }));
     expect(request.mock.calls.map(([, init]) => JSON.parse(init.body).action)).toEqual(["archive", "restore"]);
   });
@@ -208,7 +208,7 @@ describe("Projects workspace", () => {
     const empty = { ...project(), taskIds: [], tasks: [], subtasks: [] };
     render(<ProjectsWorkspace {...workspaceProps({ projects: [empty] })} />);
     await userEvent.click(screen.getByRole("checkbox", { name: "Select all visible projects" }));
-    await userEvent.click(screen.getByRole("button", { name: "Mark Done" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark done" }));
     expect(request).toHaveBeenCalledWith("/api/projects/update", expect.objectContaining({
       body: JSON.stringify({ projectId, field: "status", value: "Done" }),
     }));

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Button, Card } from "@/app/components/ui/primitives";
 import CreditPackButtons from "@/app/components/credit-pack-buttons";
 import { CheckoutPaymentStatus, notifyPaymentChanged } from "@/app/components/dashboard/checkout-payment-status";
 import { trackBeginCheckout } from "@/lib/analytics/events";
@@ -29,6 +30,7 @@ export function BillingSettings() {
   const params = useSearchParams();
   const recoveryNotice = getBillingRecoveryNotice(params);
   const [account, setAccount] = useState<BillingAccount | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
   const [isPortalLoading, setIsPortalLoading] = useState(false);
@@ -74,7 +76,7 @@ export function BillingSettings() {
     void loadAccount();
     window.addEventListener("tt:payment-changed", loadAccount);
     return () => window.removeEventListener("tt:payment-changed", loadAccount);
-  }, [router]);
+  }, [router, retryCount]);
 
   async function startCheckout() {
     if (isCheckoutLoading) return;
@@ -153,8 +155,16 @@ export function BillingSettings() {
       {recoveryNotice && <p className="tt-settings-notice" role={recoveryNotice.kind === "status" ? "status" : "alert"}>{recoveryNotice.message}</p>}
       {actionError && <p className="tt-settings-notice" role="alert">{actionError}</p>}
       <CheckoutPaymentStatus />
-      <SubscriptionCard account={isLoading ? null : account} onUpgrade={startCheckout} upgrading={isCheckoutLoading}
-        onOpenPortal={openBillingPortal} openingPortal={isPortalLoading} />
+      {!account && !isLoading ? (
+        <Card className="tt-settings-card-body">
+          <p role="alert" className="tt-settings-notice">Could not load your plan.</p>
+          <Button variant="secondary" onClick={() => {
+            setIsLoading(true);
+            setRetryCount(count => count + 1);
+          }}>Try again</Button>
+        </Card>
+      ) : <SubscriptionCard account={isLoading ? null : account} onUpgrade={startCheckout} upgrading={isCheckoutLoading}
+        onOpenPortal={openBillingPortal} openingPortal={isPortalLoading} />}
       <UsageCard summary={usage.summary} hasLoaded={usage.hasLoaded} onRefresh={() => void usage.refresh()} />
       {account && <section className="tt-packs" aria-labelledby="settings-packs">
         <div className="tt-packs-head">

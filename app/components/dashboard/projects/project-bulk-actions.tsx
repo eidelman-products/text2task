@@ -90,7 +90,7 @@ export function useProjectBulkActions({ projects, scope, busy, refresh }: Select
       try {
         await refresh();
       } catch {
-        showToast("Refresh Projects to see the latest changes.", "error");
+        showToast("Refresh Projects to see the latest changes.", "info");
       }
       inFlight.current = false;
       setPending(false);
@@ -110,11 +110,13 @@ export function useProjectBulkActions({ projects, scope, busy, refresh }: Select
     bar: (archived: boolean) => count > 0 && <Card className="tt-project-bulk">
       <strong role="status">{label} selected</strong>
       {archived ? <Button variant="secondary" size="sm" disabled={disabled} onClick={() => run("restore")}>Restore selected</Button> : <>
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => run("Done")}>Mark Done</Button>
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => run("In Progress")}>Mark In Progress</Button>
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => setConfirm("archive")}>Move to Archive</Button>
+        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => run("Done")}>Mark done</Button>
+        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => run("In Progress")}>Mark in progress</Button>
       </>}
-      <Button variant="danger" size="sm" disabled={disabled} onClick={() => setConfirm("soft_delete")}>Delete selected</Button>
+      <div className="tt-bulk-destructive">
+        {!archived && <Button variant="secondary" size="sm" disabled={disabled} onClick={() => setConfirm("archive")}>Archive selected</Button>}
+        <Button variant="danger" size="sm" disabled={disabled} onClick={() => setConfirm("soft_delete")}>Delete selected</Button>
+      </div>
       <Button variant="text" size="sm" disabled={disabled} onClick={clear}>Clear</Button>
       <Dialog open={Boolean(confirm)} title={verb + " " + label + "?"} closeDisabled={pending}
         onClose={() => setConfirm(null)} footer={<>

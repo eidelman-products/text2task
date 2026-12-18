@@ -12,7 +12,7 @@ import ClientContactEditor from "./client-contact-editor";
 import ProjectMetaEditor from "./project-meta-editor";
 import ProjectHeaderEditor from "./project-header-editor";
 import ProjectUpdateButton from "./project-updates/project-update-button";
-import * as historyStyles from "./project-updates/project-update-history-styles";
+import { Button } from "@/app/components/ui/primitives";
 
 type DesktopTasksTableProps = {
   tasks: TaskRow[];
@@ -99,8 +99,6 @@ export default function DesktopTasksTable({
   const [hoveredProjectKey, setHoveredProjectKey] = useState<string | null>(
     null
   );
-  const [hoveredHistoryProjectKey, setHoveredHistoryProjectKey] =
-    useState<string | null>(null);
 
   useEffect(() => {
     if (!highlightedTaskId) return;
@@ -455,30 +453,15 @@ export default function DesktopTasksTable({
                           />
                         ) : null}
 
-                        <button
-                          type="button"
+                        <Button variant="secondary" size="sm"
                           onClick={() => onOpenProjectHistory(project)}
                           disabled={!canManageResources || isProjectBusy}
-                          onMouseEnter={() =>
-                            setHoveredHistoryProjectKey(project.key)
-                          }
-                          onMouseLeave={() => setHoveredHistoryProjectKey(null)}
-                          className="crm-soft-button-v6"
-                          title={
-                            canManageResources
-                              ? "Review previous client updates for this project"
-                              : "History is available for saved projects"
-                          }
-                          style={
-                            !canManageResources || isProjectBusy
-                              ? historyStyles.historyButtonDisabledStyle
-                              : hoveredHistoryProjectKey === project.key
-                                ? historyStyles.historyButtonHoverStyle
-                                : historyStyles.historyButtonStyle
-                          }
+                          title={canManageResources
+                            ? "Review previous client updates for this project"
+                            : "History is available for saved projects"}
                         >
                           History
-                        </button>
+                        </Button>
 
                         {onOpenShareLink ? (
                           <button

@@ -1,3 +1,4 @@
+import { HomepageFooterAccess } from "./homepage-signup-cta.client";
 import Image from "next/image";
 import Link from "next/link";
 import { SITE_SOCIAL_LINKS } from "@/app/lib/site-config";
@@ -51,7 +52,7 @@ const companyLinks: readonly FooterLink[] = [
   { label: "Contact", href: "/contact" },
 ];
 
-export default function LandingFooter() {
+export default function LandingFooter({ workspaceAware = false }: { workspaceAware?: boolean } = {}) {
   return (
     <footer className="mk mk-footer">
       <div className="mk-container mk-footer-grid">
@@ -91,7 +92,7 @@ export default function LandingFooter() {
         <FooterColumn title="Product" links={productLinks} />
         <FooterColumn title="Features" links={featureLinks} />
         <FooterColumn title="Use cases" links={useCaseLinks} />
-        <FooterColumn title="Company" links={companyLinks} />
+        <FooterColumn title="Company" links={companyLinks} workspaceAware={workspaceAware} />
       </div>
 
       <div className="mk-container">
@@ -112,12 +113,17 @@ export default function LandingFooter() {
 function FooterColumn({
   title,
   links,
-}: Readonly<{ title: string; links: readonly FooterLink[] }>) {
+  workspaceAware,
+}: Readonly<{ title: string; links: readonly FooterLink[]; workspaceAware?: boolean }>) {
+  const access = links.filter(link => link.href === "/login" || link.href === "/signup");
   return (
     <nav className="mk-footer-col" aria-label={title}>
       <h3>{title}</h3>
       <ul>
-        {links.map((link) => (
+        {workspaceAware && <HomepageFooterAccess>
+          {access.map(link => <li key={link.href}><Link href={link.href}>{link.label}</Link></li>)}
+        </HomepageFooterAccess>}
+        {links.filter(link => !workspaceAware || !access.includes(link)).map((link) => (
           <li key={link.href}>
             <Link href={link.href}>{link.label}</Link>
           </li>

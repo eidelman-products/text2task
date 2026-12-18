@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -30,6 +30,18 @@ function mockApi(sub: Record<string, unknown>, ai: Record<string, unknown>) {
 describe("Settings › Plan & billing", () => {
   beforeEach(() => window.history.replaceState(null, "", "/dashboard/settings/billing"));
   afterEach(() => vi.unstubAllGlobals());
+
+  it("replaces a failed initial load with a working retry", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/api/billing/subscription")
+        ? new Response("{}", { status: 503 }) : Response.json(usage)));
+    render(<BillingSettings />);
+    expect(await screen.findByText("Could not load your plan.")).toBeVisible();
+    expect(screen.queryByText("Loading your plan…")).toBeNull();
+    mockApi(subscription, usage);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Buy more actions" })).toBeVisible();
+  });
 
   it.each([
     ["Free", { ...subscription, plan: "free", source: "free", subscription_status: null, renews_at: null,

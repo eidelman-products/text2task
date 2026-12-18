@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { toast } from "sonner";
+import { showToast } from "@/app/components/ui/toast";
 import type { TaskRow } from "./task-types";
 
 type UseTaskSingleDeleteArgs = {
@@ -27,7 +27,7 @@ export function useTaskSingleDelete({
         null;
 
       if (!task) {
-        toast.error("Could not find this task");
+        showToast("Could not find this task", "error");
         return;
       }
 
@@ -47,11 +47,11 @@ export function useTaskSingleDelete({
     try {
       setIsSingleDeleting(true);
       await permanentlyDeleteTask(singleDeleteTask.id);
-      toast.success("Task permanently deleted");
+      showToast("Task deleted permanently", "success");
       setSingleDeleteTask(null);
     } catch (error) {
       console.error("Permanent delete failed:", error);
-      toast.error("Could not permanently delete this task");
+      showToast("Could not delete this task permanently", "error");
     } finally {
       setIsSingleDeleting(false);
     }

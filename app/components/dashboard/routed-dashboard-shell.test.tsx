@@ -97,7 +97,7 @@ describe("RoutedDashboardShell", () => {
     expect(screen.getByRole("link", { name: "Account settings" })).toHaveAttribute("href", "/dashboard/settings");
     expect(screen.getByRole("link", { name: "Plan & billing" })).toHaveAttribute("href", "/dashboard/settings/billing");
     expect(screen.getByRole("link", { name: "Support & feedback" })).toHaveAttribute("href", "/dashboard/settings/support");
-    expect(screen.getByRole("button", { name: "Logout" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
   });
 

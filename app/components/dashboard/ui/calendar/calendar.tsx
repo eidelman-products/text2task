@@ -161,7 +161,9 @@ export function Calendar({
             fontFamily: "var(--font-body), system-ui, sans-serif",
             color: "var(--tt-ink)",
           },
-          months: { display: "flex" },
+          months: { position: "relative" },
+          // Native selects already display the current month and year.
+          caption_label: { display: "none" },
           month: { display: "flex", flexDirection: "column", gap: 8 },
           month_caption: {
             display: "flex",
@@ -174,6 +176,9 @@ export function Calendar({
             gap: 8,
           },
           nav: {
+            position: "absolute",
+            insetInlineEnd: 0,
+            top: 1,
             display: "flex",
             alignItems: "center",
             gap: 4,
@@ -215,6 +220,7 @@ const calendarCss = `
     display: flex;
     align-items: center;
     justify-content: center;
+    margin-inline: auto;
     width: min(44px, (100vw - 110px) / 7);
     height: 44px;
     min-width: 0;
@@ -310,8 +316,13 @@ const calendarCss = `
     font-family: var(--font-body), system-ui, sans-serif;
     font-size: 13px;
     font-weight: 500;
-    padding: 4px 22px 4px 8px;
+    height: 34px;
+    padding: 4px 6px;
     cursor: pointer;
+  }
+
+  .t2t-cal-dropdown:hover {
+    border-color: var(--tt-brand-solid);
   }
 
   .t2t-cal-dropdown:focus-visible {

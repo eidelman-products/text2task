@@ -4,6 +4,7 @@ import { Dialog } from "@/app/components/ui/dialog";
 import type { TaskRow } from "./task-types";
 
 type TaskDeleteModalsProps = {
+  deleteSelection: string;
   singleDeleteTask: TaskRow | null;
   projectDeleteTarget: { projectId: string; title: string } | null;
   showBulkDeleteConfirm: boolean;
@@ -44,7 +45,7 @@ export default function TaskDeleteModals(props: TaskDeleteModalsProps) {
   return (
     <>
       <DeleteDialog title="Delete permanently?" open={Boolean(props.singleDeleteTask)}
-        busy={props.isSingleDeleting} confirmLabel="Delete forever"
+        busy={props.isSingleDeleting} confirmLabel="Delete permanently"
         onClose={props.onCloseSingleDeleteConfirm} onConfirm={props.onConfirmSinglePermanentDelete}>
         <strong dir="auto">{props.singleDeleteTask?.task || "This task"}</strong> will be permanently deleted. This cannot be undone.
       </DeleteDialog>
@@ -52,13 +53,15 @@ export default function TaskDeleteModals(props: TaskDeleteModalsProps) {
       <DeleteDialog title="Delete project?" open={Boolean(props.projectDeleteTarget)}
         busy={props.isProjectDeleting} confirmLabel="Delete project"
         onClose={props.onCloseProjectDeleteConfirm} onConfirm={props.onConfirmProjectDelete}>
-        <strong dir="auto">{props.projectDeleteTarget?.title}</strong> and its subtasks will be deleted. This cannot be undone.
+        <strong dir="auto">{props.projectDeleteTarget?.title}</strong> and its tasks will be deleted. This cannot be undone.
       </DeleteDialog>
 
-      <DeleteDialog title="Delete selected work?" open={props.showBulkDeleteConfirm}
+      <DeleteDialog title={props.deleteSelection ? `Delete ${props.deleteSelection}?` : "Check your selection"} open={props.showBulkDeleteConfirm}
         busy={props.isBulkDeleting} confirmLabel="Delete selected"
         onClose={props.onCloseBulkDeleteConfirm} onConfirm={props.onConfirmBulkPermanentDelete}>
-        The selected projects or tasks will be deleted. This cannot be undone.
+        {props.deleteSelection
+          ? "This deletes the selection, including all tasks in each selected project. This cannot be undone."
+          : "Some tasks are no longer available. Refresh Projects and select again."}
       </DeleteDialog>
     </>
   );

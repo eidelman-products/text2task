@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState, type ComponentProps } from "react";
 import { buildTaskProjectGroups } from "../tasks/task-utils";
 import type { TaskRow } from "../tasks/task-types";
+import ProjectUpdateHistoryModal from "../tasks/project-updates/project-update-history-modal";
+import { describeBulkTargets } from "../tasks/use-task-bulk-actions";
+import { ProjectDetailEditor } from "./project-detail-editor";
 import { ProjectDetail } from "./project-detail";
 import { buildWorkspaceProjectGroups } from "./projects-model";
 
@@ -185,14 +188,46 @@ describe("the project page", () => {
   it("offers explicit one-click completion after the last task changes to Done", async () => {
     const props = setup();
     const { rerender } = render(<ProjectDetail {...props} />);
-    expect(screen.queryByRole("button", { name: "Mark project Done" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark project done" })).toBeNull();
     const allDone = buildTaskProjectGroups(initialTasks.map((task) => ({ ...task, status: "Done" })))[0];
     rerender(<ProjectDetail {...props} project={allDone} />);
-    expect(screen.getByText("All tasks done — mark project as Done?")).toBeVisible();
+    expect(screen.getByText("All tasks are done. Mark the project as done?")).toBeVisible();
     expect(props.onSaveProject).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Mark project Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark project done" }));
     await waitFor(() => expect(props.onSaveProject).toHaveBeenCalledWith("status", "Done"));
     rerender(<ProjectDetail {...props} project={{ ...allDone, status: "Done" }} />);
-    expect(screen.queryByText("All tasks done — mark project as Done?")).toBeNull();
+    expect(screen.queryByText("All tasks are done. Mark the project as done?")).toBeNull();
   });
+});
+
+it("uses the shared history dialog and announces loading once, then shows a retryable failure", () => {
+  const state = { isOpen: true, project: setup().project, isLoading: true, error: null, updates: [], events: [] };
+  const onRefresh = vi.fn();
+  const { rerender } = render(<ProjectUpdateHistoryModal state={state} onClose={vi.fn()} onRefresh={onRefresh} />);
+  expect(screen.getByRole("dialog", { name: "Project update history" })).toHaveClass("tt-dialog");
+  expect(screen.getByRole("status")).toHaveTextContent("Loading update history");
+  expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+  rerender(<ProjectUpdateHistoryModal state={{ ...state, isLoading: false, error: "Try later" }} onClose={vi.fn()} onRefresh={onRefresh} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Try later");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(onRefresh).toHaveBeenCalledTimes(1);
+});
+
+it("names both projects and standalone tasks in mixed bulk confirmations", () => {
+  expect(describeBulkTargets([{ kind: "project", projectId: id }, { kind: "legacy_task_group", taskIds: [1, 2] }]))
+    .toBe("1 project and 2 tasks");
+});
+
+it("saves a cleared task due date through the shared date dialog", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  render(<ProjectDetailEditor editor={{ title: "Edit task due date", kind: "date", label: "Task due date",
+    value: "2027-01-12", onSave: vi.fn() }} busy={false} error="" onSave={onSave} onCancel={vi.fn()} />);
+  await user.click(screen.getByLabelText("Task due date"));
+  const picker = screen.getByRole("dialog", { name: "Choose task due date" });
+  await user.click(within(picker).getByRole("button", { name: "Clear" }));
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toHaveAttribute("data-variant", "primary");
+  await user.click(save);
+  expect(onSave).toHaveBeenCalledWith("", "");
 });

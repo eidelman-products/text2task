@@ -116,6 +116,7 @@ export function DateField({
     }
   }
 
+  const pickerLabel = /date$/i.test(label) ? `Choose ${label.toLowerCase()}` : `Choose ${label.toLowerCase()} date`;
   const displayText = value ? formatDateOnlyForDisplay(value) : placeholder;
 
   if (designSystem) return <div className="tt-field">
@@ -125,7 +126,7 @@ export function DateField({
       {displayText}
     </Button>
     <span aria-live="polite" className="sr-only">{announcement}</span>
-    <DesignDateDialog open={isOpen} label={label.toLowerCase() === "date" ? "Choose date" : `Choose ${label.toLowerCase()} date`} value={value}
+    <DesignDateDialog open={isOpen} label={pickerLabel} value={value}
       onClose={closePicker} onChange={commit} minDate={minDate} maxDate={maxDate}
       clearable={clearable} todayLabel={todayLabel} clearLabel={clearLabel} />
   </div>;
@@ -161,7 +162,7 @@ export function DateField({
         onRequestClose={closePicker}
         triggerRef={triggerRef}
         dialogHost={dialogHost}
-        aria-label={label.toLowerCase() === "date" ? "Choose date" : `Choose ${label.toLowerCase()} date`}
+        aria-label={pickerLabel}
       >
         <Calendar
           value={value}

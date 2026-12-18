@@ -23,18 +23,18 @@ export default function TasksBulkBar({
   const archived = archiveView === "archived";
   return (
     <Card className="tt-project-bulk">
-      <strong>{selectedCount} selected tasks</strong>
+      <strong>{selectedCount} {selectedCount === 1 ? "task" : "tasks"} selected</strong>
       {archived ? (
         <Button variant="secondary" size="sm" loading={pendingBulkAction === "restore"} disabled={busy}
           onClick={onBulkRestore}>Restore selected</Button>
       ) : (
         <>
           <Button variant="secondary" size="sm" loading={pendingBulkAction === "mark_done"} disabled={busy}
-            onClick={() => onBulkStatus("Done")}>Mark Done</Button>
+            onClick={() => onBulkStatus("Done")}>Mark done</Button>
           <Button variant="secondary" size="sm" loading={pendingBulkAction === "mark_in_progress"} disabled={busy}
-            onClick={() => onBulkStatus("In Progress")}>Mark In Progress</Button>
+            onClick={() => onBulkStatus("In Progress")}>Mark in progress</Button>
           <Button variant="secondary" size="sm" loading={pendingBulkAction === "archive"} disabled={busy}
-            onClick={onBulkArchive}>Move to Archive</Button>
+            onClick={onBulkArchive}>Archive selected</Button>
         </>
       )}
       <Button variant="text" size="sm" disabled={busy} onClick={onClearSelection}>Clear</Button>

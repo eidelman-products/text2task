@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { MarketingPricing } from "@/lib/billing/marketing-pricing.server";
-import HomepageCtaLink from "./homepage-cta-link.client";
+import HomepageSignupCta from "./homepage-signup-cta.client";
 import HomepageTrackedAnchor from "./homepage-tracked-anchor.client";
 import { ArrowRightIcon } from "./marketing-icons";
 
@@ -38,14 +38,7 @@ export default function HomepagePricingSection({
               {pricing.freeActions} AI actions, once. The whole workspace
               included. No card needed.
             </p>
-            <HomepageCtaLink
-              href="/signup"
-              prefetch={false}
-              trackingEvent="homepage_free_plan_click"
-              className="mk-btn mk-btn-secondary mk-btn-md"
-            >
-              Create free workspace
-            </HomepageCtaLink>
+            <HomepageSignupCta trackingEvent="homepage_free_plan_click" className="mk-btn mk-btn-secondary mk-btn-md" />
           </article>
 
           <article

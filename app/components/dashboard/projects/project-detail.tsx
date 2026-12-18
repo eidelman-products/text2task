@@ -275,10 +275,10 @@ export function ProjectDetail(props: Props) {
               </header>
               {!archived && projectId && canCompleteProject(project) && (
                 <div className="tt-project-completion">
-                  <p role="status">All tasks done — mark project as Done?</p>
+                  <p role="status">All tasks are done. Mark the project as done?</p>
                   <Button variant="secondary" size="sm" disabled={busy || saving}
-                    onClick={() => void save(() => props.onSaveProject("status", "Done"), "Project marked Done")}>
-                    Mark project Done
+                    onClick={() => void save(() => props.onSaveProject("status", "Done"), "Project marked done")}>
+                    Mark project done
                   </Button>
                 </div>
               )}
@@ -401,14 +401,14 @@ export function ProjectDetail(props: Props) {
 
       <Dialog open={Boolean(dialog)} title={dialogTitle} onClose={() => show(null)}>
         {dialog?.kind === "edit" && <ProjectDetailEditor key={dialog.editor.title} editor={dialog.editor} busy={saving}
-          error={error} onCancel={() => show(null)} onSave={(value, other) => void save(() => dialog.editor.onSave(value, other), "Saved")} />}
+          error={error} onCancel={() => show(null)} onSave={(value, other) => void save(() => dialog.editor.onSave(value, other), "Changes saved")} />}
         {dialog?.kind === "confirm" && (
           <div className="tt-project-panel-form">
             <p dir="auto">{dialog.description}</p>
             {error && <p role="alert" className="tt-project-panel-error">{error}</p>}
             <div className="tt-project-action-buttons">
               <Button variant="secondary" disabled={saving} onClick={() => show(null)}>Cancel</Button>
-              <Button variant="secondary" loading={saving} onClick={() => void save(dialog.action)}>{dialog.title}</Button>
+              <Button loading={saving} onClick={() => void save(dialog.action)}>{dialog.title}</Button>
             </div>
           </div>
         )}

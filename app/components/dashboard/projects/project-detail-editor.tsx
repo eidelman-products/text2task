@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DateField } from "../ui/calendar/date-field";
+import { parseStoredDeadline } from "@/lib/tasks/date-only";
 import { Button, Input, Select, Textarea } from "@/app/components/ui/primitives";
 
 type EditorKind = "text" | "email" | "tel" | "date" | "textarea" | "select" | "budget" | "add-task";
@@ -29,7 +31,7 @@ export function ProjectDetailEditor({ editor, busy, error, onSave, onCancel }: {
   const isAdding = editor.kind === "add-task";
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("input, select, textarea")?.focus());
+    const frame = requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus());
     return () => cancelAnimationFrame(frame);
   }, []);
 
@@ -40,7 +42,10 @@ export function ProjectDetailEditor({ editor, busy, error, onSave, onCancel }: {
 
   return (
     <form ref={form} className="tt-project-panel-form" onSubmit={submit}>
-      {editor.kind === "select" ? (
+      {editor.kind === "date" ? (
+        <DateField designSystem label={editor.label} value={parseStoredDeadline(draft)} disabled={busy}
+          onChange={(value) => setDraft(value ?? "")} />
+      ) : editor.kind === "select" ? (
         <Select label={editor.label} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)}>
           {editor.options?.map(({ value, label }) => <option value={value} key={value}>{label}</option>)}
         </Select>
@@ -60,12 +65,12 @@ export function ProjectDetailEditor({ editor, busy, error, onSave, onCancel }: {
           {currencyOptions.map((code) => <option value={code} key={code}>{code}</option>)}
         </Select>
       )}
-      {isAdding && <Input label="Task due date" type="date" value={other} disabled={busy}
-        onChange={(event) => setOther(event.target.value)} />}
+      {isAdding && <DateField designSystem label="Task due date" value={parseStoredDeadline(other)} disabled={busy}
+        onChange={(value) => setOther(value ?? "")} />}
       {error && <p role="alert" className="tt-project-panel-error">{error}</p>}
       <div className="tt-project-action-buttons">
         <Button variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
-        <Button variant="secondary" loading={busy} type="submit">Save</Button>
+        <Button loading={busy} type="submit">Save</Button>
       </div>
     </form>
   );

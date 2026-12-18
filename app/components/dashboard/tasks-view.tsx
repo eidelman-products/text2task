@@ -26,7 +26,6 @@ import { ClientCommunicationHistoryModal } from "./tasks/share-link/client-commu
 import { useShareLink } from "./tasks/share-link/use-share-link";
 import type { AnalyzeProjectUpdateResult } from "./tasks/project-updates/project-update-types";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import type {
   TaskPriorityFilter,
   TaskSortOption,
@@ -195,14 +194,14 @@ export default function TasksView({
       const canComplete = canCompleteProject(project);
       next.set(id, canComplete);
       if (!canComplete || detailProject?.project_id === id || previousCompletion.current.get(id) !== false) continue;
-      showToast("All tasks done — mark project as Done?", "info", {
+      showToast("All tasks are done. Mark the project as done?", "info", {
         id: `complete-project:${id}`,
         description: project.projectTitle,
         action: {
-          label: "Mark Done",
+          label: "Mark done",
           onClick: () => {
             void updateProjectField(id, "status", "Done").then(
-              () => showToast("Project marked Done", "success"),
+              () => showToast("Project marked done", "success"),
               () => showToast("Could not update the project", "error"),
             );
           },
@@ -230,6 +229,7 @@ export default function TasksView({
   const {
     pendingBulkAction,
     isBulkDeleting,
+    deleteSelection,
     showBulkDeleteConfirm,
     handleBulkStatus,
     handleBulkArchive,
@@ -409,13 +409,11 @@ export default function TasksView({
         if (detailProject && getResolvedProjectId(detailProject) === projectId) closeProjectDetails();
       }
 
-      toast.success(
-        action === "archive"
+      showToast(action === "archive"
           ? "Project archived"
           : action === "restore"
             ? "Project restored"
-            : "Project deleted"
-      );
+            : "Project deleted", "success");
 
       try {
         await onRefreshTasks();
@@ -424,19 +422,15 @@ export default function TasksView({
           `Project ${action} succeeded, but task refresh failed:`,
           refreshError
         );
-        toast.warning(
-          "Action completed successfully, but the task list could not refresh. Please refresh the workspace."
-        );
+        showToast("Changes saved. Refresh Projects to see them.", "info");
       }
     } catch (error) {
       console.error(`Project ${action} failed:`, error);
-      toast.error(
-        action === "archive"
+      showToast(action === "archive"
           ? "Could not archive this project."
           : action === "restore"
             ? "Could not restore this project."
-            : "Could not delete this project."
-      );
+            : "Could not delete this project.", "error");
     } finally {
       pendingProjectActionRef.current = null;
       setPendingProjectAction(null);
@@ -447,7 +441,7 @@ export default function TasksView({
     const projectId = getResolvedProjectId(project);
 
     if (!projectId) {
-      toast.error("Could not find this project.");
+      showToast("Could not find this project.", "error");
       return;
     }
 
@@ -458,7 +452,7 @@ export default function TasksView({
     const projectId = getResolvedProjectId(project);
 
     if (!projectId) {
-      toast.error("Could not find this project.");
+      showToast("Could not find this project.", "error");
       return;
     }
 
@@ -471,7 +465,7 @@ export default function TasksView({
     const projectId = getResolvedProjectId(project);
 
     if (!projectId) {
-      toast.error("Could not find this project.");
+      showToast("Could not find this project.", "error");
       return;
     }
 
@@ -781,7 +775,7 @@ export default function TasksView({
         } : undefined}
         onApply={() => projectUpdateState.applySelectedChanges(async (result) => {
           setActivityRevision((revision) => revision + 1);
-          showToast("Client update applied", "success");
+          showToast("Client update saved", "success");
           await onProjectUpdateApplied(result);
         })}
       />
@@ -831,6 +825,7 @@ export default function TasksView({
       />
 
       <TaskDeleteModals
+        deleteSelection={deleteSelection}
         singleDeleteTask={singleDeleteTask}
         projectDeleteTarget={projectDeleteTarget}
         showBulkDeleteConfirm={showBulkDeleteConfirm}

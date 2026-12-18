@@ -1544,7 +1544,7 @@ describe("useShareLink - Objective B: emailLink (mailto: channel)", () => {
       value: { href: "" },
     });
 
-    const result = await openAndLoad(activeLinkState());
+    const result = await openAndLoad(activeLinkState({ ownerDisplayName: "Sam & Co" }));
     revealShareLinkSecretMock.mockResolvedValue({
       linkId: LINK_ID,
       publicId: "abcdefgh12345678",
@@ -1556,7 +1556,10 @@ describe("useShareLink - Objective B: emailLink (mailto: channel)", () => {
     });
 
     expect(window.location.href).toContain("mailto:");
-    expect(window.location.href).toContain(encodeURIComponent("Project update: Website launch"));
+    expect(window.location.href).toContain(encodeURIComponent("Website launch — update from Sam & Co"));
+    const email = new URL(window.location.href);
+    expect(email.searchParams.get("body")).toContain("You can view the latest progress on Website launch here:");
+    expect(email.searchParams.get("body")).toContain("Thanks,\nSam & Co");
     expect(window.location.href).toContain(
       encodeURIComponent("/share/abcdefgh12345678#P9k2QwErTyUiOpAsDfGhJkLzXcVbNm1234567890abc")
     );

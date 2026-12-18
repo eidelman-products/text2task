@@ -106,3 +106,6 @@
   .tt-project-detail-task-meta { grid-column: 2; grid-row: 2; justify-content: start; }
   .tt-project-detail-task > button { grid-column: 3; grid-row: 1; }
 }
+
+.tt-project-panel-form .tt-project-action-buttons { justify-self: end; }
+.tt-project-panel-form .tt-control, .tt-project-panel-form .tt-field .tt-button { min-height: 44px; }

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { toast } from "sonner";
+import { showToast } from "@/app/components/ui/toast";
 import type { TaskRow } from "./task-types";
 
 export type BulkPendingAction =
@@ -20,6 +20,15 @@ type UseTaskBulkActionsArgs = {
   clearSelection: () => void;
   refreshTasks: () => Promise<void> | void;
 };
+
+export function describeBulkTargets(targets: ProjectBulkActionTarget[]) {
+  const projects = targets.filter(target => target.kind === "project").length;
+  const tasks = targets.reduce((sum, target) => sum + (target.kind === "legacy_task_group" ? target.taskIds.length : 0), 0);
+  return [
+    projects && `${projects} ${projects === 1 ? "project" : "projects"}`,
+    tasks && `${tasks} ${tasks === 1 ? "task" : "tasks"}`,
+  ].filter(Boolean).join(" and ");
+}
 
 export function useTaskBulkActions({
   selectedTaskIds,
@@ -71,19 +80,17 @@ export function useTaskBulkActions({
         }
 
         clearSelection();
-        toast.success(`Updated ${ids.length} task(s) to ${nextStatus}`);
+        showToast(`${ids.length} ${ids.length === 1 ? "task" : "tasks"} marked ${nextStatus.toLowerCase()}`, "success");
 
         try {
           await refreshTasks();
         } catch (refreshError) {
           console.error("Bulk status refresh failed:", refreshError);
-          toast.warning(
-            "Updated successfully, but the task list could not refresh. Please refresh the workspace."
-          );
+          showToast("Tasks updated. Refresh Projects to see them.", "info");
         }
       } catch (error) {
         console.error("Bulk status update failed:", error);
-        toast.error("Could not update selected tasks");
+        showToast("Could not update selected tasks", "error");
       } finally {
         finishBulkAction();
       }
@@ -125,27 +132,19 @@ export function useTaskBulkActions({
         }
 
         clearSelection();
-        toast.success(
-          action === "archive"
-            ? "Selected work moved to Archive."
-            : "Selected work restored."
-        );
+        showToast(`${describeBulkTargets(targets)} ${action === "archive" ? "archived" : "restored"}`, "success");
 
         try {
           await refreshTasks();
         } catch (refreshError) {
           console.error(`Bulk ${action} refresh failed:`, refreshError);
-          toast.warning(
-            "Action completed successfully, but the task list could not refresh. Please refresh the workspace."
-          );
+          showToast("Changes saved. Refresh Projects to see them.", "info");
         }
       } catch (error) {
         console.error(`Bulk ${action} failed:`, error);
-        toast.error(
-          action === "archive"
-            ? "Could not archive selected work."
-            : "Could not restore selected work."
-        );
+        showToast(action === "archive"
+            ? "Could not archive the selection."
+            : "Could not restore the selection.", "error");
       } finally {
         finishBulkAction();
       }
@@ -208,21 +207,17 @@ export function useTaskBulkActions({
 
       clearSelection();
       setShowBulkDeleteConfirm(false);
-      toast.success("Selected projects deleted successfully.");
+      showToast(`${describeBulkTargets(targets)} deleted`, "success");
 
       try {
         await refreshTasks();
       } catch (refreshError) {
         console.error("Bulk delete refresh failed:", refreshError);
-        toast.warning(
-          "Projects were deleted, but the task list could not refresh. Please refresh the workspace."
-        );
+        showToast("Deletion completed. Refresh Projects to see the changes.", "info");
       }
     } catch (error) {
       console.error("Bulk permanent delete failed:", error);
-      toast.error(
-        "Could not delete selected projects. Please refresh and try again."
-      );
+      showToast("Could not delete the selection. Refresh Projects and try again.", "error");
     } finally {
       finishBulkAction();
     }
@@ -242,7 +237,18 @@ export function useTaskBulkActions({
 
   const isBulkDeleting = pendingBulkAction === "delete";
 
+  // Use the same deduplicated project and standalone task targets as the request.
+  let deleteSelection = "";
+  if (showBulkDeleteConfirm) {
+    try {
+      deleteSelection = describeBulkTargets(buildBulkActionTargets(selectedTaskIds, tasks));
+    } catch {
+      // A stale selection cannot be resolved. The existing submit guard handles it.
+    }
+  }
+
   return {
+    deleteSelection,
     pendingBulkAction,
     isBulkDeleting,
     showBulkDeleteConfirm,

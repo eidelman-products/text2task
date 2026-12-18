@@ -917,8 +917,10 @@ export function useShareLink() {
       const projectTitle = project?.projectTitle?.trim() || "your project";
       const recipient = project?.client_email?.trim() || "";
 
-      const subject = `Project update: ${projectTitle}`;
-      const body = `Hi,\n\nHere's the latest update on your project:\n${url}\n`;
+      const data = latestDataRef.current;
+      const sender = data?.link?.ownerDisplayName?.trim() || data?.ownerDisplayNameSuggestion?.trim();
+      const subject = sender ? `${projectTitle} — update from ${sender}` : `Update on ${projectTitle}`;
+      const body = `Hi,\n\nYou can view the latest progress on ${projectTitle} here:\n${url}\n\nThanks${sender ? `,\n${sender}` : "!"}`;
       const mailto = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
       window.location.href = mailto;

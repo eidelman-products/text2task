@@ -299,6 +299,15 @@ describe("Signed-in visitors", () => {
     document.cookie = `${SESSION_COOKIE}=; Max-Age=0; Path=/`;
   });
 
+  it("keeps signup copy out of signed-in homepage pricing, closing and footer content", () => {
+    document.cookie = `${SESSION_COOKIE}=present; Path=/`;
+    render(<><HomepagePricingSection pricing={pricing} /><HomepageFinalCtaSection freeActions={30} /><LandingFooter workspaceAware /></>);
+    expect(screen.getAllByRole("link", { name: "Go to your workspace" })).toHaveLength(3);
+    expect(screen.getByText(/Open your workspace to start/)).toBeVisible();
+    expect(screen.queryByText(/Start free with/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Log in|Start for free|Create free workspace/i })).toBeNull();
+  });
+
   it("swap the hero and closing signup CTAs for the workspace link", () => {
     document.cookie = `${SESSION_COOKIE}=present; Path=/`;
     render(

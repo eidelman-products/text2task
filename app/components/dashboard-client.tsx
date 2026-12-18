@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { toast } from "sonner";
 import TasksView, {
   TaskArchiveView,
   TaskRow,
@@ -556,10 +555,8 @@ export default function DashboardClient({
       throw new Error("Billing URL missing");
     } catch (error) {
       console.error(error);
-      toast.error("Billing failed", {
-        description:
-          (error instanceof Error && error.message) ||
-          "Could not open billing right now.",
+      showToast("Billing failed", "error", {
+        description: "Could not open billing right now.",
       });
     } finally {
       setIsBillingLoading(false);
@@ -568,7 +565,7 @@ export default function DashboardClient({
 
   function exportVisibleTasksToCsv() {
     if (plan === "free") {
-      toast.error("CSV export is a Pro feature", {
+      showToast("CSV export is a Pro feature", "info", {
         description:
           "Upgrade to Pro to export your tasks and client data as CSV.",
         action: {
@@ -580,7 +577,7 @@ export default function DashboardClient({
     }
 
     if (!visibleTasks.length) {
-      toast.warning("No tasks to export", {
+      showToast("No tasks to export", "info", {
         description: "Change the filters or add tasks first.",
       });
       return;
@@ -634,8 +631,8 @@ export default function DashboardClient({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    toast.success("CSV exported", {
-      description: `${visibleTasks.length} task(s) exported successfully.`,
+    showToast("CSV exported", "success", {
+      description: `${visibleTasks.length} ${visibleTasks.length === 1 ? "task" : "tasks"} exported.`,
     });
   }
 
@@ -663,7 +660,7 @@ export default function DashboardClient({
       })
     );
 
-    toast.success("Tasks saved", {
+    showToast(rows.length === 1 ? "Task saved" : "Tasks saved", "success", {
       description:
         rows.length === 1
           ? "1 task was added to Projects."
@@ -683,8 +680,8 @@ export default function DashboardClient({
         const message =
           (error instanceof Error && error.message) || "Failed to load tasks";
         setTasksError(message);
-        toast.error("Could not load tasks", {
-          description: message,
+        showToast("Could not load tasks", "error", {
+          description: "Refresh Projects and try again.",
         });
       } finally {
         setIsLoadingTasks(false);
@@ -784,7 +781,7 @@ export default function DashboardClient({
     try {
       await refreshTasks();
     } catch {
-      showToast("Task saved. Refresh Projects to see it.", "error");
+      showToast("Task saved. Refresh Projects to see it.", "info");
     }
   }
 
@@ -792,7 +789,7 @@ export default function DashboardClient({
     const task = tasks.find((item) => item.id === taskId) ||
       allTasksForStats.find((item) => item.id === taskId && !item.deleted_at);
     if (!task) {
-      toast.error("Task not found", {
+      showToast("Task not found", "error", {
         description: "Could not find the task to copy.",
       });
       return;
@@ -803,12 +800,12 @@ export default function DashboardClient({
     try {
       await copyWorkspaceText(textToCopy);
 
-      toast.success("Task copied", {
+      showToast("Task copied", "success", {
         description: "Task details were copied to your clipboard.",
       });
     } catch (error) {
       console.error(error);
-      toast.error("Copy failed", {
+      showToast("Copy failed", "error", {
         description: "Could not copy this task. Please try again.",
       });
     }
@@ -876,7 +873,7 @@ export default function DashboardClient({
       try {
         await refreshTasks();
       } catch {
-        showToast("Task updated. Refresh Projects to reload the task list.", "error");
+        showToast("Task updated. Refresh Projects to see it.", "info");
       }
     } finally {
       setDeletingTaskIds((current) => {

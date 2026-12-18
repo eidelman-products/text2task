@@ -7,7 +7,7 @@ export default async function BillingSettingsPage() {
   const appUser = await requireDashboardUser();
   return (
     <SettingsShell email={appUser.email} plan={appUser.plan} active="billing">
-      <Suspense><BillingSettings /></Suspense>
+      <Suspense fallback={<p role="status" className="tt-settings-text">Loading your plan…</p>}><BillingSettings /></Suspense>
     </SettingsShell>
   );
 }

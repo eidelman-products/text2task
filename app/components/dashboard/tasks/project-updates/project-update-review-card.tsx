@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { Button, Card, Disclosure, Input, Select } from "@/app/components/ui/primitives";
+import { useState, type CSSProperties } from "react";
+import { Button, Card, Checkbox, Disclosure, EmptyState, Input, Select } from "@/app/components/ui/primitives";
 
 import { parseDateOnly, formatDateOnlyForDisplay, parseStoredDeadline, formatCalendarDate } from "@/lib/tasks/date-only";
 import { parseDeadline } from "@/lib/tasks/parse-deadline";
@@ -93,22 +93,20 @@ export default function ProjectUpdateReviewCard({
 
       {!form.analysisResult && !form.isAnalyzing && !form.analysisError ? (
         <EmptyState
-          icon="⚡"
           title="No update analyzed yet"
-          text="Analyze the update to see what can be safely changed."
+          description="Analyze the update to see what can be safely changed."
         />
       ) : null}
 
       {form.isAnalyzing ? (
-        <EmptyState
-          icon={<span style={ui.loadingSpinner} />}
-          title="Analyzing update"
-          text="Comparing the client update with the current project and subtasks."
-        />
+        <div role="status" style={{ display: "grid", justifyItems: "center" }}>
+          <span className="tt-spinner" aria-hidden="true" style={{ color: "var(--tt-ai)" }} />
+          <EmptyState title="Analyzing update" description="Comparing the client update with the current project and tasks." />
+        </div>
       ) : null}
 
       {!form.isAnalyzing && form.analysisError ? (
-        <div style={ui.errorBox}>{form.analysisError}</div>
+        <div role="alert" style={ui.errorBox}>{form.analysisError}</div>
       ) : null}
 
       {!form.isAnalyzing && !form.analysisError && form.analysisResult ? (
@@ -125,7 +123,7 @@ export default function ProjectUpdateReviewCard({
             <section style={readySectionStyle}>
               <div style={sectionHeaderStyle}>
                 <div>
-                  <h4 style={sectionTitleStyle}>
+                  <h4 className="tt-heading" style={sectionTitleStyle}>
                     {getReadySectionTitle(reviewModel.readyItems)}
                   </h4>
                 </div>
@@ -163,20 +161,19 @@ export default function ProjectUpdateReviewCard({
 
           {reviewModel.totalVisibleCount === 0 ? (
             <EmptyState
-              icon="✓"
               title="Nothing clear to apply"
-              text="The update was analyzed, but Text2Task did not find a safe project change."
+              description="The update was analyzed, but Text2Task did not find a safe project change."
             />
           ) : null}
 
-          {form.applyError ? <div style={ui.errorBox}>{form.applyError}</div> : null}
+          {form.applyError ? <div role="alert" style={ui.errorBox}>{form.applyError}</div> : null}
 
           {form.applySuccessMessage ? (
-            <div style={ui.successBox}>{form.applySuccessMessage}</div>
+            <div role="status" style={ui.successBox}>{form.applySuccessMessage}</div>
           ) : null}
 
           {form.applyPlaceholderMessage ? (
-            <div style={ui.successBox}>{form.applyPlaceholderMessage}</div>
+            <div role="status" style={ui.successBox}>{form.applyPlaceholderMessage}</div>
           ) : null}
         </div>
       ) : null}
@@ -188,27 +185,9 @@ function Header({ title, text }: { title: string; text?: string | null }) {
   return (
     <div style={headerStyle}>
       <div>
-        <h3 style={reviewTitleStyle}>{title}</h3>
+        <h3 className="tt-heading" style={reviewTitleStyle}>{title}</h3>
         {text ? <p style={reviewTextStyle}>{text}</p> : null}
       </div>
-    </div>
-  );
-}
-
-function EmptyState({
-  icon,
-  title,
-  text,
-}: {
-  icon: ReactNode;
-  title: string;
-  text: string;
-}) {
-  return (
-    <div style={emptyStateStyle}>
-      <div style={emptyIconStyle}>{icon}</div>
-      <h4 style={emptyTitleStyle}>{title}</h4>
-      <p style={emptyTextStyle}>{text}</p>
     </div>
   );
 }
@@ -265,7 +244,7 @@ function CompactSummary({
         </span>
 
         <div style={{ minWidth: 0 }}>
-          <h4 style={summaryTitleStyle}>{title}</h4>
+          <h4 className="tt-heading" style={summaryTitleStyle}>{title}</h4>
           <p style={summaryTextStyle}>{subtitle}</p>
         </div>
       </div>
@@ -327,7 +306,7 @@ function ReadyUpdateRow({
               `${operation === "add" ? "Add" : "Subtract"} ${operand} → ${total}`;
             return (
               <label key={operation} style={{ display: "block" }}>
-                <input type="radio" name={`budget-${item.id}`} checked={choice === operation}
+                <input type="radio" className="tt-focus" style={{ accentColor: "var(--tt-brand-solid)" }} name={`budget-${item.id}`} checked={choice === operation}
                   onChange={() => onUpdateSuggestedItemValue(item.id, "budget_choice", operation)} />
                 {label}
               </label>
@@ -360,13 +339,10 @@ function ReadyUpdateRow({
             ...(isSelected ? selectedControlActiveStyle : selectedControlInactiveStyle),
           }}
         >
-          <input
-            type="checkbox"
+          <Checkbox
             checked={isSelected}
             disabled={isBusy}
             onChange={() => onToggleSuggestedItem(item.id)}
-            style={ui.checkbox}
-            className="tt-focus"
           />
           <span>{isSelected ? "Will be saved" : "Not saved"}</span>
         </label>
@@ -723,7 +699,7 @@ function SecondaryFindings({
           <span style={handledIconStyle}>✓</span>
 
           <div>
-            <h4 style={handledTitleStyle}>Already handled</h4>
+            <h4 className="tt-heading" style={handledTitleStyle}>Already handled</h4>
             <p style={handledTextStyle}>
               {findings.length} existing item{findings.length === 1 ? "" : "s"}{" "}
               detected. These will not be duplicated.
@@ -769,7 +745,7 @@ function NeedsReviewFindings({
           <span style={needsReviewIconStyle}>!</span>
 
           <div>
-            <h4 style={needsReviewTitleStyle}>Needs review</h4>
+            <h4 className="tt-heading" style={needsReviewTitleStyle}>Needs review</h4>
             <p style={needsReviewTextStyle}>
               These suggestions need your input before they can be saved.
             </p>
@@ -1039,9 +1015,9 @@ const headerStyle: CSSProperties = {
 const reviewTitleStyle: CSSProperties = {
   margin: 0,
   color: "var(--tt-ink)",
-  fontSize: 17,
-  lineHeight: 1.2,
-  fontWeight: 600,
+  fontSize: 16,
+  lineHeight: 1.3,
+  fontWeight: 700,
 };
 
 const reviewTextStyle: CSSProperties = {
@@ -1056,47 +1032,6 @@ const reviewBodyStyle: CSSProperties = {
   display: "grid",
   gap: 16,
   minWidth: 0,
-};
-
-const emptyStateStyle: CSSProperties = {
-  borderRadius: "var(--tt-radius-card)",
-  border: "1px solid var(--tt-border)",
-  background: "var(--tt-bg)",
-  padding: "32px 18px",
-  display: "grid",
-  justifyItems: "center",
-  gap: 8,
-  textAlign: "center",
-};
-
-const emptyIconStyle: CSSProperties = {
-  width: 42,
-  height: 42,
-  borderRadius: "var(--tt-radius-card)",
-  display: "grid",
-  placeItems: "center",
-  background: "var(--tt-brand-soft)",
-  border: "1px solid var(--tt-border)",
-  color: "var(--tt-brand-on-soft)",
-  fontSize: 18,
-  fontWeight: 600,
-};
-
-const emptyTitleStyle: CSSProperties = {
-  margin: "6px 0 0",
-  color: "var(--tt-ink)",
-  fontSize: 14,
-  lineHeight: 1.25,
-  fontWeight: 600,
-};
-
-const emptyTextStyle: CSSProperties = {
-  margin: 0,
-  maxWidth: 340,
-  color: "var(--tt-text-3)",
-  fontSize: 12,
-  lineHeight: 1.45,
-  fontWeight: 600,
 };
 
 const summaryRowStyle: CSSProperties = {
@@ -1160,7 +1095,7 @@ const summaryMetaPillStyle: CSSProperties = {
   border: "1px solid var(--tt-brand-soft)",
   background: "var(--tt-brand-soft)",
   color: "var(--tt-brand-on-soft)",
-  fontSize: 10.5,
+  fontSize: 12,
   fontWeight: 600,
   whiteSpace: "nowrap",
 };
@@ -1199,6 +1134,7 @@ const sectionTitleStyle: CSSProperties = {
 };
 
 const countPillStyle: CSSProperties = {
+  fontVariantNumeric: "tabular-nums",
   minWidth: 20,
   height: 20,
   padding: "0 6px",
@@ -1209,7 +1145,7 @@ const countPillStyle: CSSProperties = {
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
   color: "var(--tt-text-3)",
-  fontSize: 10,
+  fontSize: 12,
   fontWeight: 600,
 };
 
@@ -1244,7 +1180,7 @@ const selectedControlStyle: CSSProperties = {
   border: "1px solid var(--tt-border)",
   background: "var(--tt-brand-soft)",
   color: "var(--tt-brand-on-soft)",
-  fontSize: 10.5,
+  fontSize: 12,
   fontWeight: 600,
   cursor: "pointer",
 };
@@ -1374,7 +1310,7 @@ const handledCountStyle: CSSProperties = {
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
   color: "var(--tt-success-on-soft)",
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 600,
 };
 
@@ -1397,7 +1333,7 @@ const findingDotStyle: CSSProperties = {
   borderRadius: 999,
   display: "grid",
   placeItems: "center",
-  fontSize: 10,
+  fontSize: 12,
   fontWeight: 600,
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
@@ -1475,7 +1411,7 @@ const needsReviewCountStyle: CSSProperties = {
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
   color: "var(--tt-warning-on-soft)",
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 600,
 };
 
@@ -1498,7 +1434,7 @@ const needsReviewDotStyle: CSSProperties = {
   borderRadius: 999,
   display: "grid",
   placeItems: "center",
-  fontSize: 10,
+  fontSize: 12,
   fontWeight: 600,
   border: "1px solid var(--tt-border)",
   background: "var(--tt-surface)",
@@ -1515,7 +1451,7 @@ const needsReviewItemTitleStyle: CSSProperties = {
 const needsReviewReasonStyle: CSSProperties = {
   margin: "3px 0 0",
   color: "var(--tt-text-3)",
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   fontWeight: 600,
 };
@@ -1533,7 +1469,7 @@ const completionConflictBoxStyle: CSSProperties = {
 const completionConflictLabelStyle: CSSProperties = {
   margin: 0,
   color: "var(--tt-warning-on-soft)",
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.35,
   fontWeight: 600,
 };
@@ -1559,7 +1495,7 @@ const completionEvidenceListStyle: CSSProperties = {
 
 const completionEvidenceItemStyle: CSSProperties = {
   color: "var(--tt-text-2)",
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   fontWeight: 600,
 };

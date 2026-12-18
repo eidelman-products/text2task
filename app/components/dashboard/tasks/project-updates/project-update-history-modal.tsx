@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import type { MouseEvent } from "react";
+import { Dialog } from "@/app/components/ui/dialog";
+import { Button, EmptyState } from "@/app/components/ui/primitives";
 import type { TaskProjectGroup } from "../task-types";
 import type {
   JsonRecord,
@@ -58,17 +58,6 @@ export default function ProjectUpdateHistoryModal({
   }
 
   useEffect(() => {
-    if (!state.isOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [state.isOpen]);
-
-  useEffect(() => {
     if (!state.isOpen || !initialUpdateId || !state.updates.some(entry => entry.update.id === initialUpdateId)) return;
     document.getElementById("update-history-" + initialUpdateId)?.scrollIntoView?.({ block: "nearest" });
   }, [state.isOpen, state.updates, initialUpdateId]);
@@ -77,125 +66,66 @@ export default function ProjectUpdateHistoryModal({
     return null;
   }
 
-  function toggleExpanded(updateId: string) {
+  function toggleExpanded(updateId: string, isExpanded: boolean) {
     setExpandedUpdateIds((current) => ({
       ...current,
-      [updateId]: !current[updateId],
+      [updateId]: !isExpanded,
     }));
   }
 
-  function handleOverlayClick() {
-    onClose();
-  }
+  return (
+    <Dialog open title="Project update history" onClose={onClose}
+      closeLabel="Close project update history" className="tt-history-dialog tt-phone-sheet"
+      description="Review client updates and changes applied to this project.">
+      <div style={styles.historyContentStyle}>
+        <ProjectActivitySummary
+          project={state.project}
+          updates={
+            !state.isLoading && !state.error ? state.updates : []
+          }
+        />
 
-  function handleModalClick(event: MouseEvent) {
-    event.stopPropagation();
-  }
-
-  const modal = (
-    <div style={styles.historyOverlayStyle} onClick={handleOverlayClick}>
-      <div
-        style={styles.historyModalStyle}
-        onClick={handleModalClick}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="project-update-history-title"
-      >
-        <header style={styles.historyHeaderStyle}>
-          <div style={styles.historyHeaderLeftStyle}>
-            <div style={styles.historyHeaderIconStyle}>H</div>
-            <div>
-              <h2 id="project-update-history-title" style={styles.historyTitleStyle}>
-                Project update history
-              </h2>
-              <p style={styles.historySubtitleStyle}>
-                Review client updates and changes applied to this project.
-              </p>
-            </div>
+        <div style={styles.historyToolbarStyle}>
+          <div role="status" style={styles.historyCountStyle}>
+            {state.isLoading
+              ? "Loading update history..."
+              : `${state.updates.length} client ${state.updates.length === 1 ? "update" : "updates"}`}
           </div>
-          <button
-            type="button"
-            aria-label="Close project update history"
-            onClick={onClose}
-            style={styles.historyCloseButtonStyle}
-          >
-            x
-          </button>
-        </header>
+          <Button variant="secondary" onClick={onRefresh} loading={state.isLoading}>Refresh</Button>
+        </div>
 
-        <main style={styles.historyContentStyle}>
-          <ProjectActivitySummary
-            project={state.project}
-            updates={
-              !state.isLoading && !state.error ? state.updates : []
-            }
-          />
-
-          <div style={styles.historyToolbarStyle}>
-            <div style={styles.historyCountStyle}>
-              {state.isLoading
-                ? "Loading update history..."
-                : `${state.updates.length} client ${state.updates.length === 1 ? "update" : "updates"}`}
-            </div>
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={state.isLoading}
-              style={{
-                ...styles.refreshButtonStyle,
-                opacity: state.isLoading ? 0.6 : 1,
-                cursor: state.isLoading ? "wait" : "pointer",
-              }}
-            >
-              Refresh
-            </button>
+        {!state.isLoading && state.error && (
+          <div role="alert" className="tt-history-error">
+            <h3 className="tt-heading">Could not load update history</h3>
+            <p>{state.error}</p>
           </div>
+        )}
 
-          {state.isLoading && (
-            <StatePanel
-              title="Loading update history..."
-              text="Text2Task is loading previous client updates for this project."
-            />
-          )}
+        {!state.isLoading && !state.error && state.updates.length === 0 && (
+          <EmptyState title="No client updates yet" description="Updates you analyze and apply will appear here." />
+        )}
 
-          {!state.isLoading && state.error && (
-            <StatePanel
-              title="Could not load update history"
-              text={state.error}
-            />
-          )}
+        {!state.isLoading && !state.error && state.updates.length > 0 && (
+          <section style={styles.historyListStyle}>
+            {state.updates.map((entry, index) => {
+              const isExpanded =
+                expandedUpdateIds[entry.update.id] ?? (initialUpdateId ? entry.update.id === initialUpdateId : index === 0);
 
-          {!state.isLoading && !state.error && state.updates.length === 0 && (
-            <StatePanel
-              title="No client updates yet"
-              text="Updates you analyze and apply will appear here."
-            />
-          )}
-
-          {!state.isLoading && !state.error && state.updates.length > 0 && (
-            <section style={styles.historyListStyle}>
-              {state.updates.map((entry, index) => {
-                const isExpanded =
-                  expandedUpdateIds[entry.update.id] ?? (initialUpdateId ? entry.update.id === initialUpdateId : index === 0);
-
-                return (
-                  <UpdateHistoryCard
-                    key={entry.update.id}
-                    entry={entry}
-                    isLast={index === state.updates.length - 1}
-                    isExpanded={isExpanded}
-                    onToggleExpanded={() => toggleExpanded(entry.update.id)}
-                  />
-                );
-              })}
-            </section>
-          )}
-        </main>
+              return (
+                <UpdateHistoryCard
+                  key={entry.update.id}
+                  entry={entry}
+                  isLast={index === state.updates.length - 1}
+                  isExpanded={isExpanded}
+                  onToggleExpanded={() => toggleExpanded(entry.update.id, isExpanded)}
+                />
+              );
+            })}
+          </section>
+        )}
       </div>
-    </div>
+    </Dialog>
   );
-
-  return typeof document !== "undefined" ? createPortal(modal, document.body) : null;
 }
 
 function ProjectActivitySummary({
@@ -210,7 +140,7 @@ function ProjectActivitySummary({
     `Current deadline: ${project.deadline_original_text || project.deadline || "Not set"}`,
     `Budget: ${project.amount || "Not set"}`,
     `Status: ${project.status || "Not set"}`,
-    `${project.subtaskCount || 0} subtasks`,
+    `${project.subtaskCount || 0} ${project.subtaskCount === 1 ? "task" : "tasks"}`,
   ];
 
   return (
@@ -293,7 +223,7 @@ function UpdateHistoryCard({
           </time>
         </div>
 
-        <p style={styles.rawInputStyle}>
+        <p dir="auto" style={styles.rawInputStyle}>
           {getVisibleUpdateText(entry)}
         </p>
 
@@ -316,11 +246,11 @@ function UpdateHistoryCard({
         )}
 
         {entry.items.length > 0 && (
-          <button type="button" onClick={onToggleExpanded} style={styles.detailsToggleButtonStyle}>
+          <Button variant="text" onClick={onToggleExpanded} aria-expanded={isExpanded}>
             {isExpanded
               ? "Hide details"
               : `View ${detailCount} ${detailCount === 1 ? "detail" : "details"}`}
-          </button>
+          </Button>
         )}
       </article>
     </div>
@@ -362,16 +292,6 @@ function UpdateHistoryItem({ item }: { item: SuggestedProjectUpdateItem }) {
     </div>
   );
 }
-function StatePanel({ title, text }: { title: string; text: string }) {
-  return (
-    <div style={styles.statePanelStyle}>
-      <div style={styles.stateIconStyle}>H</div>
-      <h3 style={styles.stateTitleStyle}>{title}</h3>
-      <p style={styles.stateTextStyle}>{text}</p>
-    </div>
-  );
-}
-
 function getHistoryMetrics(updates: ProjectUpdateHistoryEntry[]) {
   const appliedChanges = updates.reduce(
     (count, entry) => count + entry.items.filter((item) => item.status === "applied").length,
@@ -408,58 +328,14 @@ function getHistoryMetrics(updates: ProjectUpdateHistoryEntry[]) {
 }
 
 function getStatusAccent(status: ProjectUpdateHistoryStatus) {
-  switch (status) {
-    case "applied":
-      return {
-        dot: { background: "#22c55e", boxShadow: "0 0 0 3px rgba(34, 197, 94, 0.1)" },
-        badge: {
-          color: "#166534",
-          borderColor: "rgba(187, 247, 208, 0.62)",
-          background: "rgba(240, 253, 244, 0.68)",
-        },
-        card: { borderLeft: "2px solid rgba(34, 197, 94, 0.3)" },
-      };
-
-    case "partial":
-      return {
-        dot: { background: "#3b82f6", boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.1)" },
-        badge: {
-          color: "#1d4ed8",
-          borderColor: "rgba(191, 219, 254, 0.68)",
-          background: "rgba(239, 246, 255, 0.72)",
-        },
-        card: { borderLeft: "2px solid rgba(59, 130, 246, 0.3)" },
-      };
-
-    case "duplicate":
-      return {
-        dot: { background: "#f59e0b", boxShadow: "0 0 0 3px rgba(245, 158, 11, 0.1)" },
-        badge: {
-          color: "#92400e",
-          borderColor: "rgba(253, 230, 138, 0.72)",
-          background: "rgba(255, 251, 235, 0.7)",
-        },
-        card: { borderLeft: "2px solid rgba(245, 158, 11, 0.3)" },
-      };
-
-    case "failed":
-      return {
-        dot: { background: "#ef4444", boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.08)" },
-        badge: {
-          color: "#991b1b",
-          borderColor: "rgba(254, 202, 202, 0.72)",
-          background: "rgba(254, 242, 242, 0.7)",
-        },
-        card: { borderLeft: "2px solid rgba(248, 113, 113, 0.3)" },
-      };
-
-    default:
-      return {
-        dot: { background: "#94a3b8", boxShadow: "0 0 0 3px rgba(148, 163, 184, 0.1)" },
-        badge: {},
-        card: { borderLeft: "2px solid rgba(148, 163, 184, 0.26)" },
-      };
-  }
+  const tone = status === "applied" ? "success" : status === "partial" ? "brand"
+    : status === "duplicate" ? "warning" : status === "failed" ? "danger" : null;
+  const accent = tone ? `var(--tt-${tone})` : "var(--tt-neutral-status)";
+  return {
+    dot: { background: accent },
+    badge: tone ? { color: `var(--tt-${tone}-on-soft)`, background: `var(--tt-${tone}-soft)` } : {},
+    card: { borderInlineStart: `3px solid ${accent}` },
+  };
 }
 
 function getUpdateHistoryStatus(entry: ProjectUpdateHistoryEntry): ProjectUpdateHistoryStatus {
@@ -564,7 +440,7 @@ function getItemDisplayTitle(item: SuggestedProjectUpdateItem) {
 
 function getItemHelperText(item: SuggestedProjectUpdateItem) {
   if (item.type === "duplicate_warning") {
-    return "Text2Task found this subtask already in the project, so it did not create another one.";
+    return "Text2Task found this task already in the project, so it did not create another one.";
   }
 
   if (item.type === "no_action") {
@@ -674,7 +550,7 @@ function getItemValueRows(item: SuggestedProjectUpdateItem): ProjectUpdateHistor
     case "duplicate_warning":
       return compactRows([
         {
-          label: "Existing subtask",
+          label: "Existing task",
           value: getStringValue(newValue, ["existing_title", "existingTitle"]) ||
             getStringValue(oldValue, ["existing_title", "existingTitle"]),
         },
@@ -920,9 +796,9 @@ function formatItemStatusLabel(item: SuggestedProjectUpdateItem) {
 function formatItemTypeLabel(type: ProjectUpdateItemType) {
   switch (type) {
     case "new_subtask":
-      return "New subtask";
+      return "New task";
     case "update_subtask":
-      return "Update subtask";
+      return "Update task";
     case "deadline_change":
       return "Deadline change";
     case "budget_change":

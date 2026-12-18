@@ -409,3 +409,10 @@ html:has(.tt-dialog[open]) { overflow: hidden; }
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+.tt-upgrade-dialog .tt-dialog-body > .flex { display: flex; flex-wrap: wrap; gap: 8px; }
+.tt-dialog.tt-history-dialog { width: min(760px, 100%); }
+.tt-history-error { padding: 12px; background: var(--tt-danger-soft); color: var(--tt-danger-on-soft); border-radius: var(--tt-radius-button); }
+@media (max-width: 600px) {
+  .tt-dialog .tt-button { min-height: 44px; }
+}
