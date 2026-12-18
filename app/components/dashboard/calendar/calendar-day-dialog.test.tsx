@@ -107,7 +107,7 @@ function DialogHarness({
  * Stateful harness that actually drives the "day" -> "edit"/"create" mode
  * transition the way WorkCalendarClient does -- onEditFromDay/onCreateFromDay
  * change `dialogState` to a new non-null mode while `open` stays true the
- * whole time, so CalendarDayDialog's single ResponsiveDialog instance never
+ * whole time, so CalendarDayDialog's single Dialog instance never
  * unmounts/remounts. Exists specifically to prove that architectural claim,
  * not just each mode's content in isolation.
  */
@@ -172,7 +172,7 @@ describe("CalendarDayDialog — dismissal", () => {
     const onClose = vi.fn();
     render(<DialogHarness mode="create" onClose={onClose} />);
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -180,8 +180,8 @@ describe("CalendarDayDialog — dismissal", () => {
     const onClose = vi.fn();
     render(<DialogHarness mode="create" onClose={onClose} />);
 
-    const backdrop = document.querySelector("[data-responsive-dialog-backdrop]") as Element;
-    fireEvent.mouseDown(backdrop);
+    const backdrop = document.querySelector("dialog.tt-dialog[open]") as Element;
+    fireEvent.click(backdrop);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -193,7 +193,7 @@ describe("CalendarDayDialog — dismissal", () => {
     await user.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText("Delete this event?")).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Edit event" })).toBeInTheDocument();
@@ -207,8 +207,8 @@ describe("CalendarDayDialog — dismissal", () => {
     render(<DialogHarness mode="edit" onClose={onClose} />);
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    const backdrop = document.querySelector("[data-responsive-dialog-backdrop]") as Element;
-    fireEvent.mouseDown(backdrop);
+    const backdrop = document.querySelector("dialog.tt-dialog[open]") as Element;
+    fireEvent.click(backdrop);
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByText("Delete this event?")).toBeNull();
@@ -232,7 +232,7 @@ describe("CalendarDayDialog — dismissal", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     expect(onClose).not.toHaveBeenCalled();
 
     resolveFetch(itemResponse({ title: "Team sync" }));
@@ -289,8 +289,8 @@ describe("CalendarDayDialog — nested DatePicker integration", () => {
 
     await user.click(screen.getByLabelText("Date"));
 
-    const host = screen.getByTestId("rd-nested-overlay-host");
-    const popoverPanel = screen.getByRole("dialog", { name: "Choose date date" });
+    const host = screen.getByRole("dialog", { name: "Add event" });
+    const popoverPanel = screen.getByRole("dialog", { name: "Choose date" });
     expect(host.contains(popoverPanel)).toBe(true);
   });
 
@@ -301,7 +301,7 @@ describe("CalendarDayDialog — nested DatePicker integration", () => {
     await user.click(screen.getByLabelText("Date"));
     await user.keyboard("{Escape}");
 
-    expect(screen.queryByRole("dialog", { name: "Choose date date" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Choose date" })).toBeNull();
     expect(screen.getByRole("dialog", { name: "Add event" })).toBeInTheDocument();
   });
 
@@ -312,7 +312,7 @@ describe("CalendarDayDialog — nested DatePicker integration", () => {
 
     await user.click(screen.getByLabelText("Date"));
     await user.keyboard("{Escape}");
-    await user.keyboard("{Escape}");
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -368,7 +368,7 @@ describe("CalendarDayDialog — day-to-edit/create mode transition, single dialo
 
     expect(screen.getByRole("dialog", { name: "Edit event" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "January 12, 2027" })).toBeNull();
-    expect(document.querySelectorAll("[data-responsive-dialog-backdrop]")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog.tt-dialog[open]")).toHaveLength(1);
     expect(screen.getByLabelText("Title")).toHaveFocus();
   });
 
@@ -377,7 +377,7 @@ describe("CalendarDayDialog — day-to-edit/create mode transition, single dialo
     render(<TransitionHarness />);
 
     await user.click(screen.getByRole("button", { name: "Edit Client call" }));
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -400,7 +400,7 @@ describe("CalendarDayDialog — day-to-edit/create mode transition, single dialo
     await user.click(screen.getByRole("button", { name: "+ Add event" }));
 
     expect(screen.getByRole("dialog", { name: "Add event" })).toBeInTheDocument();
-    expect(document.querySelectorAll("[data-responsive-dialog-backdrop]")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog.tt-dialog[open]")).toHaveLength(1);
     expect(screen.getByLabelText("Title")).toHaveFocus();
   });
 });

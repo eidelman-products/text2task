@@ -143,7 +143,7 @@ describe("SelectedDayAgenda", () => {
 
       render(<SelectedDayAgenda date={DAY} items={items} />);
 
-      expect(screen.getByText(statusValue.trim())).toHaveStyle({ color: "#16a34a" });
+      expect(screen.getByText(statusValue.trim())).toHaveStyle({ color: "var(--tt-success-on-soft)" });
     }
   );
 
@@ -154,7 +154,7 @@ describe("SelectedDayAgenda", () => {
 
     render(<SelectedDayAgenda date={DAY} items={items} />);
 
-    expect(screen.getByText("New")).toHaveStyle({ color: "#334155" });
+    expect(screen.getByText("New")).toHaveStyle({ color: "var(--tt-text-2)" });
   });
 
   it("links the agenda deadline to its individual project", () => {

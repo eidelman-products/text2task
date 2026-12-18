@@ -3,8 +3,7 @@
 import { useId, type ChangeEvent } from "react";
 
 import { parseTimeOnly, type TimeOnly } from "@/lib/calendar/time-only";
-import { fieldLabel, inputBase } from "../ui/styles";
-import { dashboardSpacing } from "../ui/tokens";
+import { Input } from "@/app/components/ui/primitives";
 
 /*
   Native `<input type="time">` wrapper, converting to/from `TimeOnly` at its
@@ -47,11 +46,7 @@ export function CalendarEventTimeField({
   }
 
   return (
-    <div style={{ display: "grid", gap: dashboardSpacing[1] }}>
-      <label htmlFor={inputId} style={fieldLabel}>
-        Time
-      </label>
-      <input
+    <Input label="Time"
         id={inputId}
         type="time"
         value={value ?? ""}
@@ -59,8 +54,6 @@ export function CalendarEventTimeField({
         disabled={disabled}
         aria-invalid={invalid || undefined}
         aria-describedby={ariaDescribedBy}
-        style={inputBase}
       />
-    </div>
   );
 }

@@ -11,13 +11,7 @@ import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
 import { ClientAvatar } from "@/app/components/ui/client-avatar";
 import { getProjectPageHref } from "@/lib/dashboard/workspace-navigation";
 import { formatCalendarDate } from "@/lib/tasks/date-only";
-import { DashboardButton } from "../ui/button";
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardSpacing,
-  dashboardTypography,
-} from "../ui/tokens";
+import { Button } from "@/app/components/ui/primitives";
 
 export type CalendarAgendaItemEditCallback = (
   item: ManualCalendarEventItem,
@@ -54,8 +48,8 @@ export function CalendarAgendaItem({
   onEditEvent?: CalendarAgendaItemEditCallback;
 }): JSX.Element {
   return (
-    <li className={`tt-calendar-agenda-surface${item.kind !== "manual_event" || item.projectId || onEditEvent ? " tt-interactive-surface" : ""}`}
-      style={itemShellStyle(item.kind)}>
+    <li className={`tt-card tt-calendar-agenda-surface${item.kind !== "manual_event" || item.projectId || onEditEvent ? " tt-interactive-surface" : ""}`}
+      >
       {item.kind !== "manual_event" ? (
         <ProjectDeadlineRow item={item} />
       ) : (
@@ -94,7 +88,7 @@ function ProjectDeadlineRow({ item }: { item: CalendarDeadlineItem }): JSX.Eleme
         dir="auto"
         style={{
           ...titleStyle,
-          color: completed ? dashboardColors.text.muted : dashboardColors.text.primary,
+          color: completed ? "var(--tt-text-3)" : "var(--tt-ink)",
           opacity: completed ? 0.72 : 1,
         }}
       >
@@ -168,17 +162,17 @@ function ManualEventRow({
 
       {onEditEvent ? (
         <div style={editButtonRowStyle}>
-          <DashboardButton
+          <Button
             className={item.projectId ? "tt-surface-control" : "tt-surface-target"}
             type="button"
-            variant="soft"
+            variant="secondary"
             size="sm"
             style={editButtonStyle}
             aria-label={`Edit ${item.title}`}
             onClick={handleEditClick}
           >
             Edit
-          </DashboardButton>
+          </Button>
         </div>
       ) : null}
     </div>
@@ -242,56 +236,38 @@ function ExternalLinkIcon(): JSX.Element {
   );
 }
 
-/**
- * Subtle per-kind brand accent (left border + a faint top-down wash) so a
- * Project Deadline card and a Manual Event card are tintable-at-a-glance
- * without relying on color alone -- the kind label/icons already carry the
- * meaning; this is a visual-polish reinforcement only, same structure for
- * both kinds.
- */
-function itemShellStyle(kind: CalendarItem["kind"]): CSSProperties {
-  const wash = kind === "project_deadline" ? "rgba(124, 58, 237, 0.035)" : "rgba(37, 99, 235, 0.035)";
-  return {
-    listStyle: "none",
-    borderRadius: dashboardRadii.lg,
-    background: `linear-gradient(180deg, ${wash} 0%, ${dashboardColors.background.surface} 55%)`,
-    padding: dashboardSpacing[4],
-  };
-}
-
 const rowStackStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[2],
-  fontFamily: dashboardTypography.fontFamily,
+  gap: 8,
+  fontFamily: "var(--font-body), system-ui, sans-serif",
 };
 
 const topRowStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const kindLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.black,
-  textTransform: "uppercase",
-  letterSpacing: "0.06em",
-  color: dashboardColors.text.muted,
+  fontSize: 12,
+  fontWeight: 700,
+  color: "var(--tt-text-3)",
 };
 
 const titleStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.lg,
-  fontWeight: dashboardTypography.weight.bold,
+  fontFamily: "var(--font-heading), system-ui, sans-serif",
+  fontSize: 16,
+  fontWeight: 700,
   letterSpacing: "-0.01em",
-  color: dashboardColors.text.primary,
+  color: "var(--tt-ink)",
 };
 
 const metaRowStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
-  gap: dashboardSpacing[2],
-  color: dashboardColors.text.secondary,
+  gap: 8,
+  color: "var(--tt-text-2)",
 };
 
 const metaTextStackStyle: CSSProperties = {
@@ -301,27 +277,25 @@ const metaTextStackStyle: CSSProperties = {
 };
 
 const metaCaptionStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.bold,
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
-  color: dashboardColors.text.muted,
+  fontSize: 12,
+  fontWeight: 700,
+  color: "var(--tt-text-3)",
 };
 
 const metaValueStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.secondary,
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--tt-text-2)",
 };
 
 const metaInlineValueStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.secondary,
+  fontSize: 13,
+  fontWeight: 500,
+  color: "var(--tt-text-2)",
 };
 
 const editButtonRowStyle: CSSProperties = {
-  marginTop: dashboardSpacing[1],
+  marginTop: 4,
 };
 
 const editButtonStyle: CSSProperties = {
@@ -331,69 +305,67 @@ const editButtonStyle: CSSProperties = {
 const statusPillRowStyle: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
-  gap: dashboardSpacing[2],
-  marginTop: dashboardSpacing[1],
+  gap: 8,
+  marginTop: 4,
 };
 
 const pillBaseStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 5,
-  padding: `4px ${dashboardSpacing[2]}px`,
-  borderRadius: dashboardRadii.full,
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.bold,
+  padding: `4px 8px`,
+  borderRadius: "999px",
+  fontSize: 12,
+  fontWeight: 700,
 };
 
 const priorityPillStyle: CSSProperties = {
   ...pillBaseStyle,
-  color: dashboardColors.status.amber,
-  background: dashboardColors.status.amberSoft,
+  color: "var(--tt-warning-on-soft)",
+  background: "var(--tt-warning-soft)",
 };
 
 const overduePillStyle: CSSProperties = {
   ...pillBaseStyle,
-  color: dashboardColors.status.red,
-  background: dashboardColors.status.redSoft,
+  color: "var(--tt-danger-on-soft)",
+  background: "var(--tt-danger-soft)",
 };
 
 const statusBadgeBaseStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  padding: `3px ${dashboardSpacing[2]}px`,
-  borderRadius: dashboardRadii.full,
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.black,
-  textTransform: "uppercase",
-  letterSpacing: "0.03em",
+  padding: `3px 8px`,
+  borderRadius: "999px",
+  fontSize: 12,
+  fontWeight: 700,
   flexShrink: 0,
 };
 
 const neutralStatusBadgeStyle: CSSProperties = {
   ...statusBadgeBaseStyle,
-  color: dashboardColors.text.secondary,
-  background: dashboardColors.background.surfaceMuted,
+  color: "var(--tt-text-2)",
+  background: "var(--tt-divider)",
 };
 
 const completedStatusBadgeStyle: CSSProperties = {
   ...statusBadgeBaseStyle,
-  color: dashboardColors.status.green,
-  background: dashboardColors.status.greenSoft,
+  color: "var(--tt-success-on-soft)",
+  background: "var(--tt-success-soft)",
 };
 
 const linkStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: dashboardSpacing[1],
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.primary[600],
+  gap: 4,
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--tt-brand-on-soft)",
 };
 
 const notesStyle: CSSProperties = {
   whiteSpace: "pre-line",
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.regular,
-  color: dashboardColors.text.secondary,
+  fontSize: 13,
+  fontWeight: 400,
+  color: "var(--tt-text-2)",
   margin: 0,
 };

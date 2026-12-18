@@ -399,3 +399,13 @@ html:has(.tt-dialog[open]) { overflow: hidden; }
 .tt-meter-detail { color: var(--tt-text-2); }
 .tt-meter-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .tt-meter .tt-meter-link { width: fit-content; color: var(--tt-brand-on-soft); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .tt-dialog.tt-phone-sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--tt-radius-dialog) var(--tt-radius-dialog) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

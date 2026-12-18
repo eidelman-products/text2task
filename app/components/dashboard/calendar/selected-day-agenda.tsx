@@ -1,8 +1,8 @@
+import { EmptyState } from "@/app/components/ui/primitives";
 import type { CSSProperties, JSX, RefObject } from "react";
 import type { DateOnly } from "@/lib/tasks/date-only";
 import { formatDateOnlyForA11y } from "@/lib/tasks/date-only";
 import type { CalendarItem } from "@/lib/calendar/calendar-types";
-import { dashboardColors, dashboardRadii, dashboardSpacing, dashboardTypography } from "../ui/tokens";
 import { CalendarAgendaItem, type CalendarAgendaItemEditCallback } from "./calendar-agenda-item";
 
 export { CalendarAgendaItem } from "./calendar-agenda-item";
@@ -30,12 +30,7 @@ export type SelectedDayAgendaProps = {
   items: CalendarItem[];
   onEditEvent?: CalendarAgendaItemEditCallback;
   headingRef?: RefObject<HTMLHeadingElement | null>;
-  /**
-   * Optional `id` for the heading -- used by CalendarDayDialog so its
-   * ResponsiveDialog's `aria-labelledby` can point at this exact heading
-   * when this component is rendered as the day-detail popup's content.
-   * Omitted by every other caller, with no change in behavior.
-   */
+  hideHeading?: boolean;
   headingId?: string;
 };
 
@@ -44,22 +39,20 @@ export function SelectedDayAgenda({
   items,
   onEditEvent,
   headingRef,
+  hideHeading,
   headingId,
 }: SelectedDayAgendaProps): JSX.Element {
   return (
     <section style={sectionStyle}>
       <div aria-live="polite">
-        <h2 id={headingId} ref={headingRef} tabIndex={-1} style={headingStyle}>
+        {!hideHeading && <h2 className="tt-heading" id={headingId} ref={headingRef} tabIndex={-1} style={headingStyle}>
           {formatDateOnlyForA11y(date)}
-        </h2>
+        </h2>}
         <p style={subheadingStyle}>Deadlines and events scheduled for this day.</p>
       </div>
 
       {items.length === 0 ? (
-        <div style={emptyStateWrapStyle}>
-          <span aria-hidden="true" style={emptyStateDotStyle} />
-          <p style={emptyStateStyle}>Nothing scheduled for this day.</p>
-        </div>
+        <EmptyState title="Nothing scheduled for this day." />
       ) : (
         <ul style={listStyle}>
           {items.map((item) => (
@@ -73,49 +66,23 @@ export function SelectedDayAgenda({
 
 const sectionStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[4],
-  fontFamily: dashboardTypography.fontFamily,
+  gap: 16,
+  fontFamily: "var(--font-body), system-ui, sans-serif",
 };
 
 const headingStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size["2xl"],
-  fontWeight: dashboardTypography.weight.black,
+  fontSize: 20,
+  fontWeight: 700,
   letterSpacing: "-0.02em",
-  color: dashboardColors.text.primary,
+  color: "var(--tt-ink)",
 };
 
 const subheadingStyle: CSSProperties = {
   margin: "4px 0 0",
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.muted,
-};
-
-const emptyStateWrapStyle: CSSProperties = {
-  display: "grid",
-  justifyItems: "center",
-  gap: dashboardSpacing[3],
-  padding: `${dashboardSpacing[8]}px ${dashboardSpacing[4]}px`,
-  borderRadius: dashboardRadii.xl,
-  border: `1px dashed ${dashboardColors.border.default}`,
-  background: dashboardColors.background.surfaceSoft,
-};
-
-const emptyStateDotStyle: CSSProperties = {
-  width: 14,
-  height: 14,
-  borderRadius: dashboardRadii.full,
-  background: `linear-gradient(135deg, ${dashboardColors.primary[500]} 0%, ${dashboardColors.accent.purple} 100%)`,
-  boxShadow: "0 0 0 6px rgba(79, 70, 229, 0.10)",
-};
-
-const emptyStateStyle: CSSProperties = {
-  margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.muted,
-  textAlign: "center",
+  fontSize: 13,
+  fontWeight: 500,
+  color: "var(--tt-text-3)",
 };
 
 const listStyle: CSSProperties = {
@@ -123,5 +90,5 @@ const listStyle: CSSProperties = {
   margin: 0,
   padding: 0,
   display: "grid",
-  gap: dashboardSpacing[3],
+  gap: 12,
 };

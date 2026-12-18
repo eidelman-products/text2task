@@ -14,9 +14,7 @@ import {
   todayDateOnly,
   type DateOnly,
 } from "@/lib/tasks/date-only";
-import { DashboardButton } from "../button";
-import { dashboardColors, dashboardSpacing, dashboardTypography } from "../tokens";
-import { fieldLabel, focusRing, inputBase, row, visuallyHidden } from "../styles";
+import { visuallyHidden } from "../styles";
 import { Calendar } from "./calendar";
 import { DatePickerPopover } from "./date-picker-popover";
 import { Dialog } from "@/app/components/ui/dialog";
@@ -85,17 +83,17 @@ export function DateField({
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const triggerId = `${fieldId}-trigger`;
-  const labelId = `${fieldId}-label`;
 
   const [isOpen, setIsOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  const [isTriggerFocused, setIsTriggerFocused] = useState(false);
+  const [dialogHost, setDialogHost] = useState<HTMLDialogElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const isInteractive = !disabled && !loading;
 
   function openPicker() {
     if (!isInteractive) return;
+    setDialogHost(triggerRef.current?.closest("dialog") ?? null);
     setIsOpen(true);
   }
 
@@ -127,17 +125,14 @@ export function DateField({
       {displayText}
     </Button>
     <span aria-live="polite" className="sr-only">{announcement}</span>
-    <DesignDateDialog open={isOpen} label={`Choose ${label.toLowerCase()} date`} value={value}
+    <DesignDateDialog open={isOpen} label={label.toLowerCase() === "date" ? "Choose date" : `Choose ${label.toLowerCase()} date`} value={value}
       onClose={closePicker} onChange={commit} minDate={minDate} maxDate={maxDate}
       clearable={clearable} todayLabel={todayLabel} clearLabel={clearLabel} />
   </div>;
 
   return (
-    <div style={fieldShellStyle}>
-      <label id={labelId} htmlFor={triggerId} style={fieldLabel}>
-        {label}
-      </label>
-
+    <div className="tt-field">
+      <label htmlFor={triggerId}>{label}</label>
       <button
         ref={triggerRef}
         id={triggerId}
@@ -148,17 +143,8 @@ export function DateField({
         aria-describedby={ariaDescribedBy}
         onClick={openPicker}
         onKeyDown={handleTriggerKeyDown}
-        onFocus={() => setIsTriggerFocused(true)}
-        onBlur={() => setIsTriggerFocused(false)}
-        style={{
-          ...triggerStyle,
-          color: value
-            ? dashboardColors.text.primary
-            : dashboardColors.text.subtle,
-          cursor: isInteractive ? "pointer" : "not-allowed",
-          opacity: isInteractive ? 1 : 0.62,
-          ...(isTriggerFocused ? focusRing : {}),
-        }}
+        className="tt-focus tt-control"
+        style={{ ...triggerStyle, color: value ? "var(--tt-ink)" : "var(--tt-text-3)" }}
       >
         <span style={triggerTextStyle}>
           {loading ? "Saving..." : displayText}
@@ -174,7 +160,8 @@ export function DateField({
         open={isOpen}
         onRequestClose={closePicker}
         triggerRef={triggerRef}
-        aria-label={`Choose ${label.toLowerCase()} date`}
+        dialogHost={dialogHost}
+        aria-label={label.toLowerCase() === "date" ? "Choose date" : `Choose ${label.toLowerCase()} date`}
       >
         <Calendar
           value={value}
@@ -183,25 +170,25 @@ export function DateField({
           maxDate={maxDate}
         />
 
-        <div style={row(2, "center")}>
-          <DashboardButton
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <Button
             type="button"
-            variant="soft"
+            variant="secondary"
             size="sm"
             onClick={() => commit(todayDateOnly())}
           >
             {todayLabel}
-          </DashboardButton>
+          </Button>
 
           {clearable ? (
-            <DashboardButton
+            <Button
               type="button"
-              variant="ghost"
+              variant="text"
               size="sm"
               onClick={() => commit(null)}
             >
               {clearLabel}
-            </DashboardButton>
+            </Button>
           ) : null}
         </div>
       </DatePickerPopover>
@@ -231,18 +218,11 @@ function CalendarGlyph() {
   );
 }
 
-const fieldShellStyle: CSSProperties = {
-  display: "grid",
-  gap: dashboardSpacing[1],
-  minWidth: 0,
-};
-
 const triggerStyle: CSSProperties = {
-  ...inputBase,
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[2],
+  gap: 8,
   minHeight: 44,
   textAlign: "left",
   appearance: "none",
@@ -252,5 +232,5 @@ const triggerTextStyle: CSSProperties = {
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontFamily: dashboardTypography.fontFamily,
+  fontFamily: "var(--font-body), system-ui, sans-serif",
 };

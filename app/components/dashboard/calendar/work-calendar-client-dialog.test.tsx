@@ -156,27 +156,27 @@ describe("WorkCalendarClient — dialog dismissal", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   }, 30000);
 
-  it("Escape closes the dialog, delegated to ResponsiveDialog", async () => {
+  it("Escape closes the dialog, delegated to Dialog", async () => {
     const user = userEvent.setup({ delay: null });
     vi.stubGlobal("fetch", routedFetchMock({}));
     render(<WorkCalendarClient />);
     await waitForReady();
 
     await user.click(screen.getByRole("button", { name: "Add event" }));
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
   }, 30000);
 
-  it("backdrop click closes the dialog, delegated to ResponsiveDialog", async () => {
+  it("backdrop click closes the dialog, delegated to Dialog", async () => {
     const user = userEvent.setup({ delay: null });
     vi.stubGlobal("fetch", routedFetchMock({}));
     render(<WorkCalendarClient />);
     await waitForReady();
 
     await user.click(screen.getByRole("button", { name: "Add event" }));
-    const backdrop = document.querySelector("[data-responsive-dialog-backdrop]") as Element;
-    fireEvent.mouseDown(backdrop);
+    const backdrop = document.querySelector("dialog.tt-dialog[open]") as Element;
+    fireEvent.click(backdrop);
 
     expect(screen.queryByRole("dialog")).toBeNull();
   }, 30000);
@@ -251,7 +251,7 @@ describe("WorkCalendarClient — focus return", () => {
     // passes per-day data through Context rather than through its
     // DayButton component's own identity, precisely so a real data change
     // never forces DayPicker to tear down and rebuild day cells), so
-    // ResponsiveDialog's own trigger-capture focus-return succeeds
+    // Dialog's own trigger-capture focus-return succeeds
     // directly; WorkCalendarClient's Add-event/heading fallback (still
     // wired for defense-in-depth) is not needed here.
     await waitFor(() => expect(dayButton).toHaveFocus());

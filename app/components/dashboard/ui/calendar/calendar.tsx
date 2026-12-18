@@ -9,12 +9,6 @@ import {
   todayDateOnly,
   type DateOnly,
 } from "@/lib/tasks/date-only";
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardSpacing,
-  dashboardTypography,
-} from "../tokens";
 
 /*
   Thin wrapper around @daypicker/react (react-day-picker v10)'s <DayPicker />.
@@ -40,7 +34,7 @@ import {
   never via string round-tripping or `.toISOString()`.
 
   No DayPicker stylesheet is imported anywhere (not even scoped) -- every
-  visual is driven by this repo's `dashboardColors`/`dashboardRadii`/etc.
+  visual is driven by the shared design
   token system, either via DayPicker's `styles` prop (static per-element
   CSSProperties) or the scoped `<style>` tag below (only for :hover/
   :focus-visible/data-attribute states inline styles cannot express, mirroring
@@ -164,11 +158,11 @@ export function Calendar({
         styles={{
           root: {
             margin: 0,
-            fontFamily: dashboardTypography.fontFamily,
-            color: dashboardColors.text.primary,
+            fontFamily: "var(--font-body), system-ui, sans-serif",
+            color: "var(--tt-ink)",
           },
           months: { display: "flex" },
-          month: { display: "flex", flexDirection: "column", gap: dashboardSpacing[2] },
+          month: { display: "flex", flexDirection: "column", gap: 8 },
           month_caption: {
             display: "flex",
             alignItems: "center",
@@ -177,25 +171,23 @@ export function Calendar({
           dropdowns: {
             display: "flex",
             alignItems: "center",
-            gap: dashboardSpacing[2],
+            gap: 8,
           },
           nav: {
             display: "flex",
             alignItems: "center",
-            gap: dashboardSpacing[1],
+            gap: 4,
           },
           month_grid: {
             borderCollapse: "collapse",
-            marginTop: dashboardSpacing[2],
+            marginTop: 8,
           },
           weekdays: { display: "table-row" },
           weekday: {
-            color: dashboardColors.text.muted,
-            fontSize: dashboardTypography.size.xs,
-            fontWeight: dashboardTypography.weight.black,
-            textTransform: "uppercase",
-            letterSpacing: "0.06em",
-            paddingBottom: dashboardSpacing[2],
+            color: "var(--tt-text-3)",
+            fontSize: 12,
+            fontWeight: 700,
+            paddingBottom: 8,
           },
           week: { display: "table-row" },
           day: {
@@ -223,17 +215,17 @@ const calendarCss = `
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
+    width: min(44px, (100vw - 110px) / 7);
     height: 44px;
-    min-width: 44px;
+    min-width: 0;
     min-height: 44px;
-    border-radius: ${dashboardRadii.md}px;
+    border-radius: var(--tt-radius-button);
     border: 2px solid transparent;
     background: transparent;
     color: inherit;
-    font-family: ${dashboardTypography.fontFamily};
-    font-size: ${dashboardTypography.size.sm}px;
-    font-weight: ${dashboardTypography.weight.medium};
+    font-family: var(--font-body), system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 500;
     cursor: pointer;
     transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
   }
@@ -243,35 +235,37 @@ const calendarCss = `
   }
 
   .t2t-cal-day-button:hover:not(:disabled) {
-    background: ${dashboardColors.primary[50]};
+    background: var(--tt-brand-soft);
   }
 
   .t2t-cal-day-button:focus-visible {
-    outline: 3px solid ${dashboardColors.border.focus};
+    outline: 3px solid var(--tt-brand-on-soft);
     outline-offset: 2px;
   }
 
   .t2t-cal-day[data-today="true"] .t2t-cal-day-button {
-    border-color: ${dashboardColors.primary[500]};
-    font-weight: ${dashboardTypography.weight.bold};
+    border-color: var(--tt-brand-solid);
+    font-weight: 700;
   }
 
   .t2t-cal-day[data-selected="true"] .t2t-cal-day-button {
-    background: linear-gradient(135deg, ${dashboardColors.primary[600]} 0%, ${dashboardColors.primary[500]} 100%);
+    background: var(--tt-brand-solid);
     border-color: transparent;
-    color: ${dashboardColors.text.inverse};
+    color: var(--tt-surface);
   }
 
   .t2t-cal-day[data-selected="true"][data-today="true"] .t2t-cal-day-button {
-    border-color: ${dashboardColors.text.inverse};
+    border-color: var(--tt-surface);
   }
 
-  .t2t-cal-day[data-outside="true"] .t2t-cal-day-button {
-    color: ${dashboardColors.text.subtle};
+  .t2t-cal-day[data-selected="true"] .t2t-cal-day-button:hover { background: var(--tt-brand-hover); }
+
+  .t2t-cal-day[data-outside="true"]:not([data-selected="true"]) .t2t-cal-day-button {
+    color: var(--tt-text-3);
   }
 
   .t2t-cal-day[data-disabled="true"] .t2t-cal-day-button {
-    color: ${dashboardColors.text.subtle};
+    color: var(--tt-text-3);
     opacity: 0.42;
   }
 
@@ -281,10 +275,10 @@ const calendarCss = `
     justify-content: center;
     width: 34px;
     height: 34px;
-    border-radius: ${dashboardRadii.sm}px;
-    border: 1px solid ${dashboardColors.border.subtle};
-    background: ${dashboardColors.background.surface};
-    color: ${dashboardColors.text.secondary};
+    border-radius: var(--tt-radius-button);
+    border: 1px solid var(--tt-divider);
+    background: var(--tt-surface);
+    color: var(--tt-text-2);
     cursor: pointer;
     transition: background 120ms ease, border-color 120ms ease;
   }
@@ -295,12 +289,12 @@ const calendarCss = `
   }
 
   .t2t-cal-nav-btn:hover:not(:disabled) {
-    background: ${dashboardColors.background.surfaceMuted};
-    border-color: ${dashboardColors.border.default};
+    background: var(--tt-divider);
+    border-color: var(--tt-border);
   }
 
   .t2t-cal-nav-btn:focus-visible {
-    outline: 3px solid ${dashboardColors.border.focus};
+    outline: 3px solid var(--tt-brand-on-soft);
     outline-offset: 2px;
   }
 
@@ -309,19 +303,19 @@ const calendarCss = `
   }
 
   .t2t-cal-dropdown {
-    border: 1px solid ${dashboardColors.border.default};
-    border-radius: ${dashboardRadii.sm}px;
-    background: ${dashboardColors.background.surface};
-    color: ${dashboardColors.text.primary};
-    font-family: ${dashboardTypography.fontFamily};
-    font-size: ${dashboardTypography.size.sm}px;
-    font-weight: ${dashboardTypography.weight.medium};
+    border: 1px solid var(--tt-border);
+    border-radius: var(--tt-radius-button);
+    background: var(--tt-surface);
+    color: var(--tt-ink);
+    font-family: var(--font-body), system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 500;
     padding: 4px 22px 4px 8px;
     cursor: pointer;
   }
 
   .t2t-cal-dropdown:focus-visible {
-    outline: 3px solid ${dashboardColors.border.focus};
+    outline: 3px solid var(--tt-brand-on-soft);
     outline-offset: 2px;
   }
 `;

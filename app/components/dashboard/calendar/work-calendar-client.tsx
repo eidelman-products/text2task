@@ -237,7 +237,7 @@ export function WorkCalendarClient() {
     active: activeDialog?.mode === "edit",
   });
 
-  // A stable ref object (never recreated) -- ResponsiveDialog's own
+  // A stable ref object (never recreated) -- Dialog's own
   // triggerRef. Only `.current` is ever mutated, never stored in React
   // state, per the "don't store DOM elements in state" rule.
   const dialogTriggerRef: RefObject<HTMLElement | null> = useRef(null);
@@ -248,7 +248,7 @@ export function WorkCalendarClient() {
   // an ordinary Cancel/Escape/backdrop close -- this is what makes the
   // extra Add-event/heading fallback below apply ONLY after a mutation,
   // never on a normal dismissal where the trigger is still connected and
-  // ResponsiveDialog's own focus-return already handles it correctly.
+  // Dialog's own focus-return already handles it correctly.
   const pendingFocusFallbackRef = useRef(false);
 
   function handleOpenCreate() {
@@ -338,7 +338,7 @@ export function WorkCalendarClient() {
   // Transitions the SAME open dialog session from "day" mode into
   // "edit"/"create" mode -- `activeDialog` goes from one non-null value to
   // another, so `open` (== activeDialog !== null) never toggles false, and
-  // CalendarDayDialog's single ResponsiveDialog instance never
+  // CalendarDayDialog's single Dialog instance never
   // unmounts/remounts. The originally-captured trigger (the day cell) is
   // deliberately left untouched, so closing from here (Cancel, a
   // successful Save, or a successful Delete -- CalendarEventForm's own
@@ -351,7 +351,7 @@ export function WorkCalendarClient() {
     setActiveDialog({ mode: "create", defaultDate: date });
   }, []);
 
-  // Runs once, after the dialog has actually closed and ResponsiveDialog's
+  // Runs once, after the dialog has actually closed and Dialog's
   // own focus-return has already had its chance to run (a passive effect
   // commits after the layout effect that performs that return). If nothing
   // meaningful ended up focused -- the signature of a detached captured

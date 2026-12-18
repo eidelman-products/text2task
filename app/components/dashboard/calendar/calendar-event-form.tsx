@@ -22,9 +22,8 @@ import {
   updateCalendarEventClient,
   deleteCalendarEventClient,
 } from "@/lib/calendar/mutate-calendar-event.client";
-import { DashboardButton } from "../ui/button";
-import { fieldLabel, inputBase, row, stack } from "../ui/styles";
-import { dashboardColors, dashboardSpacing, dashboardTypography } from "../ui/tokens";
+import { Button, Input, Textarea } from "@/app/components/ui/primitives";
+
 import { CalendarEventDateField } from "./calendar-event-date-field";
 import { CalendarEventTimeField } from "./calendar-event-time-field";
 import { CalendarEventProjectField } from "./calendar-event-project-field";
@@ -36,13 +35,7 @@ import type { CalendarEntityComboboxValue } from "./calendar-entity-combobox";
   request-body assembly (create vs. dirty-diff edit), the mutation network
   calls themselves, and the edit-mode-only inline two-step Delete flow.
 
-  `busy` and `deleteConfirmPending` are BOTH fully controlled from the
-  parent (AddEditCalendarEventDialog) via prop + change-callback pairs, not
-  owned here -- deleteConfirmPending must be visible to the dialog's own
-  ResponsiveDialog onRequestClose handler (to step back instead of closing),
-  and busy must reach ResponsiveDialog's own busy prop, both of which only
-  the dialog (the ResponsiveDialog caller) can wire. This form never reaches
-  into ResponsiveDialog or an imperative ref to do either itself.
+  The parent dialog owns busy state and steps back from delete confirmation on close.
 */
 
 export type CalendarEventFormMode =
@@ -50,7 +43,6 @@ export type CalendarEventFormMode =
   | { mode: "edit"; event: ManualCalendarEventItem };
 
 export type CalendarEventFormSharedProps = {
-  headingId: string;
   titleInputRef?: RefObject<HTMLInputElement | null>;
   onSaved: (item: ManualCalendarEventItem) => void;
   onDeleted: (itemId: string) => void;
@@ -211,7 +203,6 @@ function combineIds(...ids: Array<string | undefined | false>): string | undefin
 
 export function CalendarEventForm(props: CalendarEventFormProps) {
   const {
-    headingId,
     titleInputRef,
     onSaved,
     onDeleted,
@@ -316,9 +307,7 @@ export function CalendarEventForm(props: CalendarEventFormProps) {
     setCustomClientName(next.customName);
   }
 
-  const titleErrorId = `${idPrefix}-title-error`;
   const dateErrorId = `${idPrefix}-date-error`;
-  const notesErrorId = `${idPrefix}-notes-error`;
   const projectTruncatedId = `${idPrefix}-project-truncated`;
   const clientTruncatedId = `${idPrefix}-client-truncated`;
   const saveErrorId = `${idPrefix}-save-error`;
@@ -469,17 +458,14 @@ export function CalendarEventForm(props: CalendarEventFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} style={stack(4)} noValidate>
-      <h2 id={headingId} style={headingStyle}>
-        {isEdit ? "Edit event" : "Add event"}
-      </h2>
-
+    <form onSubmit={handleSubmit} className="tt-event-form" noValidate>
+      {optionsLoading && <p role="status" className="tt-field-message">Loading projects and clients…</p>}
       {optionsError ? (
         <div role="alert" style={bannerStyle}>
           <span>{optionsError}</span>
-          <DashboardButton type="button" variant="soft" size="sm" onClick={onRetryOptions}>
+          <Button type="button" variant="secondary" size="sm" onClick={onRetryOptions}>
             Retry
-          </DashboardButton>
+          </Button>
         </div>
       ) : null}
 
@@ -489,29 +475,17 @@ export function CalendarEventForm(props: CalendarEventFormProps) {
         </div>
       ) : null}
 
-      <div style={stack(1)}>
-        <label htmlFor={`${idPrefix}-title`} style={fieldLabel}>
-          Title
-        </label>
-        <input
-          id={`${idPrefix}-title`}
-          ref={titleInputRef}
-          type="text"
-          value={title}
-          onChange={(changeEvent) => setTitle(changeEvent.target.value)}
-          disabled={busy}
-          aria-invalid={Boolean(fieldErrors.title) || undefined}
-          aria-describedby={combineIds(fieldErrors.title && titleErrorId)}
-          style={inputBase}
-        />
-        {fieldErrors.title ? (
-          <p id={titleErrorId} role="alert" style={errorTextStyle}>
-            {fieldErrors.title}
-          </p>
-        ) : null}
-      </div>
+      <Input label="Title"
+        id={`${idPrefix}-title`}
+        ref={titleInputRef}
+        type="text"
+        value={title}
+        onChange={(changeEvent) => setTitle(changeEvent.target.value)}
+        disabled={busy}
+        error={fieldErrors.title}
+      />
 
-      <div style={row(4, "flex-start")}>
+      <div className="tt-event-fields">
         <div style={{ flex: 1, minWidth: 0 }}>
           <CalendarEventDateField
             value={date}
@@ -531,7 +505,7 @@ export function CalendarEventForm(props: CalendarEventFormProps) {
         </div>
       </div>
 
-      <div style={row(4, "flex-start")}>
+      <div className="tt-event-fields">
         <div style={{ flex: 1, minWidth: 0 }}>
           <CalendarEventProjectField
             value={projectId}
@@ -566,30 +540,18 @@ export function CalendarEventForm(props: CalendarEventFormProps) {
         </div>
       </div>
 
-      <div style={stack(1)}>
-        <label htmlFor={`${idPrefix}-notes`} style={fieldLabel}>
-          Notes
-        </label>
-        <textarea
-          id={`${idPrefix}-notes`}
-          value={notes}
-          onChange={(changeEvent) => setNotes(changeEvent.target.value)}
-          disabled={busy}
-          rows={4}
-          aria-invalid={Boolean(fieldErrors.notes) || undefined}
-          aria-describedby={combineIds(fieldErrors.notes && notesErrorId)}
-          style={{ ...inputBase, resize: "vertical" }}
-        />
-        {fieldErrors.notes ? (
-          <p id={notesErrorId} role="alert" style={errorTextStyle}>
-            {fieldErrors.notes}
-          </p>
-        ) : null}
-      </div>
+      <Textarea label="Notes"
+        id={`${idPrefix}-notes`}
+        value={notes}
+        onChange={(changeEvent) => setNotes(changeEvent.target.value)}
+        disabled={busy}
+        rows={4}
+        error={fieldErrors.notes}
+      />
 
       {isEdit && deleteConfirmPending ? (
         <div style={deleteConfirmRowStyle}>
-          <span style={{ fontWeight: dashboardTypography.weight.bold }}>
+          <span style={{ fontWeight: 700 }}>
             Delete this event?
           </span>
           {deleteError ? (
@@ -597,97 +559,90 @@ export function CalendarEventForm(props: CalendarEventFormProps) {
               {deleteError}
             </p>
           ) : null}
-          <div style={row(2)}>
-            <DashboardButton
+          <div className="tt-event-buttons">
+            <Button
               type="button"
               variant="danger"
-              disabled={busy}
+              loading={busy}
               onClick={handleConfirmDelete}
             >
               Confirm delete
-            </DashboardButton>
-            <DashboardButton
+            </Button>
+            <Button
               type="button"
-              variant="ghost"
+              variant="text"
               disabled={busy}
               onClick={handleCancelDelete}
             >
               Cancel delete
-            </DashboardButton>
+            </Button>
           </div>
         </div>
       ) : null}
 
-      <div style={actionRowStyle}>
-        {isEdit && !deleteConfirmPending ? (
-          <DashboardButton
+      {!deleteConfirmPending && <div style={actionRowStyle}>
+        {isEdit ? (
+          <Button
             type="button"
-            variant="danger"
+            variant="text" className="tt-event-delete"
             disabled={busy}
             onClick={handleDeleteClick}
           >
             Delete
-          </DashboardButton>
+          </Button>
         ) : (
           <span />
         )}
-        <div style={row(2)}>
-          <DashboardButton type="button" variant="ghost" disabled={busy} onClick={handleCancelClick}>
+        <div className="tt-event-buttons">
+          <Button type="button" variant="text" disabled={busy} onClick={handleCancelClick}>
             Cancel
-          </DashboardButton>
-          <DashboardButton type="submit" variant="primary" loading={busy} disabled={deleteConfirmPending}>
+          </Button>
+          <Button type="submit" variant="primary" loading={busy}>
             Save
-          </DashboardButton>
+          </Button>
         </div>
-      </div>
+      </div>}
     </form>
   );
 }
-
-const headingStyle = {
-  margin: 0,
-  fontSize: dashboardTypography.size.xl,
-  fontWeight: dashboardTypography.weight.bold,
-  color: dashboardColors.text.primary,
-};
 
 const bannerStyle = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[3],
-  padding: dashboardSpacing[3],
-  borderRadius: 12,
-  background: dashboardColors.status.redSoft,
-  color: dashboardColors.status.red,
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
+  gap: 12,
+  padding: 12,
+  borderRadius: "var(--tt-radius-button)",
+  background: "var(--tt-danger-soft)",
+  color: "var(--tt-danger-on-soft)",
+  fontSize: 13,
+  fontWeight: 500,
 } as const;
 
 const errorTextStyle = {
   margin: 0,
-  color: dashboardColors.status.red,
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
+  color: "var(--tt-danger-on-soft)",
+  fontSize: 13,
+  fontWeight: 500,
 } as const;
 
 const truncatedNoteStyle = {
   margin: 0,
-  color: dashboardColors.text.muted,
-  fontSize: dashboardTypography.size.xs,
+  color: "var(--tt-text-3)",
+  fontSize: 12,
 } as const;
 
 const deleteConfirmRowStyle = {
   display: "grid",
-  gap: dashboardSpacing[2],
-  padding: dashboardSpacing[3],
-  borderRadius: 12,
-  background: dashboardColors.status.redSoft,
+  gap: 8,
+  padding: 12,
+  borderRadius: "var(--tt-radius-button)",
+  background: "var(--tt-danger-soft)",
 } as const;
 
 const actionRowStyle = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[3],
+  gap: 12,
 } as const;

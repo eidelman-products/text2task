@@ -149,7 +149,7 @@ describe("CalendarEntityCombobox", () => {
     );
 
     await user.click(screen.getByLabelText("Project"));
-    expect(screen.getByText(/type to enter a custom name/i)).toBeInTheDocument();
+    expect(screen.getByText("No options. Type a custom name.")).toBeInTheDocument();
   });
 
   it("does not render a clear button or listbox while disabled", () => {

@@ -17,13 +17,7 @@ import { useHasMounted } from "../../use-has-mounted";
 import { acquireDocumentScrollLock } from "../document-scroll-lock";
 import { getFocusableElements } from "../focus-trap";
 import { useNestedOverlayHost } from "../responsive-dialog";
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardShadows,
-  dashboardSpacing,
-  dashboardZIndex,
-} from "../tokens";
+import { dashboardZIndex } from "../tokens";
 import { useIsMobile } from "../use-is-mobile";
 
 /*
@@ -47,6 +41,7 @@ import { useIsMobile } from "../use-is-mobile";
 */
 
 export type DatePickerPopoverProps = {
+  dialogHost?: HTMLDialogElement | null;
   open: boolean;
   onRequestClose: () => void;
   triggerRef: RefObject<HTMLElement | null>;
@@ -55,6 +50,7 @@ export type DatePickerPopoverProps = {
 };
 
 export function DatePickerPopover({
+  dialogHost,
   open,
   onRequestClose,
   triggerRef,
@@ -69,6 +65,7 @@ export function DatePickerPopover({
 
   const { refs, floatingStyles } = useFloating({
     open,
+    strategy: "fixed",
     placement: "bottom-start",
     middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
@@ -87,6 +84,7 @@ export function DatePickerPopover({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
         onRequestClose();
       }
     }
@@ -196,7 +194,7 @@ export function DatePickerPopover({
   // stacking structure the nesting contract depends on.
   let portalTarget: HTMLElement;
   if (nestedOverlay === null) {
-    portalTarget = document.body;
+    portalTarget = dialogHost ?? document.body;
   } else if (nestedOverlay.hostElement === null) {
     return null;
   } else {
@@ -262,19 +260,21 @@ const desktopOverlayStyle: CSSProperties = {
 
 const desktopPanelStyle: CSSProperties = {
   zIndex: dashboardZIndex.popover,
-  background: dashboardColors.background.surface,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  borderRadius: dashboardRadii.xl,
-  boxShadow: dashboardShadows.lg,
-  padding: dashboardSpacing[4],
+  background: "var(--tt-surface)",
+  border: `1px solid var(--tt-divider)`,
+  borderRadius: "var(--tt-radius-card)",
+  boxShadow: "var(--tt-dialog-shadow)",
+  padding: 16,
   minWidth: 300,
+  maxHeight: "calc(100dvh - 16px)",
+  overflowY: "auto",
 };
 
 const sheetOverlayStyle: CSSProperties = {
   position: "fixed",
   inset: 0,
   zIndex: dashboardZIndex.popover,
-  background: dashboardColors.background.overlay,
+  background: "var(--tt-scrim)",
   display: "flex",
   alignItems: "flex-end",
   justifyContent: "center",
@@ -284,12 +284,12 @@ const sheetPanelStyle: CSSProperties = {
   position: "relative",
   zIndex: dashboardZIndex.popover,
   width: "100%",
-  maxHeight: "calc(100vh - 48px)",
+  maxHeight: "calc(100dvh - 48px)",
   overflowY: "auto",
-  background: dashboardColors.background.surface,
-  borderTopLeftRadius: dashboardRadii["2xl"],
-  borderTopRightRadius: dashboardRadii["2xl"],
-  boxShadow: dashboardShadows.lg,
-  padding: dashboardSpacing[4],
-  paddingBottom: dashboardSpacing[6],
+  background: "var(--tt-surface)",
+  borderTopLeftRadius: "var(--tt-radius-dialog)",
+  borderTopRightRadius: "var(--tt-radius-dialog)",
+  boxShadow: "var(--tt-dialog-shadow)",
+  padding: 16,
+  paddingBottom: 24,
 };

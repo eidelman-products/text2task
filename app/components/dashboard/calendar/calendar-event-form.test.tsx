@@ -88,7 +88,6 @@ function FormHarness(props: CalendarEventFormMode & HarnessOverrides) {
   return (
     <CalendarEventForm
       {...modeProps}
-      headingId="test-heading"
       onSaved={vi.fn()}
       onDeleted={vi.fn()}
       onClose={vi.fn()}
@@ -140,6 +139,7 @@ describe("CalendarEventForm — create defaults", () => {
   it("starts with empty title, the given default date, no time/notes, and no project/client", () => {
     render(<FormHarness mode="create" defaultDate={toDateOnly("2027-02-01")} />);
 
+    expect(screen.getByLabelText("Title")).toHaveClass("tt-control");
     expect(screen.getByLabelText("Title")).toHaveValue("");
     expect(screen.getByLabelText("Date")).toHaveTextContent("Feb 1, 2027");
     expect(screen.getByLabelText("Time")).toHaveValue("");
@@ -825,6 +825,7 @@ describe("CalendarEventForm — delete flow", () => {
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
     expect(screen.getByText("Delete this event?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByRole("button", { name: "Confirm delete" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel delete" })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();

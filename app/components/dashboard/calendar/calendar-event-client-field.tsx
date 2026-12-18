@@ -3,8 +3,7 @@
 import { useId } from "react";
 
 import type { CalendarClientOption } from "@/lib/calendar/calendar-types";
-import { fieldLabel, inputBase } from "../ui/styles";
-import { dashboardSpacing } from "../ui/tokens";
+import { Input } from "@/app/components/ui/primitives";
 import { CalendarEntityCombobox, type CalendarEntityComboboxOption, type CalendarEntityComboboxValue } from "./calendar-entity-combobox";
 
 /*
@@ -54,11 +53,7 @@ export function CalendarEventClientField({
 
   if (locked) {
     return (
-      <div style={{ display: "grid", gap: dashboardSpacing[1] }}>
-        <label htmlFor={inputId} style={fieldLabel}>
-          Client
-        </label>
-        <input
+      <Input label="Client"
           id={inputId}
           type="text"
           value={lockedClientName ?? "No client"}
@@ -66,9 +61,7 @@ export function CalendarEventClientField({
           readOnly
           aria-invalid={invalid || undefined}
           aria-describedby={ariaDescribedBy}
-          style={{ ...inputBase, minHeight: 44 }}
-        />
-      </div>
+      />
     );
   }
 

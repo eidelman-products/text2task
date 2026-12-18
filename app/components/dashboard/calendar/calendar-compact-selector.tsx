@@ -7,7 +7,6 @@ import {
   type CalendarGridDay,
 } from "@/lib/calendar/calendar-item-grouping";
 import { Calendar } from "../ui/calendar/calendar";
-import { dashboardColors } from "../ui/tokens";
 
 /**
  * Mobile compact month/date selector for the Work Calendar. Reuses the
@@ -163,9 +162,9 @@ const compactSelectorCss = `
   .tt-cal-day-soon { --calendar-day-tone: var(--tt-warning-on-soft); }
   .tt-cal-day-later { --calendar-day-tone: var(--tt-brand-on-soft); }
   .tt-cal-day-done { --calendar-day-tone: var(--tt-text-3); }
-  .tt-cal-day-event { --calendar-day-tone: var(--tt-ai-on-soft); }
+  .tt-cal-day-event { --calendar-day-tone: var(--tt-client-sky-ink); }
 
   .t2t-cal-day[data-selected="true"].t2t-cal-day-has-items .t2t-cal-day-button::after {
-    background: ${dashboardColors.text.inverse};
+    background: var(--tt-surface);
   }
 `;

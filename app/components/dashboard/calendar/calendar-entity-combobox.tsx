@@ -11,8 +11,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { fieldLabel, inputBase } from "../ui/styles";
-import { dashboardColors, dashboardRadii, dashboardShadows, dashboardSpacing, dashboardTypography, dashboardZIndex } from "../ui/tokens";
+
 
 /*
   Smallest production-safe accessible combobox this repo needs for "select
@@ -261,8 +260,8 @@ export function CalendarEntityCombobox({
       : undefined;
 
   return (
-    <div style={{ display: "grid", gap: dashboardSpacing[1] }}>
-      <label htmlFor={inputId} style={fieldLabel}>
+    <div className="tt-field tt-event-combo">
+      <label htmlFor={inputId}>
         {label}
       </label>
       <div style={{ position: "relative" }}>
@@ -285,7 +284,8 @@ export function CalendarEntityCombobox({
           aria-activedescendant={activeDescendant}
           aria-invalid={invalid || undefined}
           aria-describedby={ariaDescribedBy}
-          style={{ ...inputBase, minHeight: 44, paddingRight: showClear ? 40 : undefined }}
+          className="tt-control tt-focus"
+          style={{ minHeight: 44, paddingRight: showClear ? 40 : undefined }}
         />
 
         {showClear && !disabled ? (
@@ -294,7 +294,7 @@ export function CalendarEntityCombobox({
             aria-label={`Clear ${label}`}
             onMouseDown={handleClearMouseDown}
             onClick={handleClearClick}
-            style={clearButtonStyle}
+            className="tt-focus" style={clearButtonStyle}
           >
             <span aria-hidden="true">&times;</span>
           </button>
@@ -304,7 +304,7 @@ export function CalendarEntityCombobox({
           <ul id={listboxId} role="listbox" aria-label={`${label} suggestions`} style={listboxStyle}>
             {visibleSuggestions.length === 0 ? (
               <li style={emptyOptionStyle}>
-                {trimmedQuery.length === 0 ? "No options -- type to enter a custom name" : "No matches -- Enter to use this as a custom name"}
+                {trimmedQuery.length === 0 ? "No options. Type a custom name." : "No matches. Press Enter to use this name."}
               </li>
             ) : (
               visibleSuggestions.map((option, index) => (
@@ -315,10 +315,7 @@ export function CalendarEntityCombobox({
                   aria-selected={index === highlightedIndex}
                   onMouseDown={handleOptionMouseDown}
                   onClick={() => selectOption(option)}
-                  style={{
-                    ...optionStyle,
-                    background: index === highlightedIndex ? dashboardColors.primary[50] : "transparent",
-                  }}
+                  style={optionStyle}
                 >
                   {option.label}
                   {option.suffix ? <span style={optionSuffixStyle}> {option.suffix}</span> : null}
@@ -343,8 +340,7 @@ const clearButtonStyle: CSSProperties = {
   minWidth: 44,
   minHeight: 44,
   border: "none",
-  background: "transparent",
-  color: dashboardColors.text.muted,
+
   fontSize: 18,
   lineHeight: 1,
   cursor: "pointer",
@@ -352,41 +348,41 @@ const clearButtonStyle: CSSProperties = {
 
 const listboxStyle: CSSProperties = {
   position: "absolute",
-  zIndex: dashboardZIndex.popover,
+  zIndex: 2,
   top: "calc(100% + 4px)",
   left: 0,
   right: 0,
   maxHeight: 220,
   overflowY: "auto",
   margin: 0,
-  padding: dashboardSpacing[1],
+  padding: 4,
   listStyle: "none",
-  background: dashboardColors.background.surface,
-  border: `1px solid ${dashboardColors.border.default}`,
-  borderRadius: dashboardRadii.lg,
-  boxShadow: dashboardShadows.md,
+  background: "var(--tt-surface)",
+  border: `1px solid var(--tt-border)`,
+  borderRadius: "var(--tt-radius-card)",
+  boxShadow: "var(--tt-interactive-shadow)",
 };
 
 const optionStyle: CSSProperties = {
-  padding: `${dashboardSpacing[2]}px ${dashboardSpacing[3]}px`,
+  padding: `8px 12px`,
   minHeight: 44,
   display: "flex",
   alignItems: "center",
-  borderRadius: dashboardRadii.md,
-  fontSize: dashboardTypography.size.md,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.primary,
+  borderRadius: "var(--tt-radius-button)",
+  fontSize: 14,
+  fontWeight: 500,
+
   cursor: "pointer",
 };
 
 const emptyOptionStyle: CSSProperties = {
-  padding: `${dashboardSpacing[2]}px ${dashboardSpacing[3]}px`,
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.muted,
+  padding: `8px 12px`,
+  fontSize: 13,
+  fontWeight: 500,
+  color: "var(--tt-text-3)",
 };
 
 const optionSuffixStyle: CSSProperties = {
-  color: dashboardColors.text.muted,
-  fontWeight: dashboardTypography.weight.regular,
+  color: "var(--tt-text-3)",
+  fontWeight: 400,
 };

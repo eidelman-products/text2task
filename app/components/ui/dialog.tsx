@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type RefObject, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "./primitives";
 
 export function Dialog({
@@ -12,6 +12,8 @@ export function Dialog({
   className = "",
   closeLabel = "Close",
   footer,
+  initialFocusRef,
+  triggerRef,
   closeDisabled = false,
   children,
 }: {
@@ -22,6 +24,8 @@ export function Dialog({
   description?: string;
   className?: string;
   closeLabel?: string;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  triggerRef?: RefObject<HTMLElement | null>;
   closeDisabled?: boolean;
   footer?: ReactNode;
   children: ReactNode;
@@ -33,17 +37,21 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
-    const trigger = document.activeElement;
+    const trigger = triggerRef?.current ?? document.activeElement;
     dialog.showModal();
     return () => {
       dialog.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
-  }, [open]);
+  }, [open, triggerRef]);
+
+  useEffect(() => {
+    if (open) initialFocusRef?.current?.focus();
+  }, [initialFocusRef, open]);
 
   function wrapFocus(event: KeyboardEvent<HTMLDialogElement>) {
     if (event.key !== "Tab") return;
-    if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget) return;
+    if (event.target instanceof Element && event.target.closest('dialog, [role="dialog"]') !== event.currentTarget) return;
     const elements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
       'a[href], button, input, select, textarea, summary, [tabindex]',
     )).filter((element) =>
