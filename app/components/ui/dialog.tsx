@@ -8,6 +8,7 @@ export function Dialog({
   open,
   onClose,
   title,
+  subtitle,
   description,
   className = "",
   closeLabel = "Close",
@@ -21,6 +22,7 @@ export function Dialog({
   open: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: ReactNode;
   description?: string;
   className?: string;
   closeLabel?: string;
@@ -89,8 +91,11 @@ export function Dialog({
     >
       {open && (
         <div className="tt-dialog-inner">
-          <header className="tt-dialog-header">
-            <h2 id={titleId} className="tt-heading" dir="auto">{title}</h2>
+          <header className="tt-dialog-header" dir={subtitle ? "ltr" : undefined}>
+            <div style={{ minWidth: 0 }}>
+              <h2 id={titleId} className="tt-heading" dir="auto">{title}</h2>
+              {subtitle}
+            </div>
             <Button variant="text" className="tt-dialog-close" aria-label={closeLabel} onClick={onClose} disabled={closeDisabled}>
               ×
             </Button>

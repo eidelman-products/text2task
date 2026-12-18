@@ -162,7 +162,7 @@ describe("ShareLinkConfigurationEditor - publication-intent toggles", () => {
     const { onSave } = renderEditor({ link: link({ titleVisible: false }) });
 
     await userEvent.click(screen.getByRole("checkbox", { name: /show project title/i }));
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0][0].settings).toMatchObject({
@@ -183,7 +183,7 @@ describe("ShareLinkConfigurationEditor - existing share settings", () => {
       }),
     });
 
-    expect(screen.getByRole("checkbox", { name: /allow client comments/i })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /allow client messages/i })).not.toBeChecked();
     expect(screen.getByDisplayValue("Hello client")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Right to left")).toBeInTheDocument();
   });
@@ -193,7 +193,7 @@ describe("ShareLinkConfigurationEditor - existing share settings", () => {
 
     const subtitleInput = screen.getByPlaceholderText(/optional short message/i);
     await userEvent.type(subtitleInput, "Welcome!");
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(onSave.mock.calls[0][0].settings.clientFacingSubtitle).toBe("Welcome!");
   });
@@ -232,7 +232,7 @@ describe("ShareLinkConfigurationEditor - task selection (no auto-select, new-sel
       mappedTasks: [mappedTask({ subtaskId: "1" })],
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(onSave.mock.calls[0][0].tasks).toBeUndefined();
   });
@@ -248,7 +248,7 @@ describe("ShareLinkConfigurationEditor - task selection (no auto-select, new-sel
     expect(screen.getByRole("checkbox", { name: "Task A" })).not.toBeChecked();
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Task A" }));
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     const tasks = onSave.mock.calls[0][0].tasks;
     expect(tasks).toHaveLength(1);
@@ -294,7 +294,7 @@ describe("ShareLinkConfigurationEditor - EXACT REGRESSION: reopen, edit only one
     const taskBGroupSelect = screen.getAllByRole("combobox")[2];
     await userEvent.selectOptions(taskBGroupSelect, "in_progress");
 
-    await userEvent.click(screen.getByRole("button", { name: /^save configuration$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
 
     const tasks: Array<{
       subtaskId: string;
@@ -376,7 +376,7 @@ describe("ShareLinkConfigurationEditor - resource selection (no auto-select, Not
       mappedResources: [mappedResource({ resourceId: "r1" })],
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(onSave.mock.calls[0][0].resources).toBeUndefined();
   });
@@ -391,7 +391,7 @@ describe("ShareLinkConfigurationEditor - resource selection (no auto-select, Not
     await userEvent.click(screen.getByRole("checkbox", { name: "Brief" }));
     expect(screen.getByDisplayValue("Brief")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     const resources = onSave.mock.calls[0][0].resources;
     expect(resources).toHaveLength(1);
@@ -443,7 +443,7 @@ describe("ShareLinkConfigurationEditor - EXACT REGRESSION: reopen, edit only one
     await userEvent.clear(resourceBLabelInput);
     await userEvent.type(resourceBLabelInput, "Updated contract");
 
-    await userEvent.click(screen.getByRole("button", { name: /^save configuration$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
 
     const resources: Array<{
       resourceId: string;
@@ -485,7 +485,7 @@ describe("ShareLinkConfigurationEditor - EXACT REGRESSION: reopen, edit only one
     const resourceBLabelInput = screen.getByDisplayValue("Deck");
     await userEvent.type(resourceBLabelInput, " v2");
 
-    await userEvent.click(screen.getByRole("button", { name: /^save configuration$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
 
     const resources: Array<{ resourceId: string; canDownload: boolean }> =
       onSave.mock.calls[0][0].resources;
@@ -551,7 +551,7 @@ describe("ShareLinkConfigurationEditor - REAL BROWSER DEFECT REGRESSION: Resourc
 
     // A save at this point (section untouched) must not resend a group
     // that was never edited.
-    await userEvent.click(screen.getByRole("button", { name: /^save configuration$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
     expect(onSave.mock.calls[0][0].resources).toBeUndefined();
 
     // Deselecting and reselecting the resource (touching the section)
@@ -562,7 +562,7 @@ describe("ShareLinkConfigurationEditor - REAL BROWSER DEFECT REGRESSION: Resourc
     const checkbox = screen.getByRole("checkbox", { name: "Brand brief" });
     await userEvent.click(checkbox);
     await userEvent.click(checkbox);
-    await userEvent.click(screen.getByRole("button", { name: /^save configuration$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
 
     const resources = onSave.mock.calls[1][0].resources;
     expect(resources).toEqual([
@@ -605,10 +605,10 @@ describe("ShareLinkConfigurationEditor - latest update", () => {
     expect(request.resources).toBeUndefined();
   });
 
-  it("Save configuration never includes publishUpdate", async () => {
+  it("Save changes never includes publishUpdate", async () => {
     const { onSave } = renderEditor();
 
-    await userEvent.click(screen.getByRole("button", { name: /^save configuration$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
 
     expect(onSave.mock.calls[0][0].publishUpdate).toBeUndefined();
   });
@@ -620,6 +620,6 @@ describe("ShareLinkConfigurationEditor - disabled/pending state", () => {
 
     expect(screen.getByRole("checkbox", { name: /show project title/i })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Task A" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /save configuration/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
   });
 });

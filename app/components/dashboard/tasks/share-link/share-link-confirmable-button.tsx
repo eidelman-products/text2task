@@ -2,9 +2,7 @@
 
 import type { CSSProperties } from "react";
 
-import { DashboardButton } from "../../ui/button";
-import { row, stack } from "../../ui/styles";
-import { dashboardColors, dashboardTypography } from "../../ui/tokens";
+import { Button } from "@/app/components/ui/primitives";
 
 /**
  * Shared two-step confirm control: a single button that, on first click,
@@ -40,27 +38,27 @@ export function ConfirmableActionButton({
 }: ConfirmableActionButtonProps) {
   if (!isConfirming) {
     return (
-      <DashboardButton variant={variant} onClick={onClick} disabled={disabled}>
+      <Button variant={variant} onClick={onClick} disabled={disabled}>
         {label}
-      </DashboardButton>
+      </Button>
     );
   }
 
   return (
-    <div style={stack(2)}>
-      {warning ? <p style={warningTextStyle}>{warning}</p> : null}
-      <div style={row(2)}>
-        <DashboardButton
+    <div className="tt-share-confirm">
+      {warning ? <p role="alert" style={warningTextStyle}>{warning}</p> : null}
+      <div className="tt-share-row">
+        <Button
           variant={variant}
           onClick={onClick}
           loading={loading}
           disabled={disabled}
         >
           {confirmLabel}
-        </DashboardButton>
-        <DashboardButton variant="ghost" onClick={onCancel} disabled={loading}>
+        </Button>
+        <Button variant="text" onClick={onCancel} disabled={loading}>
           Cancel
-        </DashboardButton>
+        </Button>
       </div>
     </div>
   );
@@ -68,6 +66,6 @@ export function ConfirmableActionButton({
 
 const warningTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.amber,
+  fontSize: 13,
+  color: "var(--tt-warning-on-soft)",
 };

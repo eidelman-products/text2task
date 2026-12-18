@@ -2,13 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
-import { DashboardButton } from "../../ui/button";
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardSpacing,
-  dashboardTypography,
-} from "../../ui/tokens";
+import { Button, Textarea, EmptyState } from "@/app/components/ui/primitives";
 import type { OwnerShareMessage, OwnerShareMessageStatus } from "@/lib/share/share-contracts";
 import { useOwnerShareMessages } from "./use-owner-share-messages";
 
@@ -19,8 +13,8 @@ import { useOwnerShareMessages } from "./use-owner-share-messages";
   data, types, or styles -- this reads only share_messages via
   useOwnerShareMessages/GET /api/share-links/[id]/messages, never
   project_timeline_events or Project Update history. Deliberately not a
-  standalone ResponsiveDialog: it is rendered as swapped-in CONTENT
-  inside ShareLinkPanel's own already-open ResponsiveDialog (see that
+  standalone Dialog: it is rendered as swapped-in CONTENT
+  inside ShareLinkPanel's own already-open Dialog (see that
   file's `view === "messages"` branch), the exact same pattern
   ShareLinkPanel already uses for its "Client preview" view -- this
   avoids ever having two independent top-level dialogs (each with its
@@ -158,12 +152,12 @@ export function ClientCommunicationHistoryModal({
     <div style={containerStyle}>
       <header style={headerStyle}>
         <div style={headerTextStyle}>
-          <h3 style={titleStyle}>Client messages</h3>
+          <h3 className="tt-heading" style={titleStyle}>Client messages</h3>
           <p style={subtitleStyle}>Chronological conversation between you and your client.</p>
         </div>
-        <DashboardButton variant="ghost" size="sm" onClick={onClose}>
+        <Button variant="text" size="sm" onClick={onClose}>
           Back
-        </DashboardButton>
+        </Button>
       </header>
 
       {isHistorical ? (
@@ -175,20 +169,16 @@ export function ClientCommunicationHistoryModal({
 
       <div style={toolbarStyle}>
         <span style={countTextStyle} role="status" aria-live="polite">
-          {state.status === "loading"
-            ? "Loading client messages..."
-            : unreadCount !== null
-              ? `${unreadCount} unread`
-              : ""}
+          {unreadCount !== null && state.status !== "loading" ? `${unreadCount} unread` : ""}
         </span>
-        <button
+        <Button
           type="button"
           onClick={() => void refetch()}
           disabled={state.status === "loading"}
-          style={refreshButtonStyle}
+          variant="secondary"
         >
           Refresh
-        </button>
+        </Button>
       </div>
 
       {state.status === "loading" || state.status === "idle" ? (
@@ -196,7 +186,7 @@ export function ClientCommunicationHistoryModal({
       ) : state.status === "error" ? (
         <StatePanel text={state.error} liveRole="alert" />
       ) : messages.length === 0 ? (
-        <StatePanel text="No client messages yet." />
+        <EmptyState title="No client messages yet." />
       ) : (
         <ul style={listStyle} aria-label="Client message history">
           {messages.map((message) => (
@@ -321,46 +311,46 @@ function MessageCard({
           <div style={actionsRowStyle}>
             {canChangeLifecycleStatus ? (
               <>
-                <button
+                <Button
                   type="button"
                   onClick={() => onStatusChange("reviewed")}
                   disabled={busy}
-                  style={actionButtonStyle}
+                  variant="secondary" style={actionButtonStyle}
                 >
                   Mark reviewed
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={() => onStatusChange("resolved")}
                   disabled={busy}
-                  style={actionButtonStyle}
+                  variant="secondary" style={actionButtonStyle}
                 >
                   Resolve
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={() => onStatusChange("dismissed")}
                   disabled={busy}
-                  style={actionButtonStyle}
+                  variant="secondary" style={actionButtonStyle}
                 >
                   Dismiss
-                </button>
+                </Button>
               </>
             ) : null}
             {!isReplying && canReply ? (
-              <button type="button" onClick={onStartReply} disabled={busy} style={replyLinkStyle}>
+              <Button type="button" onClick={onStartReply} disabled={busy} variant="text" style={actionButtonStyle}>
                 Reply
-              </button>
+              </Button>
             ) : null}
             {canAnalyzeAsClientUpdate ? (
-              <button
+              <Button
                 type="button"
-                onClick={onAnalyzeMessage}
+                className="tt-share-analyze" onClick={onAnalyzeMessage}
                 disabled={busy || isAnalyzing}
-                style={actionButtonStyle}
+                variant="secondary" style={actionButtonStyle}
               >
                 {isAnalyzing ? "Analyzing…" : "Analyze as client update"}
-              </button>
+              </Button>
             ) : null}
           </div>
           {analyzeError ? (
@@ -373,17 +363,14 @@ function MessageCard({
 
       {isClient && isReplying && canReply ? (
         <form onSubmit={onSubmitReply} style={replyFormStyle}>
-          <label htmlFor={`reply-${message.id}`} style={replyLabelStyle}>
-            Reply
-          </label>
-          <textarea
+          <Textarea label="Reply"
             id={`reply-${message.id}`}
             dir="auto"
             value={replyBody}
             onChange={(event) => onReplyBodyChange(event.target.value)}
             disabled={busy}
             rows={3}
-            style={replyTextareaStyle}
+            aria-invalid={Boolean(replyError)}
           />
           {replyError ? (
             <p role="alert" style={replyErrorStyle}>
@@ -391,12 +378,12 @@ function MessageCard({
             </p>
           ) : null}
           <div style={replyActionsStyle}>
-            <button type="submit" disabled={busy} style={submitReplyButtonStyle}>
-              {busy ? "Sending…" : "Submit reply"}
-            </button>
-            <button type="button" onClick={onCancelReply} disabled={busy} style={cancelReplyButtonStyle}>
+            <Button type="submit" disabled={busy} loading={busy}>
+              {busy ? "Sending…" : "Send message"}
+            </Button>
+            <Button type="button" onClick={onCancelReply} disabled={busy} variant="text">
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
@@ -417,7 +404,7 @@ function StatePanel({
       role={liveRole}
       aria-live={liveRole ? (liveRole === "alert" ? "assertive" : "polite") : undefined}
     >
-      <p style={statePanelTextStyle}>{text}</p>
+      <p style={liveRole === "alert" ? replyErrorStyle : statePanelTextStyle}>{text}</p>
     </div>
   );
 }
@@ -436,87 +423,65 @@ function formatDateTime(value: string): string {
 
 const containerStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[4],
+  gap: 16,
 };
 
 const headerStyle: CSSProperties = {
   display: "flex",
   alignItems: "flex-start",
   justifyContent: "space-between",
-  gap: dashboardSpacing[3],
+  gap: 12,
 };
 
 const headerTextStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[1],
+  gap: 4,
 };
 
 const titleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.lg,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 16,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 const subtitleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
 };
 
 const historicalNoticeStyle: CSSProperties = {
   margin: 0,
-  padding: `${dashboardSpacing[2]}px ${dashboardSpacing[3]}px`,
-  borderRadius: dashboardRadii.md,
-  background: dashboardColors.status.amberSoft,
-  color: dashboardColors.status.amber,
-  fontSize: dashboardTypography.size.sm,
+  padding: `8px 12px`,
+  borderRadius: "var(--tt-radius-button)",
+  background: "var(--tt-warning-soft)",
+  color: "var(--tt-warning-on-soft)",
+  fontSize: 13,
 };
 
 const toolbarStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const countTextStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.secondary,
-  fontWeight: dashboardTypography.weight.medium,
-};
-
-// Phase 7D touch-target closure -- the audit flagged this file's
-// hand-rolled compact buttons (~20-22px effective height, well under the
-// ~44px guideline every DashboardButton already meets). `minHeight: 36`
-// is the practical middle ground the task brief itself calls for: a real
-// improvement toward 44px without visually bloating a row that packs
-// several of these side by side (Mark reviewed/Resolve/Dismiss/Reply/
-// Analyze) -- the visible padding/font stay compact, only the actual
-// clickable/tappable box grows.
-const refreshButtonStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 36,
-  padding: "4px 12px",
-  borderRadius: dashboardRadii.md,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  background: dashboardColors.background.surface,
-  color: dashboardColors.text.secondary,
-  fontSize: dashboardTypography.size.sm,
-  cursor: "pointer",
+  fontSize: 13,
+  color: "var(--tt-text-2)",
+  fontWeight: 500,
 };
 
 const statePanelStyle: CSSProperties = {
-  padding: dashboardSpacing[5],
+  padding: 20,
   textAlign: "center",
 };
 
 const statePanelTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.muted,
+  fontSize: 14,
+  color: "var(--tt-text-3)",
 };
 
 const listStyle: CSSProperties = {
@@ -524,9 +489,8 @@ const listStyle: CSSProperties = {
   margin: 0,
   padding: 0,
   display: "grid",
-  gap: dashboardSpacing[3],
-  maxHeight: "50vh",
-  overflowY: "auto",
+  gap: 12,
+  paddingInline: 4,
 };
 
 const itemStyle: CSSProperties = {
@@ -535,34 +499,35 @@ const itemStyle: CSSProperties = {
 
 const cardStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[2],
-  padding: dashboardSpacing[3],
-  borderRadius: dashboardRadii.lg,
-  background: dashboardColors.background.surfaceMuted,
-  borderLeft: "3px solid transparent",
+  gap: 8,
+  padding: 12,
+  borderRadius: "var(--tt-radius-card)",
+  background: "var(--tt-divider)",
+  borderInlineStart: "3px solid transparent",
   minWidth: 0,
 };
 
 const clientCardAccentStyle: CSSProperties = {
-  borderLeftColor: dashboardColors.primary[500],
+  background: "var(--tt-ai-soft)",
+  borderInlineStartColor: "var(--tt-ai)",
 };
 
 const ownerCardAccentStyle: CSSProperties = {
-  borderLeftColor: dashboardColors.border.subtle,
+  borderInlineStartColor: "var(--tt-divider)",
 };
 
 const cardMetaStyle: CSSProperties = {
   display: "flex",
   alignItems: "baseline",
   justifyContent: "space-between",
-  gap: dashboardSpacing[2],
+  gap: 8,
   flexWrap: "wrap",
 };
 
 const cardAuthorStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 // Phase 7C -- visually subordinate to the trusted "Client"/"You" role
@@ -570,20 +535,20 @@ const cardAuthorStyle: CSSProperties = {
 // primary-colored, so a client-supplied name can never be styled to
 // look like the trusted role text itself.
 const cardAuthorNameStyle: CSSProperties = {
-  fontWeight: dashboardTypography.weight.regular,
-  color: dashboardColors.text.muted,
+  fontWeight: 400,
+  color: "var(--tt-text-3)",
 };
 
 const cardTimeStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  color: dashboardColors.text.muted,
+  fontSize: 12,
+  color: "var(--tt-text-3)",
   whiteSpace: "nowrap",
 };
 
 const cardBodyStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
   wordBreak: "break-word",
@@ -593,118 +558,44 @@ const cardFooterStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[2],
+  gap: 8,
   flexWrap: "wrap",
 };
 
 const statusBadgeStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.muted,
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
+  fontSize: 12,
+  fontWeight: 600,
+  color: "var(--tt-text-3)",
 };
 
 const actionsRowStyle: CSSProperties = {
   display: "flex",
-  gap: dashboardSpacing[2],
+  gap: 8,
   flexWrap: "wrap",
 };
 
-const actionButtonStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 36,
-  padding: "4px 10px",
-  borderRadius: dashboardRadii.md,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  background: dashboardColors.background.surface,
-  color: dashboardColors.text.secondary,
-  fontSize: dashboardTypography.size.xs,
-  cursor: "pointer",
-};
-
-const replyLinkStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 36,
-  padding: "4px 10px",
-  borderRadius: dashboardRadii.md,
-  border: "none",
-  background: "transparent",
-  color: dashboardColors.primary[700],
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.semibold,
-  cursor: "pointer",
-};
+const actionButtonStyle: CSSProperties = { minHeight: 36 };
 
 const replyFormStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[2],
-  paddingTop: dashboardSpacing[2],
-  borderTop: `1px solid ${dashboardColors.border.subtle}`,
-};
-
-const replyLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.secondary,
-};
-
-const replyTextareaStyle: CSSProperties = {
-  padding: "8px 10px",
-  borderRadius: dashboardRadii.lg,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  fontSize: dashboardTypography.size.md,
-  fontFamily: dashboardTypography.fontFamily,
-  resize: "vertical",
-  minHeight: 64,
+  gap: 8,
+  paddingTop: 8,
+  borderTop: `1px solid var(--tt-divider)`,
 };
 
 const replyErrorStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };
 
 const replyActionsStyle: CSSProperties = {
   display: "flex",
-  gap: dashboardSpacing[2],
-};
-
-const submitReplyButtonStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 40,
-  padding: "6px 14px",
-  borderRadius: dashboardRadii.md,
-  border: "none",
-  background: dashboardColors.primary[600],
-  color: dashboardColors.text.inverse,
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-  cursor: "pointer",
-};
-
-const cancelReplyButtonStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 40,
-  padding: "6px 14px",
-  borderRadius: dashboardRadii.md,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  background: "transparent",
-  color: dashboardColors.text.secondary,
-  fontSize: dashboardTypography.size.sm,
-  cursor: "pointer",
+  gap: 8,
 };
 
 const mutationErrorStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };

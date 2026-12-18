@@ -2,10 +2,8 @@
 
 import { useState, type CSSProperties } from "react";
 
-import { DashboardBadge } from "../../ui/badge";
-import { DashboardButton } from "../../ui/button";
-import { fieldLabel, inputBase, row, stack } from "../../ui/styles";
-import { dashboardColors, dashboardTypography } from "../../ui/tokens";
+import { Button, Input } from "@/app/components/ui/primitives";
+import { stack } from "../../ui/styles";
 import {
   setShareLinkExpiryRequestSchema,
   setSharePinRequestSchema,
@@ -100,7 +98,7 @@ function ShareLinkAccessForm({
     const parsed = setSharePinRequestSchema.safeParse({ pin: pinInput });
 
     if (!parsed.success) {
-      setPinError("PIN must be exactly 4-6 digits.");
+      setPinError("Enter a PIN with 4 to 6 digits.");
       return;
     }
 
@@ -161,7 +159,7 @@ function ShareLinkAccessForm({
       <SectionHeading title="Access" />
 
       <div style={stack(2)}>
-        <span style={fieldLabel}>PIN</span>
+        <span className="tt-share-label">PIN</span>
         {!link.hasPin ? (
           pinFormOpen ? (
             <PinForm
@@ -174,9 +172,9 @@ function ShareLinkAccessForm({
               onCancel={closePinForm}
             />
           ) : (
-            <DashboardButton variant="secondary" size="sm" onClick={openPinForm} disabled={disabled}>
+            <Button variant="secondary" size="sm" onClick={openPinForm} disabled={disabled}>
               Add PIN
-            </DashboardButton>
+            </Button>
           )
         ) : pinFormOpen ? (
           <PinForm
@@ -189,11 +187,11 @@ function ShareLinkAccessForm({
             onCancel={closePinForm}
           />
         ) : (
-          <div style={row(2)}>
-            <DashboardBadge variant="blue">PIN protected</DashboardBadge>
-            <DashboardButton variant="secondary" size="sm" onClick={openPinForm} disabled={disabled}>
+          <div className="tt-share-row">
+            <span className="tt-share-state">PIN protected</span>
+            <Button variant="secondary" size="sm" onClick={openPinForm} disabled={disabled}>
               Change PIN
-            </DashboardButton>
+            </Button>
             <ConfirmableActionButton
               label="Remove PIN"
               confirmLabel="Confirm remove"
@@ -209,7 +207,7 @@ function ShareLinkAccessForm({
       </div>
 
       <div style={stack(2)}>
-        <span style={fieldLabel}>Expiry</span>
+        <span className="tt-share-label">Expiry</span>
         <p style={bodyTextStyle}>
           {link.expiresAt
             ? `Expires ${formatShareLinkExpiryForDisplay(link.expiresAt)}`
@@ -217,54 +215,52 @@ function ShareLinkAccessForm({
         </p>
         {expiryFormOpen ? (
           <div style={stack(2)}>
-            <input
+            <Input label="Expiry date and time"
               type="datetime-local"
               value={expiryInput}
               disabled={disabled}
               onChange={(event) => setExpiryInput(event.target.value)}
-              style={inputBase}
-              aria-label="Expiry date and time"
             />
             {expiryError ? (
               <p role="alert" style={errorTextStyle}>
                 {expiryError}
               </p>
             ) : null}
-            <div style={row(2)}>
-              <DashboardButton
-                variant="primary"
+            <div className="tt-share-row">
+              <Button
+                variant={pinFormOpen ? "secondary" : "primary"}
                 size="sm"
                 onClick={submitExpiry}
                 loading={actionPending === "setExpiry"}
                 disabled={disabled}
               >
                 Save expiry
-              </DashboardButton>
-              <DashboardButton
-                variant="ghost"
+              </Button>
+              <Button
+                variant="text"
                 size="sm"
                 onClick={closeExpiryForm}
                 disabled={actionPending === "setExpiry"}
               >
                 Cancel
-              </DashboardButton>
+              </Button>
             </div>
           </div>
         ) : (
-          <div style={row(2)}>
-            <DashboardButton variant="secondary" size="sm" onClick={openExpiryForm} disabled={disabled}>
+          <div className="tt-share-row">
+            <Button variant="secondary" size="sm" onClick={openExpiryForm} disabled={disabled}>
               {link.expiresAt ? "Change expiry" : "Set expiry"}
-            </DashboardButton>
+            </Button>
             {canClearExpiry ? (
-              <DashboardButton
-                variant="ghost"
+              <Button
+                variant="text"
                 size="sm"
                 onClick={onClearExpiry}
                 loading={actionPending === "clearExpiry"}
                 disabled={disabled}
               >
                 Remove expiry
-              </DashboardButton>
+              </Button>
             ) : null}
           </div>
         )}
@@ -292,54 +288,52 @@ function PinForm({
 }) {
   return (
     <div style={stack(2)}>
-      <input
+      <Input label="New PIN" hideLabel
         type="password"
         inputMode="numeric"
         autoComplete="off"
         maxLength={6}
         value={value}
         disabled={disabled}
-        placeholder="4-6 digit PIN"
+        placeholder="4 to 6 digits"
         onChange={(event) => onChange(event.target.value)}
-        style={inputBase}
-        aria-label="New PIN"
       />
       {error ? (
         <p role="alert" style={errorTextStyle}>
           {error}
         </p>
       ) : null}
-      <div style={row(2)}>
-        <DashboardButton variant="primary" size="sm" onClick={onSubmit} loading={loading} disabled={disabled}>
+      <div className="tt-share-row">
+        <Button variant="primary" size="sm" onClick={onSubmit} loading={loading} disabled={disabled}>
           Save PIN
-        </DashboardButton>
-        <DashboardButton variant="ghost" size="sm" onClick={onCancel} disabled={loading}>
+        </Button>
+        <Button variant="text" size="sm" onClick={onCancel} disabled={loading}>
           Cancel
-        </DashboardButton>
+        </Button>
       </div>
     </div>
   );
 }
 
 function SectionHeading({ title }: { title: string }) {
-  return <h3 style={sectionTitleStyle}>{title}</h3>;
+  return <h3 className="tt-heading" style={sectionTitleStyle}>{title}</h3>;
 }
 
 const sectionTitleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 14,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 const bodyTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
 };
 
 const errorTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };

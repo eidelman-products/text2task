@@ -9,7 +9,6 @@ import type {
   ClientProjectTask,
 } from "@/lib/share/client-share-projection-contracts";
 import { resolveClientShareDirection } from "@/lib/share/client-share-direction";
-import { dashboardColors, dashboardRadii, dashboardSpacing, dashboardTypography } from "../../ui/tokens";
 
 /*
   Phase 2D -- the ONE reusable, purely presentational client-facing view.
@@ -108,7 +107,7 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
   const direction = resolveClientShareDirection(projection.contentDirection, projection.title, projection.tasks);
 
   return (
-    <div className="tt-client-share" dir={direction} style={pageStyle}>
+    <div className="tt-client-share tt-client-share-page" dir={direction} style={pageStyle}>
       <div style={columnStyle}>
         <header style={headerStyle}>
           {projection.ownerDisplayName && <p className="tt-client-share-owner"><bdi dir="auto">{projection.ownerDisplayName}</bdi></p>}
@@ -150,9 +149,9 @@ export function ClientProjectView({ projection, publicId, children }: ClientProj
         {projection.tasks.length > 0 ? (
           <section style={clientShareSectionStyle} aria-label="Tasks">
             <h2 style={clientShareSectionLabelStyle}>Tasks</h2>
-            <div style={{ display: "grid", gap: dashboardSpacing[4] }}>
+            <div style={{ display: "grid", gap: 16 }}>
               {TASK_DISPLAY_GROUP_ORDER.filter((group) => groupedTasks[group].length > 0).map((group) => (
-                <div key={group} style={{ display: "grid", gap: dashboardSpacing[2] }}>
+                <div key={group} style={{ display: "grid", gap: 8 }}>
                   <span style={groupLabelStyle}>{TASK_DISPLAY_GROUP_LABELS[group]}</span>
                   <ul style={taskListStyle}>
                     {groupedTasks[group].map((task, index) => (
@@ -272,7 +271,7 @@ export function ClientShareTaskRow({ title, workflowStatus, dueDate, waitingForC
       <span className="tt-client-task-badges" style={taskBadgeRowStyle}>
         {dueDate && <DeadlineBadge deadline={dueDate} completed={workflowStatus === "completed"} showCalendarDate />}
         <span style={workflowBadgeStyle}>{TASK_WORKFLOW_LABELS[workflowStatus]}</span>
-        {waitingForClientFeedback && <span style={feedbackBadgeStyle}>Feedback needed</span>}
+        {waitingForClientFeedback && <span className="tt-client-feedback" style={feedbackBadgeStyle}>Feedback needed</span>}
       </span>
     </li>
   );
@@ -305,51 +304,50 @@ function groupTasksByDisplayGroup(
 
 const pageStyle: CSSProperties = {
   background: "var(--tt-bg)",
-  minHeight: "100%",
-  padding: `${dashboardSpacing[8]}px ${dashboardSpacing[4]}px`,
+  fontSize: 15,
 };
 
 const columnStyle: CSSProperties = {
   width: "100%",
-  maxWidth: 560,
+  maxWidth: 720,
   margin: "0 auto",
   display: "grid",
-  gap: dashboardSpacing[6],
+  gap: 16,
 };
 
 const headerStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const titleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size["2xl"],
-  fontWeight: 600,
-  color: dashboardColors.text.primary,
+  fontSize: 26,
+  fontWeight: 700,
+  color: "var(--tt-ink)",
 };
 
 const subtitleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
 };
 
 const metaRowStyle: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
-  gap: dashboardSpacing[3],
-  marginTop: dashboardSpacing[1],
+  gap: 12,
+  marginTop: 4,
 };
 
 export const clientShareSectionStyle: CSSProperties = {
-  background: dashboardColors.background.surface,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  borderRadius: dashboardRadii.xl,
-  padding: dashboardSpacing[5],
+  background: "var(--tt-surface)",
+  border: "1px solid var(--tt-border)",
+  borderRadius: "var(--tt-radius-card)",
+  padding: 20,
   display: "grid",
-  gap: dashboardSpacing[3],
+  gap: 12,
   minWidth: 0,
 };
 
@@ -360,9 +358,9 @@ export const clientShareSectionStyle: CSSProperties = {
 // layout.
 export const clientShareSectionLabelStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  fontWeight: 600,
-  color: dashboardColors.text.muted,
+  fontSize: 16,
+  fontWeight: 700,
+  color: "var(--tt-ink)",
 };
 
 const progressHeaderStyle: CSSProperties = {
@@ -372,21 +370,21 @@ const progressHeaderStyle: CSSProperties = {
 };
 
 const progressCountStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.secondary,
+  fontSize: 13,
+  color: "var(--tt-text-2)",
 };
 
 const updateBodyStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
   whiteSpace: "pre-wrap",
 };
 
 const groupLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 const taskListStyle: CSSProperties = {
@@ -394,7 +392,7 @@ const taskListStyle: CSSProperties = {
   margin: 0,
   padding: 0,
   display: "grid",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const taskItemStyle: CSSProperties = {
@@ -402,12 +400,12 @@ const taskItemStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   flexWrap: "wrap",
-  gap: dashboardSpacing[2],
+  gap: 8,
   padding: "8px 10px",
-  borderRadius: dashboardRadii.lg,
-  background: dashboardColors.background.surfaceMuted,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.primary,
+  borderRadius: "var(--tt-radius-card)",
+  background: "var(--tt-bg)",
+  fontSize: 14,
+  color: "var(--tt-ink)",
 };
 
 // Phase 7D mobile hardening -- a long, unbroken task title (previously
@@ -421,9 +419,9 @@ const taskTitleStyle: CSSProperties = {
 };
 
 const feedbackBadgeStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.status.amber,
+  fontSize: 12,
+  fontWeight: 600,
+  color: "var(--tt-warning-on-soft)",
   whiteSpace: "nowrap",
 };
 
@@ -431,13 +429,13 @@ const taskBadgeRowStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   flexWrap: "wrap",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const workflowBadgeStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.secondary,
+  fontSize: 12,
+  fontWeight: 600,
+  color: "var(--tt-text-2)",
   whiteSpace: "nowrap",
 };
 
@@ -446,26 +444,26 @@ const resourceListStyle: CSSProperties = {
   margin: 0,
   padding: 0,
   display: "grid",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const resourceItemStyle: CSSProperties = {
   padding: "8px 10px",
-  borderRadius: dashboardRadii.lg,
-  background: dashboardColors.background.surfaceMuted,
+  borderRadius: "var(--tt-radius-card)",
+  background: "var(--tt-bg)",
 };
 
 const resourceLinkStyle: CSSProperties = {
-  color: dashboardColors.primary[700],
-  fontWeight: dashboardTypography.weight.medium,
+  color: "var(--tt-brand-on-soft)",
+  fontWeight: 500,
   overflowWrap: "anywhere",
   wordBreak: "break-word",
 };
 
 const resourceFileStyle: CSSProperties = {
   minWidth: 0,
-  color: dashboardColors.text.primary,
-  fontWeight: dashboardTypography.weight.medium,
+  color: "var(--tt-ink)",
+  fontWeight: 500,
   overflowWrap: "anywhere",
   wordBreak: "break-word",
 };
@@ -475,7 +473,7 @@ const resourceFileRowStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   flexWrap: "wrap",
-  gap: dashboardSpacing[3],
+  gap: 12,
 };
 
 // Phase 7D mobile hardening -- flexShrink: 0 keeps the Open/Download
@@ -483,19 +481,19 @@ const resourceFileRowStyle: CSSProperties = {
 // label wraps onto multiple lines at narrow widths.
 const resourceFileActionStyle: CSSProperties = {
   flexShrink: 0,
-  color: dashboardColors.primary[700],
-  fontWeight: dashboardTypography.weight.semibold,
+  color: "var(--tt-brand-on-soft)",
+  fontWeight: 600,
   whiteSpace: "nowrap",
 };
 
 const mutedInlineStyle: CSSProperties = {
-  color: dashboardColors.text.muted,
-  fontWeight: dashboardTypography.weight.regular,
+  color: "var(--tt-text-3)",
+  fontWeight: 400,
 };
 
 const footerStyle: CSSProperties = {
   textAlign: "center",
-  fontSize: dashboardTypography.size.xs,
-  color: dashboardColors.text.subtle,
-  paddingTop: dashboardSpacing[4],
+  fontSize: 13,
+  color: "var(--tt-text-3)",
+  paddingTop: 8,
 };

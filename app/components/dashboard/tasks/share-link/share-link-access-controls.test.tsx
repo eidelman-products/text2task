@@ -102,7 +102,7 @@ describe("ShareLinkAccessControls - PIN", () => {
     await userEvent.click(screen.getByRole("button", { name: /save pin/i }));
 
     expect(onSetPin).not.toHaveBeenCalled();
-    expect(screen.getByText(/4-6 digits/i)).toBeInTheDocument();
+    expect(screen.getByText(/4 to 6 digits/i)).toBeInTheDocument();
   });
 
   it("Remove PIN calls onRequestClearPin (the confirm toggle lives in the parent)", async () => {

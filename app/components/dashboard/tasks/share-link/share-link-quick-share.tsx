@@ -2,13 +2,13 @@
 
 import { useState, type CSSProperties } from "react";
 
+import { DeadlineBadge } from "@/app/components/ui/deadline-badge";
 import { Button, Card, Checkbox, Input, ProgressBar, Textarea } from "@/app/components/ui/primitives";
 import { formatProjectBudget } from "../../projects/projects-model";
-import { formatCalendarDate, parseStoredDeadline } from "@/lib/tasks/date-only";
+import { parseStoredDeadline } from "@/lib/tasks/date-only";
 import { deriveClientProjectStatus, deriveClientShareTaskWorkflowStatus } from "@/lib/share/client-share-task-state";
 import { resolveClientShareDirection } from "@/lib/share/client-share-direction";
-import { fieldLabel, inputBase, row, stack } from "../../ui/styles";
-import { dashboardColors, dashboardTypography } from "../../ui/tokens";
+import { row, stack } from "../../ui/styles";
 import {
   setSharePinRequestSchema,
   type MappedShareLinkResource,
@@ -180,7 +180,6 @@ export function ShareLinkQuickShare({
     Number(a.id) - Number(b.id)) : previewTasks;
   const previewTitle = link?.titleVisible === false ? null : project.projectTitle;
   const previewDirection = resolveClientShareDirection(link?.contentDirection ?? "auto", previewTitle, orderedPreviewTasks);
-  const isRtlPreview = previewDirection === "rtl";
 
   function toggleAttachment(id: string) {
     setSelectedAttachmentIds((current) => {
@@ -213,7 +212,7 @@ export function ShareLinkQuickShare({
     if (pinEnabled && !initialHasPin) {
       const parsed = setSharePinRequestSchema.safeParse({ pin: pinValue });
       if (!parsed.success) {
-        setPinError("PIN must be exactly 4-6 digits.");
+        setPinError("Enter a PIN with 4 to 6 digits.");
         return;
       }
       pin = parsed.data.pin;
@@ -258,7 +257,7 @@ export function ShareLinkQuickShare({
         onChange={(event) => setUpdateBody(event.target.value)}
       />}
       {presentation.filesVisible && <div style={stack(2)}>
-        <span style={fieldLabel}>Attachments</span>
+        <span className="tt-share-label">Attachments</span>
         {attachmentsOpen ? (
           <div style={stack(2)}>
             {resourcesLoading ? (
@@ -295,7 +294,7 @@ export function ShareLinkQuickShare({
       </div>}
 
       <div style={stack(2)}>
-        <span style={fieldLabel}>Security</span>
+        <span className="tt-share-label">Security</span>
         <div style={stack(2)}>
           <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
             <Checkbox
@@ -315,22 +314,20 @@ export function ShareLinkQuickShare({
           </label>
           {pinEnabled && !initialHasPin ? (
             <div style={stack(1)}>
-              <input
+              <Input label="PIN" hideLabel
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={6}
                 value={pinValue}
                 disabled={disabled}
-                placeholder="4-6 digit PIN"
+                placeholder="4 to 6 digits"
                 onChange={(event) => {
                   setPinValue(event.target.value);
                   setPinError(null);
                 }}
-                style={inputBase}
-                aria-label="PIN"
               />
-              {pinError ? <p style={errorTextStyle}>{pinError}</p> : null}
+              {pinError ? <p role="alert" style={errorTextStyle}>{pinError}</p> : null}
             </div>
           ) : null}
         </div>
@@ -344,12 +341,10 @@ export function ShareLinkQuickShare({
         <h3 className="tt-heading">Client preview</h3>
         {presentation.ownerDisplayName?.trim() && <p><bdi dir="auto">{presentation.ownerDisplayName.trim()}</bdi></p>}
         <strong><bdi dir="auto">{previewTitle ?? "Project progress"}</bdi></strong>
-        {isRtlPreview && <ClientShareUpdatedDate
-          lastUpdatedAt={(presentation.updatesVisible ? publishedUpdateAt : undefined) ?? link?.activatedAt} />}
-        {presentation.statusVisible && previewStatus && (isRtlPreview
-          ? <div><ClientShareStatus status={previewStatus} /></div>
-          : <p>{previewStatus === "completed" ? "Completed" : previewStatus === "in_progress" ? "In progress" : "Not started"}</p>)}
-        {presentation.targetDateVisible && previewDeadline && <p>Deadline {formatCalendarDate(previewDeadline)}</p>}
+        <ClientShareUpdatedDate
+          lastUpdatedAt={(presentation.updatesVisible ? publishedUpdateAt : undefined) ?? link?.activatedAt} />
+        {presentation.statusVisible && previewStatus && <div><ClientShareStatus status={previewStatus} /></div>}
+        {presentation.targetDateVisible && previewDeadline && <div>Deadline <DeadlineBadge deadline={previewDeadline} completed={previewStatus === "completed"} showCalendarDate /></div>}
         {presentation.budgetVisible && <p>Budget {formatProjectBudget({ project: project.project, tasks: [] })}</p>}
         {presentation.tasksVisible && (progress.total > 0 ? (
           <div aria-label="Project progress">
@@ -357,12 +352,12 @@ export function ShareLinkQuickShare({
             <ProgressBar value={progress.completed} max={progress.total} label="Project tasks completed" showValue={false} />
             <p style={summaryTextStyle}><bdi dir="ltr">{formatProgressSummary(progress)}</bdi></p>
             <ul className="tt-share-preview-task-list">
-              {isRtlPreview ? orderedPreviewTasks.map((task) => (
+              {orderedPreviewTasks.map((task) => (
                 <ClientShareTaskRow key={task.id} title={task.title}
                   workflowStatus={deriveClientShareTaskWorkflowStatus({ status: task.status, completedAt: task.completed_at })}
                   dueDate={presentation.targetDateVisible ? task.deadline_date ?? undefined : undefined}
                   waitingForClientFeedback={mappedTaskById.get(String(task.id))?.waitingForClientFeedback ?? false} />
-              )) : previewTasks.map((task) => <li key={task.id}><bdi dir="auto">{task.title}</bdi></li>)}
+              ))}
             </ul>
           </div>
         ) : <p><bdi dir="ltr">This project has no tasks yet.</bdi></p>)}
@@ -398,34 +393,34 @@ function formatProgressSummary(progress: {
 }
 
 const percentTextStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xl,
-  fontWeight: dashboardTypography.weight.bold,
-  color: dashboardColors.text.primary,
+  fontSize: 18,
+  fontWeight: 700,
+  color: "var(--tt-ink)",
 };
 
 const summaryTextStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.secondary,
+  fontSize: 13,
+  color: "var(--tt-text-2)",
 };
 
 const mutedTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
 };
 
 const toggleLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
 };
 
 const attachmentLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.primary,
+  fontSize: 14,
+  color: "var(--tt-ink)",
 };
 
 const errorTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };

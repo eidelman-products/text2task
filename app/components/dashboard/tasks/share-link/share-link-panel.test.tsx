@@ -170,6 +170,7 @@ describe("ShareLinkPanel - top-level rendering", () => {
     const close = screen.getByRole("button", { name: "Close" });
     const header = close.closest("header");
     const name = header?.querySelector(".tt-share-panel-project-name > bdi");
+    expect(close.closest("dialog")).toHaveClass("tt-dialog", "tt-phone-sheet");
     expect(header).toHaveAttribute("dir", "ltr");
     expect(name).toHaveAttribute("dir", "auto");
     expect(name).toHaveTextContent(projectTitle);
@@ -262,6 +263,7 @@ describe("ShareLinkPanel - final simplified normal panel content (real browser d
       /text direction/i,
       /allow client comments/i,
       /save configuration/i,
+      /save changes/i,
     ]) {
       expect(screen.queryByText(forbidden)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: forbidden })).not.toBeInTheDocument();
@@ -321,7 +323,7 @@ describe("ShareLinkPanel - result view after a successful Share update", () => {
     );
 
     expect(screen.getByRole("heading", { name: /link ready/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /copy client link/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy link/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /whatsapp/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^email$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
@@ -374,7 +376,7 @@ describe("ShareLinkPanel - Phase 7C owner lifecycle closure (Disable/Re-enable/R
     expect(screen.queryByRole("button", { name: /^pause link$/i })).not.toBeInTheDocument();
     // Copy/WhatsApp/Email require an active link to reveal -- unaffected
     // by this change, already-existing gating.
-    expect(screen.queryByRole("button", { name: /copy client link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy link/i })).not.toBeInTheDocument();
   });
 
   it("pauses access only after confirmation", async () => {
@@ -532,7 +534,7 @@ describe("ShareLinkPanel - Phase 7D owner-configuration closure (PIN/Expiry/task
     expect(screen.getByText(/show project title/i)).toBeInTheDocument();
     expect(screen.getByText(/show project status/i)).toBeInTheDocument();
     expect(screen.getByText(/show target date/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /save configuration/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /save changes/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /link ready/i })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /back to share options/i }));
@@ -544,7 +546,7 @@ describe("ShareLinkPanel - Phase 7D owner-configuration closure (PIN/Expiry/task
     renderResultView("active", { onSaveConfiguration });
 
     await userEvent.click(screen.getByRole("button", { name: /edit what client sees/i }));
-    await userEvent.click(screen.getByRole("button", { name: /save configuration/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     expect(onSaveConfiguration).toHaveBeenCalledTimes(1);
     expect(onSaveConfiguration.mock.calls[0][0]).toMatchObject({
@@ -865,7 +867,7 @@ describe("ShareLinkPanel - Phase 5D RUNTIME DEFECT regression: stale unread badg
 
     await user.click(screen.getByRole("button", { name: "Reply" }));
     await user.type(screen.getByLabelText("Reply"), "Thanks!");
-    await user.click(screen.getByRole("button", { name: "Submit reply" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => {
       expect(screen.queryByLabelText("Reply")).not.toBeInTheDocument();
     });
@@ -1022,7 +1024,7 @@ describe("ShareLinkPanel - PHASE 5F REAL PREVIEW DEFECT regression: Client messa
 
     await screen.findByRole("button", { name: /client messages/i });
 
-    expect(screen.queryByRole("button", { name: /copy client link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy link/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^share update$/i })).toBeInTheDocument();
   });

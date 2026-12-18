@@ -130,7 +130,7 @@ describe("ShareLinkQuickShare - progress preview", () => {
     const preview = screen.getByLabelText("Live client preview");
     expect(preview).toHaveAttribute("dir", "ltr");
     expect(screen.getByText("עיצוב — Site v2").matches('bdi[dir="auto"]')).toBe(true);
-    expect(preview.querySelector(".tt-client-task-badges")).toBeNull();
+    expect(preview.querySelector(".tt-client-task-badges")).toBeInTheDocument();
   });
 
   it("mirrors the live preview and its task status badges for a Hebrew project", () => {
@@ -374,7 +374,7 @@ describe("ShareLinkQuickShare - PIN: one checkbox is the enable/disable control 
     await userEvent.click(screen.getByRole("button", { name: /^share update$/i }));
 
     expect(onShare).not.toHaveBeenCalled();
-    expect(screen.getByText(/4-6 digits/i)).toBeInTheDocument();
+    expect(screen.getByText(/4 to 6 digits/i)).toBeInTheDocument();
   });
 
   it("5. existing PIN -> unchecked -> Share update sends clearPin: true and no pin value", async () => {
@@ -467,7 +467,7 @@ describe("ShareLinkQuickShare - final simplification: no secondary entry points 
     }
   });
 
-  it("never renders lifecycle/technical terminology (Draft, Activate link, Revoke link, Set expiry, Text direction, Allow client comments, Save configuration)", () => {
+  it("never renders lifecycle/technical terminology (Draft, Activate link, Revoke link, Set expiry, Text direction, Allow client comments, Save changes)", () => {
     renderQuickShare({ link: link() });
 
     for (const forbidden of [
@@ -478,6 +478,7 @@ describe("ShareLinkQuickShare - final simplification: no secondary entry points 
       /text direction/i,
       /allow client comments/i,
       /save configuration/i,
+      /save changes/i,
     ]) {
       expect(screen.queryByText(forbidden)).not.toBeInTheDocument();
     }

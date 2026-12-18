@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { Checkbox } from "@/app/components/ui/primitives";
+import { Button, Checkbox, Input, Select, Textarea } from "@/app/components/ui/primitives";
 
 import {
   isFileResource,
@@ -9,9 +9,7 @@ import {
   isNoteResource,
   type TaskResource,
 } from "../../resources/resource-api";
-import { DashboardButton } from "../../ui/button";
-import { fieldLabel, inputBase, row, stack } from "../../ui/styles";
-import { dashboardColors, dashboardRadii, dashboardTypography } from "../../ui/tokens";
+import { row, stack } from "../../ui/styles";
 import type {
   MappedShareLinkResource,
   MappedShareLinkTask,
@@ -435,38 +433,30 @@ function ShareLinkConfigurationForm({
       <SectionHeading title="Share settings" />
       <div style={stack(3)}>
         <ToggleRow
-          label="Allow client comments"
+          label="Allow client messages"
           checked={commentsEnabled}
           disabled={disabled}
           onChange={setCommentsEnabled}
         />
-        <label style={stack(1)}>
-          <span style={fieldLabel}>Client-facing subtitle</span>
-          <input
+        <Input label="Client-facing subtitle"
             type="text"
             value={clientFacingSubtitle}
             disabled={disabled}
             maxLength={200}
             placeholder="Optional short message shown to your client"
             onChange={(event) => setClientFacingSubtitle(event.target.value)}
-            style={inputBase}
           />
-        </label>
-        <label style={stack(1)}>
-          <span style={fieldLabel}>Text direction</span>
-          <select
+        <Select label="Text direction"
             value={contentDirection}
             disabled={disabled}
             onChange={(event) =>
               setContentDirection(event.target.value as "auto" | "ltr" | "rtl")
             }
-            style={inputBase}
           >
             <option value="auto">Auto</option>
             <option value="ltr">Left to right</option>
             <option value="rtl">Right to left</option>
-          </select>
-        </label>
+          </Select>
       </div>
 
       <SectionHeading
@@ -508,9 +498,9 @@ function ShareLinkConfigurationForm({
           <p role="alert" style={errorTextStyle}>
             {resourcesError}
           </p>
-          <DashboardButton variant="secondary" size="sm" onClick={onRetryResources}>
+          <Button variant="secondary" size="sm" onClick={onRetryResources}>
             Try again
-          </DashboardButton>
+          </Button>
         </div>
       ) : shareableResources.length === 0 ? (
         <p style={emptyTextStyle}>
@@ -541,48 +531,44 @@ function ShareLinkConfigurationForm({
       <div style={stack(2)}>
         {currentUpdate ? (
           <div style={currentUpdateStyle}>
-            <span style={fieldLabel}>Currently published (version {currentUpdate.version})</span>
+            <span className="tt-share-label">Currently published (version {currentUpdate.version})</span>
             <p style={currentUpdateBodyStyle}>{currentUpdate.body}</p>
           </div>
         ) : (
           <p style={emptyTextStyle}>No update has been published to this client yet.</p>
         )}
-        <label style={stack(1)}>
-          <span style={fieldLabel}>Post a new update</span>
-          <textarea
+        <Textarea label="Post a new update"
             value={updateDraft}
             disabled={disabled}
             maxLength={5000}
             rows={3}
             placeholder="Write a client-facing update. This does not use your internal project timeline or Client Update history."
             onChange={(event) => setUpdateDraft(event.target.value)}
-            style={{ ...inputBase, resize: "vertical" as const }}
           />
-        </label>
         <div>
-          <DashboardButton
+          <Button
             variant="secondary"
             onClick={handlePublishUpdate}
             disabled={disabled || updateDraft.trim().length === 0}
             loading={pending}
           >
             Publish update
-          </DashboardButton>
+          </Button>
         </div>
       </div>
 
-      <div style={row(2)}>
-        <DashboardButton
+      <div className="tt-share-row">
+        <Button
           variant="primary"
           onClick={handleSaveConfiguration}
           disabled={disabled}
           loading={pending}
         >
-          Save configuration
-        </DashboardButton>
-        <DashboardButton variant="ghost" onClick={resetChanges} disabled={disabled}>
+          Save changes
+        </Button>
+        <Button variant="text" onClick={resetChanges} disabled={disabled}>
           Reset changes
-        </DashboardButton>
+        </Button>
       </div>
     </div>
   );
@@ -591,7 +577,7 @@ function ShareLinkConfigurationForm({
 function SectionHeading({ title, description }: { title: string; description?: string }) {
   return (
     <div style={stack(1)}>
-      <h3 style={sectionTitleStyle}>{title}</h3>
+      <h3 className="tt-heading" style={sectionTitleStyle}>{title}</h3>
       {description ? <p style={sectionDescriptionStyle}>{description}</p> : null}
     </div>
   );
@@ -646,21 +632,20 @@ function TaskRow({
         </span>
       </label>
       {selected ? (
-        <div style={{ ...stack(2), paddingLeft: 26 }}>
-          <select
+        <div style={{ ...stack(2), paddingInlineStart: 26 }}>
+          <Select label="Task group"
             value={draft?.publicGroup ?? "in_progress"}
             disabled={disabled}
             onChange={(event) =>
               onGroupChange(event.target.value as SaveShareConfigurationTaskItem["publicGroup"])
             }
-            style={inputBase}
           >
             {PUBLIC_GROUP_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </select>
+          </Select>
           <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
             <Checkbox
               checked={draft?.waitingForClientFeedback ?? false}
@@ -701,15 +686,14 @@ function ResourceRow({
         </span>
       </label>
       {selected ? (
-        <div style={{ ...stack(2), paddingLeft: 26 }}>
-          <input
+        <div style={{ ...stack(2), paddingInlineStart: 26 }}>
+          <Input label="Attachment label"
             type="text"
             value={draft?.publicLabel ?? ""}
             disabled={disabled}
             maxLength={120}
             placeholder="Label shown to your client"
             onChange={(event) => onLabelChange(event.target.value)}
-            style={inputBase}
           />
           {isFileResource(resource) ? (
             <label style={{ ...row(2), cursor: disabled ? "not-allowed" : "pointer" }}>
@@ -729,26 +713,26 @@ function ResourceRow({
 
 const sectionTitleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 14,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 const sectionDescriptionStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
 };
 
 const toggleLabelStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
 };
 
 const itemRowStyle: CSSProperties = {
   padding: 10,
-  borderRadius: dashboardRadii.lg,
-  border: `1px solid ${dashboardColors.border.subtle}`,
+  borderRadius: "var(--tt-radius-card)",
+  border: `1px solid var(--tt-divider)`,
   display: "grid",
   gap: 8,
 };
@@ -757,34 +741,34 @@ const itemTitleStyle: CSSProperties = {
   minWidth: 0,
   overflowWrap: "anywhere",
   wordBreak: "break-word",
-  fontSize: dashboardTypography.size.md,
-  fontWeight: dashboardTypography.weight.medium,
-  color: dashboardColors.text.primary,
+  fontSize: 14,
+  fontWeight: 500,
+  color: "var(--tt-ink)",
 };
 
 const emptyTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
 };
 
 const errorTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };
 
 const currentUpdateStyle: CSSProperties = {
   padding: 10,
-  borderRadius: dashboardRadii.lg,
-  background: dashboardColors.background.surfaceMuted,
+  borderRadius: "var(--tt-radius-card)",
+  background: "var(--tt-divider)",
   display: "grid",
   gap: 4,
 };
 
 const currentUpdateBodyStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
   whiteSpace: "pre-wrap",
 };

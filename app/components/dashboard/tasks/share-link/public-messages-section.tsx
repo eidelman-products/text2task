@@ -3,12 +3,6 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Button, Input, Textarea } from "@/app/components/ui/primitives";
 
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardSpacing,
-  dashboardTypography,
-} from "../../ui/tokens";
 import { clientShareSectionLabelStyle, clientShareSectionStyle } from "./client-project-view";
 import {
   usePublicShareMessages,
@@ -148,7 +142,7 @@ function MessageHistory({
 
   if (history.status === "error") {
     return (
-      <p role="alert" style={mutedTextStyle}>
+      <p role="alert" style={errorTextStyle}>
         <bdi dir="ltr">{history.error}</bdi>
       </p>
     );
@@ -184,7 +178,7 @@ function MessageBubble({ message }: { message: PublicShareMessage }) {
   const authorLabel = isClient ? "Client" : "Project team";
 
   return (
-    <div style={messageBubbleStyle}>
+    <div style={{ ...messageBubbleStyle, background: isClient ? "var(--tt-ai-soft)" : "var(--tt-bg)" }}>
       <div style={messageMetaStyle}>
         <span style={messageAuthorStyle}>
           {authorLabel}
@@ -219,8 +213,8 @@ function formatMessageTime(value: string): string {
 
 const mutedTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
 };
 
 const messageListStyle: CSSProperties = {
@@ -228,7 +222,7 @@ const messageListStyle: CSSProperties = {
   margin: 0,
   padding: 0,
   display: "grid",
-  gap: dashboardSpacing[2],
+  gap: 8,
 };
 
 const messageItemStyle: CSSProperties = {
@@ -237,10 +231,9 @@ const messageItemStyle: CSSProperties = {
 
 const messageBubbleStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[1],
-  padding: dashboardSpacing[3],
-  borderRadius: dashboardRadii.lg,
-  background: dashboardColors.background.surfaceMuted,
+  gap: 4,
+  padding: 12,
+  borderRadius: "var(--tt-radius-card)",
   minWidth: 0,
   overflowWrap: "anywhere",
   wordBreak: "break-word",
@@ -250,33 +243,33 @@ const messageMetaStyle: CSSProperties = {
   display: "flex",
   alignItems: "baseline",
   justifyContent: "space-between",
-  gap: dashboardSpacing[2],
+  gap: 8,
   flexWrap: "wrap",
 };
 
 const messageAuthorStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 // Phase 7C -- visually subordinate to the trusted role label it always
 // follows -- see this file's own MessageBubble comment.
 const messageAuthorNameStyle: CSSProperties = {
-  fontWeight: dashboardTypography.weight.regular,
-  color: dashboardColors.text.muted,
+  fontWeight: 400,
+  color: "var(--tt-text-3)",
 };
 
 const messageTimeStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
   whiteSpace: "nowrap",
 };
 
 const messageBodyStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.secondary,
+  fontSize: 14,
+  color: "var(--tt-text-2)",
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
   wordBreak: "break-word",
@@ -284,21 +277,24 @@ const messageBodyStyle: CSSProperties = {
 
 const formStyle: CSSProperties = {
   display: "grid",
-  gap: dashboardSpacing[3],
-  paddingTop: dashboardSpacing[2],
-  borderTop: `1px solid ${dashboardColors.border.subtle}`,
+  gap: 12,
+  paddingTop: 8,
+  borderTop: `1px solid var(--tt-divider)`,
 };
 
 const emptyControlStyle: CSSProperties = { direction: "inherit" };
 
 const errorTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
+  background: "var(--tt-danger-soft)",
+  padding: 10,
+  borderRadius: "var(--tt-radius-button)",
 };
 
 const successTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.green,
+  fontSize: 13,
+  color: "var(--tt-success-on-soft)",
 };

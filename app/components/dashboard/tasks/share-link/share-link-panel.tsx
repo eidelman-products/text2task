@@ -1,16 +1,9 @@
 "use client";
 
-import { useId, useState, type CSSProperties, type RefObject } from "react";
+import { useState, type CSSProperties, type RefObject } from "react";
 
-import { DashboardButton } from "../../ui/button";
-import { ResponsiveDialog } from "../../ui/responsive-dialog";
-import { row, stack } from "../../ui/styles";
-import {
-  dashboardColors,
-  dashboardRadii,
-  dashboardSpacing,
-  dashboardTypography,
-} from "../../ui/tokens";
+import { Dialog } from "@/app/components/ui/dialog";
+import { stack } from "../../ui/styles";
 import type {
   ClientProjectProjection,
 } from "@/lib/share/client-share-projection-contracts";
@@ -164,7 +157,6 @@ export function ShareLinkPanel({
   onRetryResources,
   onAnalyzeMessage,
 }: ShareLinkPanelProps) {
-  const headingId = useId();
   const [view, setView] = useState<PanelView>("quick");
   const [messagesOpen, setMessagesOpen] = useState(false);
   // Phase 7C -- two-step confirm UI state for Rotate/Revoke, owned here
@@ -375,46 +367,23 @@ export function ShareLinkPanel({
   }
 
   return (
-    <ResponsiveDialog
+    <Dialog
       open={state.isOpen}
-      onRequestClose={handleRequestClose}
+      onClose={handleRequestClose}
       triggerRef={triggerRef}
-      busy={busy}
-      desktopMaxWidth={760}
-      aria-labelledby={headingId}
+      closeDisabled={busy}
+      className={view === "result" && link && manageView === "channels" && !messagesOpen && !state.previewOpen
+        ? "tt-share-manage tt-phone-sheet" : "tt-share-dialog tt-phone-sheet"}
+      title={view === "result" && link ? (link.state === "active" ? "Link ready" : "Manage client link") : "Share with client"}
+      subtitle={<p className="tt-share-panel-project-name" style={subheadingStyle}><bdi dir="auto">{projectTitle}</bdi></p>}
     >
       <div className="tt-share-panel" style={panelStyle}>
-        <header className="tt-share-panel-header" dir="ltr">
-          <button
-            type="button"
-            className="tt-share-close tt-focus"
-            aria-label="Close"
-            onClick={handleRequestClose}
-            disabled={busy}
-            style={closeButtonStyle}
-          >
-            <span aria-hidden="true">&times;</span>
-          </button>
-          <h2 className="tt-heading" id={headingId} style={headingStyle}>
-            {/* Phase 7C fix: matches the body's own actual render
-                condition (view === "result" && link) exactly, not view
-                alone -- previously, after Revoke made `link` null, `view`
-                itself never reset, so this heading kept saying "Project
-                shared" even though the body had already correctly fallen
-                back to the quick-share form below. */}
-            {view === "result" && link ? (link.state === "active" ? "Link ready" : "Manage client link") : "Share with client"}
-          </h2>
-          <p className="tt-share-panel-project-name" style={subheadingStyle}><bdi dir="auto">{projectTitle}</bdi></p>
-        </header>
-
         {!state.isLoading && !state.loadError && !state.previewOpen && !messagesOpen && messagesLinkId &&
           (view !== "result" || link?.commentsEnabled) ? (
-          <button
-            type="button"
+          <Button variant="secondary"
             className="tt-share-message-chip tt-focus"
             onClick={() => setMessagesOpen(true)}
             disabled={busy}
-            style={messagesEntryButtonStyle}
           >
             <span style={messagesEntryLabelStyle}>
               <span>Client messages</span>
@@ -425,17 +394,17 @@ export function ShareLinkPanel({
             {unreadCount !== null && unreadCount > 0 ? (
               <span style={unreadBadgeStyle}>{unreadCount}</span>
             ) : null}
-          </button>
+          </Button>
         ) : null}
 
         {state.isLoading && !state.data ? (
-          <div style={statusRowStyle}>Loading share link status...</div>
+          <div role="status" style={statusRowStyle}>Loading share link status...</div>
         ) : state.loadError ? (
           <div style={stack(3)}>
-            <div style={errorTextStyle}>{state.loadError}</div>
-            <DashboardButton variant="secondary" size="sm" onClick={onRetry}>
+            <div role="alert" style={errorTextStyle}>{state.loadError}</div>
+            <Button onClick={onRetry}>
               Try again
-            </DashboardButton>
+            </Button>
           </div>
         ) : state.previewOpen ? (
           <PreviewView
@@ -526,26 +495,26 @@ export function ShareLinkPanel({
               onRequestRevoke={handleRevokeClick}
               onCancelRevokeConfirm={() => setConfirmingRevoke(false)}
             />
-            <div style={row(2)}>
+            <div className="tt-share-row">
               <Button variant="text" size="sm" onClick={() => setView("quick")} disabled={busy}>
                 Share another update
               </Button>
-              <DashboardButton
+              <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setManageView("config")}
                 disabled={busy}
               >
                 Edit what client sees
-              </DashboardButton>
-              <DashboardButton
+              </Button>
+              <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setManageView("access")}
                 disabled={busy}
               >
                 Manage access
-              </DashboardButton>
+              </Button>
             </div>
           </div>
         ) : state.project ? (
@@ -576,7 +545,7 @@ export function ShareLinkPanel({
           </div>
         ) : null}
       </div>
-    </ResponsiveDialog>
+    </Dialog>
   );
 }
 
@@ -592,9 +561,9 @@ function BackToShareOptionsButton({
   disabled: boolean;
 }) {
   return (
-    <DashboardButton variant="ghost" size="sm" onClick={onClick} disabled={disabled}>
+    <Button variant="text" size="sm" onClick={onClick} disabled={disabled}>
       Back to share options
-    </DashboardButton>
+    </Button>
   );
 }
 
@@ -620,13 +589,13 @@ function PreviewView({
               used to generate this preview.
             </span>
           </div>
-          <DashboardButton variant="ghost" size="sm" onClick={onClose}>
+          <Button variant="text" size="sm" onClick={onClose}>
             Close preview
-          </DashboardButton>
+          </Button>
         </div>
 
         {loading ? (
-          <div style={statusRowStyle}>Loading preview...</div>
+          <div role="status" style={statusRowStyle}>Loading preview...</div>
         ) : error ? (
           <div style={errorTextStyle}>{error}</div>
         ) : data ? (
@@ -641,51 +610,28 @@ function PreviewView({
 
 const panelStyle: CSSProperties = {
   position: "relative",
-  ...stack(5),
-};
-
-const closeButtonStyle: CSSProperties = {
-  position: "absolute",
-  top: dashboardSpacing[3],
-  right: dashboardSpacing[3],
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minWidth: 36,
-  minHeight: 36,
-  borderRadius: dashboardRadii.full,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  background: dashboardColors.background.surface,
-  color: dashboardColors.text.secondary,
-  cursor: "pointer",
-};
-
-const headingStyle: CSSProperties = {
-  margin: 0,
-  fontSize: dashboardTypography.size.xl,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  ...stack(4),
 };
 
 const subheadingStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.muted,
+  fontSize: 14,
+  color: "var(--tt-text-3)",
 };
 
 const statusRowStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.md,
-  color: dashboardColors.text.muted,
+  fontSize: 14,
+  color: "var(--tt-text-3)",
 };
 
 const errorTextStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };
 
 const previewFrameStyle: CSSProperties = {
-  border: `2px solid ${dashboardColors.primary[500]}`,
-  borderRadius: dashboardRadii.xl,
+  border: `1px solid var(--tt-border)`,
+  borderRadius: "var(--tt-radius-card)",
   overflow: "hidden",
 };
 
@@ -693,43 +639,26 @@ const previewBannerStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: dashboardSpacing[3],
-  padding: dashboardSpacing[3],
-  background: dashboardColors.primary[50],
-  borderBottom: `1px solid ${dashboardColors.primary[100]}`,
+  gap: 12,
+  padding: 12,
+  background: "var(--tt-brand-soft)",
+  borderBottom: `1px solid var(--tt-brand-soft)`,
 };
 
 const previewBannerTitleStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.black,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  color: dashboardColors.primary[700],
+  fontSize: 13,
+  fontWeight: 700,
+  color: "var(--tt-brand-on-soft)",
 };
 
 const previewBannerSubtitleStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  color: dashboardColors.primary[700],
+  fontSize: 12,
+  color: "var(--tt-brand-on-soft)",
 };
 
 const previewBodyStyle: CSSProperties = {
   maxHeight: "60vh",
   overflowY: "auto",
-};
-
-const messagesEntryButtonStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: dashboardSpacing[2],
-  alignSelf: "start",
-  padding: "6px 12px",
-  borderRadius: dashboardRadii.lg,
-  border: `1px solid ${dashboardColors.border.subtle}`,
-  background: dashboardColors.background.surface,
-  color: dashboardColors.text.secondary,
-  fontSize: dashboardTypography.size.sm,
-  fontWeight: dashboardTypography.weight.medium,
-  cursor: "pointer",
 };
 
 const messagesEntryLabelStyle: CSSProperties = {
@@ -740,9 +669,9 @@ const messagesEntryLabelStyle: CSSProperties = {
 };
 
 const historicalCaptionStyle: CSSProperties = {
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.regular,
-  color: dashboardColors.text.muted,
+  fontSize: 12,
+  fontWeight: 400,
+  color: "var(--tt-text-3)",
 };
 
 const unreadBadgeStyle: CSSProperties = {
@@ -752,9 +681,9 @@ const unreadBadgeStyle: CSSProperties = {
   minWidth: 18,
   height: 18,
   padding: "0 5px",
-  borderRadius: dashboardRadii.full,
-  background: dashboardColors.status.red,
-  color: dashboardColors.text.inverse,
-  fontSize: dashboardTypography.size.xs,
-  fontWeight: dashboardTypography.weight.bold,
+  borderRadius: "999px",
+  background: "var(--tt-ai-on-soft)",
+  color: "var(--tt-surface)",
+  fontSize: 12,
+  fontWeight: 700,
 };

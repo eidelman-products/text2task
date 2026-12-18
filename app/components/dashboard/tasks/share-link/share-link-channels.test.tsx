@@ -67,7 +67,7 @@ describe("ShareLinkChannels - Copy Link", () => {
   it("renders Copy for an active link and calls onCopyLink", async () => {
     const { onCopyLink } = renderChannels({ linkState: "active" });
 
-    const button = screen.getByRole("button", { name: /copy client link/i });
+    const button = screen.getByRole("button", { name: /copy link/i });
     await userEvent.click(button);
 
     expect(onCopyLink).toHaveBeenCalledTimes(1);
@@ -80,7 +80,7 @@ describe("ShareLinkChannels - Copy Link", () => {
 
   it("does not render Copy/Share/WhatsApp for a non-active, non-rotatable state (draft)", () => {
     renderChannels({ linkState: "draft" });
-    expect(screen.queryByRole("button", { name: /copy client link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy link/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /share\.\.\./i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
   });
@@ -106,29 +106,29 @@ describe("ShareLinkChannels - showChannelButtons/showRotate variants (Objective 
     vi.stubGlobal("navigator", { share: vi.fn() });
     renderChannels({ linkState: "active", showChannelButtons: false });
 
-    expect(screen.queryByRole("button", { name: /copy client link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy link/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /share\.\.\./i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^email$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^replace link$/i })).toBeInTheDocument();
   });
 
   it("showRotate=false hides Rotate but keeps the sharing channels -- the post-share 'result' view", () => {
     renderChannels({ linkState: "active", showRotate: false });
 
-    expect(screen.getByRole("button", { name: /copy client link/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy link/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /whatsapp/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^email$/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /rotate link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /replace link/i })).not.toBeInTheDocument();
   });
 
   it("omitting both flags preserves the original full-channel-set behavior for every pre-existing call site", () => {
     renderChannels({ linkState: "active" });
 
-    expect(screen.getByRole("button", { name: /copy client link/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy link/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^email$/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^replace link$/i })).toBeInTheDocument();
   });
 });
 
@@ -267,26 +267,26 @@ describe("ShareLinkChannels - WhatsApp", () => {
 describe("ShareLinkChannels - Rotate", () => {
   it("renders Rotate for an active link", () => {
     renderChannels({ linkState: "active" });
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^replace link$/i })).toBeInTheDocument();
   });
 
   it("renders Rotate for a disabled link", () => {
     renderChannels({ linkState: "disabled" });
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^replace link$/i })).toBeInTheDocument();
   });
 
   it("does not render Rotate for a draft or expired link", () => {
     renderChannels({ linkState: "draft" });
-    expect(screen.queryByRole("button", { name: /rotate link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /replace link/i })).not.toBeInTheDocument();
 
     renderChannels({ linkState: "expired" });
-    expect(screen.queryAllByRole("button", { name: /rotate link/i })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /replace link/i })).toHaveLength(0);
   });
 
   it("the first click only arms confirmation (calls onRequestRotate), never onRotate directly on this component", async () => {
     const { onRequestRotate } = renderChannels({ linkState: "active", confirmingRotate: false });
 
-    await userEvent.click(screen.getByRole("button", { name: /^rotate link$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^replace link$/i }));
 
     expect(onRequestRotate).toHaveBeenCalledTimes(1);
   });
@@ -296,7 +296,7 @@ describe("ShareLinkChannels - Rotate", () => {
     expect(
       screen.getByText(/immediately invalidate the previously shared client link/i)
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /confirm rotate/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /confirm replacement/i })).toBeInTheDocument();
   });
 
   it("cancelling the confirmation calls onCancelRotateConfirm", async () => {
@@ -314,19 +314,19 @@ describe("ShareLinkChannels - disabled/pending state", () => {
     renderChannels({ linkState: "active", disabled: true });
 
     expect(screen.getByRole("button", { name: /preview/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /copy client link/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /copy link/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /share\.\.\./i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /whatsapp/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^rotate link$/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^replace link$/i })).toBeDisabled();
   });
 
   it("renders only Preview for a fully non-revealable, non-rotatable state (expired) -- Preview is a configuration-inspection capability, not public access, so it remains available", () => {
     renderChannels({ linkState: "expired" });
 
     expect(screen.getByRole("button", { name: /preview/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /copy client link/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy link/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /share\.\.\./i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^rotate link$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^replace link$/i })).not.toBeInTheDocument();
   });
 });

@@ -436,7 +436,7 @@ describe("ClientCommunicationHistoryModal - reply UX", () => {
 
     const replyButtons = screen.getAllByRole("button", { name: "Reply" });
     await user.click(replyButtons[0]);
-    expect(screen.getAllByRole("button", { name: "Submit reply" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Send message" })).toHaveLength(1);
     // The other message's own Reply trigger is still present (only one
     // composer total, not one per message).
     expect(screen.getAllByRole("button", { name: "Reply" })).toHaveLength(1);
@@ -463,7 +463,7 @@ describe("ClientCommunicationHistoryModal - reply UX", () => {
     await screen.findByText("Any update on this?");
 
     await user.click(screen.getByRole("button", { name: "Reply" }));
-    await user.click(screen.getByRole("button", { name: "Submit reply" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(await screen.findByText("Enter a reply.")).toBeInTheDocument();
     expect(sendShareMessageReplyMock).not.toHaveBeenCalled();
@@ -484,7 +484,7 @@ describe("ClientCommunicationHistoryModal - reply UX", () => {
 
     await user.click(screen.getByRole("button", { name: "Reply" }));
     await user.type(screen.getByLabelText("Reply"), "Thanks, on track!");
-    await user.click(screen.getByRole("button", { name: "Submit reply" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => {
       expect(sendShareMessageReplyMock).toHaveBeenCalledWith(LINK_ID, {
@@ -509,7 +509,7 @@ describe("ClientCommunicationHistoryModal - reply UX", () => {
 
     await user.click(screen.getByRole("button", { name: "Reply" }));
     await user.type(screen.getByLabelText("Reply"), "Thanks!");
-    await user.click(screen.getByRole("button", { name: "Submit reply" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => {
       expect(screen.queryByLabelText("Reply")).not.toBeInTheDocument();
@@ -533,7 +533,7 @@ describe("ClientCommunicationHistoryModal - reply UX", () => {
 
     await user.click(screen.getByRole("button", { name: "Reply" }));
     await user.type(screen.getByLabelText("Reply"), "Thanks!");
-    await user.click(screen.getByRole("button", { name: "Submit reply" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(await screen.findByText("On track for Friday!")).toBeInTheDocument();
     expect(getShareLinkMessagesMock).toHaveBeenCalledTimes(2);
@@ -554,7 +554,7 @@ describe("ClientCommunicationHistoryModal - reply UX", () => {
 
     await user.click(screen.getByRole("button", { name: "Reply" }));
     await user.type(screen.getByLabelText("Reply"), "Thanks!");
-    await user.click(screen.getByRole("button", { name: "Submit reply" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => {
       expect(sendShareMessageReplyMock).toHaveBeenCalled();

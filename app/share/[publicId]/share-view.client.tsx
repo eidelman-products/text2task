@@ -623,10 +623,11 @@ function ShareViewMessage({
       role={liveRole}
       aria-live={liveRole ? (liveRole === "alert" ? "assertive" : "polite") : undefined}
     >
-      <div style={{ display: "grid", gap: 16, justifyItems: "center" }}>
-        <h1 style={messageStyle}>{title}</h1>
+      <Card className="tt-share-pin-card tt-share-notice">
+        {liveRole === "status" && <span className="tt-spinner" aria-hidden="true" />}
+        <h1 className="tt-heading">{title}</h1>
         {children}
-      </div>
+      </Card>
     </div>
   );
 }
@@ -699,20 +700,11 @@ function SharePinForm({
 }
 
 const containerStyle: CSSProperties = {
-  minHeight: "100vh",
+  minHeight: "100dvh",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
   padding: 24,
-  fontFamily:
-    "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  background: "#f8fafc",
-};
-
-const messageStyle: CSSProperties = {
-  margin: 0,
-  fontSize: 16,
-  fontWeight: 400,
-  color: "#334155",
-  textAlign: "center",
+  fontFamily: "var(--font-body), system-ui, sans-serif",
+  background: "var(--tt-bg)",
 };

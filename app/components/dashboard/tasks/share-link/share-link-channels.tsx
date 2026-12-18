@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Disclosure } from "@/app/components/ui/primitives";
+import { Button, Disclosure } from "@/app/components/ui/primitives";
 
-import { DashboardButton } from "../../ui/button";
 import { stack } from "../../ui/styles";
-import { dashboardColors, dashboardTypography } from "../../ui/tokens";
 import { ConfirmableActionButton } from "./share-link-confirmable-button";
 import type { ShareLinkActionKind } from "./use-share-link";
 
@@ -100,7 +98,7 @@ export type ShareLinkChannelsProps = {
 };
 
 const ROTATE_WARNING =
-  "Rotating the link will immediately invalidate the previously shared client link. Anyone using the old link will lose access.";
+  "Replacing the link will immediately invalidate the previously shared client link. Anyone using the old link will lose access.";
 
 const REVOKE_WARNING =
   "Revoking this link permanently ends this share and cannot be undone. Anyone using it will immediately lose access. You'll need to create a new link to share with this client again.";
@@ -199,8 +197,8 @@ export function ShareLinkChannels({
 
   const security = <div className="tt-share-security-actions" style={stack(2)}>
     {canRotate && <ConfirmableActionButton
-      label={collapsedSecurity ? "Replace link" : "Rotate link"}
-      confirmLabel={collapsedSecurity ? "Confirm replacement" : "Confirm rotate"}
+      label="Replace link"
+      confirmLabel="Confirm replacement"
       isConfirming={confirmingRotate}
       loading={actionPending === "rotate"}
       disabled={disabled}
@@ -215,7 +213,7 @@ export function ShareLinkChannels({
       isConfirming={confirmingPause}
       loading={actionPending === "disable"}
       disabled={disabled}
-      variant="danger"
+      variant="secondary"
       onClick={() => {
         if (confirmingPause) {
           setConfirmingPause(false);
@@ -224,12 +222,12 @@ export function ShareLinkChannels({
       }}
       onCancel={() => setConfirmingPause(false)}
       warning="Clients will lose access until you resume this link."
-    /> : <DashboardButton variant="secondary" onClick={onDisable} loading={actionPending === "disable"} disabled={disabled}>
-      Disable link
-    </DashboardButton>)}
-    {canReenable && <DashboardButton variant="secondary" onClick={onReenable} loading={actionPending === "reenable"} disabled={disabled}>
-      {collapsedSecurity ? "Resume link" : "Re-enable link"}
-    </DashboardButton>}
+    /> : <Button variant="secondary" onClick={onDisable} loading={actionPending === "disable"} disabled={disabled}>
+      Pause link
+    </Button>)}
+    {canReenable && <Button variant="primary" onClick={onReenable} loading={actionPending === "reenable"} disabled={disabled}>
+      Resume link
+    </Button>}
     {canRevoke && <ConfirmableActionButton
       label="Revoke link"
       confirmLabel="Confirm revoke"
@@ -245,69 +243,70 @@ export function ShareLinkChannels({
 
   return (
     <div style={stack(4)}>
-      {collapsedSecurity ? <p className="tt-share-muted">Last viewed {lastViewedAt
+      {collapsedSecurity ? <div className="tt-share-summary">
+        <span className="tt-share-state" data-active={linkState === "active"}>{linkState === "active" ? "Active" : linkState === "disabled" ? "Paused" : linkState === "expired" ? "Expired" : "Draft"}</span>
+        <p className="tt-share-muted">Last viewed {lastViewedAt
         ? <time dateTime={lastViewedAt}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(lastViewedAt))}</time>
-        : "· No recorded views"}</p> : <SectionHeading title="Link" />}
+        : "· No recorded views"}</p></div> : <SectionHeading title="Link" />}
 
-      <DashboardButton
-        variant="secondary"
-        onClick={onOpenPreview}
-        loading={actionPending === "preview"}
-        disabled={disabled}
-      >
-        Preview
-      </DashboardButton>
-
-      {canRevealForSharing ? (
-        <div className="tt-share-channels">
-          <DashboardButton
+      <div className="tt-share-channels">
+        {canRevealForSharing && <>
+          <Button
             variant="primary"
             onClick={onCopyLink}
             loading={actionPending === "copyLink"}
             disabled={disabled}
           >
-            {copyStatus === "copied" ? "Link copied" : "Copy client link"}
-          </DashboardButton>
+            {copyStatus === "copied" ? "Link copied" : "Copy link"}
+          </Button>
           {copyStatus === "failed" ? (
-            <p style={errorTextStyle}>
+            <p role="alert" style={errorTextStyle}>
               Could not copy the link automatically. Please try again.
             </p>
           ) : null}
 
           {nativeShareSupported ? (
-            <DashboardButton
+            <Button
               variant="secondary"
               onClick={onNativeShare}
               loading={actionPending === "nativeShare"}
               disabled={disabled}
             >
               Share...
-            </DashboardButton>
+            </Button>
           ) : (
             <p style={mutedTextStyle}>
               Native sharing is not available in this browser. Use Copy link instead.
             </p>
           )}
 
-          <DashboardButton
+          <Button
             variant="secondary"
             onClick={handleWhatsAppClick}
             loading={actionPending === "whatsapp"}
             disabled={disabled}
           >
-            Share via WhatsApp
-          </DashboardButton>
+            WhatsApp
+          </Button>
 
-          <DashboardButton
+          <Button
             variant="secondary"
             onClick={onEmail}
             loading={actionPending === "email"}
             disabled={disabled}
           >
             Email
-          </DashboardButton>
-        </div>
-      ) : null}
+          </Button>
+        </>}
+        <Button
+          variant="secondary"
+          onClick={onOpenPreview}
+          loading={actionPending === "preview"}
+          disabled={disabled}
+        >
+          Preview
+        </Button>
+      </div>
 
       {(canRotate || canDisable || canReenable || canRevoke) && (collapsedSecurity
         ? <Disclosure className="tt-share-security" label="Link security">{security}</Disclosure>
@@ -317,24 +316,24 @@ export function ShareLinkChannels({
 }
 
 function SectionHeading({ title }: { title: string }) {
-  return <h3 style={sectionTitleStyle}>{title}</h3>;
+  return <h3 className="tt-heading" style={sectionTitleStyle}>{title}</h3>;
 }
 
 const sectionTitleStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.md,
-  fontWeight: dashboardTypography.weight.semibold,
-  color: dashboardColors.text.primary,
+  fontSize: 14,
+  fontWeight: 600,
+  color: "var(--tt-ink)",
 };
 
 const errorTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.status.red,
+  fontSize: 13,
+  color: "var(--tt-danger-on-soft)",
 };
 
 const mutedTextStyle: CSSProperties = {
   margin: 0,
-  fontSize: dashboardTypography.size.sm,
-  color: dashboardColors.text.muted,
+  fontSize: 13,
+  color: "var(--tt-text-3)",
 };

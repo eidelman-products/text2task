@@ -219,7 +219,7 @@ function describeError(error: unknown, fallback: string): string {
       case "SHARE_LINK_ANOTHER_LINK_ACTIVE":
         return "Another share link for this project is already active.";
       case "SHARE_LINK_SECRET_UNAVAILABLE":
-        return "The share link secret could not be retrieved. Try rotating the link.";
+        return "We couldn’t retrieve the link. Choose Replace link to create a new one.";
       case "INVALID_REQUEST":
         return "That value was not valid. Please check and try again.";
       case "NOT_FOUND":
